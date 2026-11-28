@@ -1,0 +1,197 @@
+// A pane's header in the Office layout (props from Herdr: { pane, terminal }, with the
+// layout's { role: "pane" } or without). For an agent it shows who sits there: the buddy's
+// head (its face telling the status), the desk's name as the room shows it, its status and
+// for how long, how far it has grown (stage, a bar to the next one, tokens or turns) and its
+// helpers (click to peek at the most urgent one); then the folder and branch. Other panes
+// look as Herdr's own header: the program's icon, its name and the folder. Hovering shows
+// split, zoom and close; a click focuses the pane.
+
+import { div, svg, image } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { panes, props, run, theme, home, layout, settings, checking, window as appWindow } from "herdr";
+import { snapshot, stamp, duration } from "./data.js";
+import { meter, formatTokens } from "./tokens.js";
+import { growth, portrait } from "./buddies.js";
+import { castOf } from "./menu.js";
+import { WORD } from "./room.js";
+import { alpha } from "./art.js";
+import { lamp } from "./tabs.js";
+
+const STAGES = 7;
+const HELPER_RANK = { blocked: 3, working: 2, idle: 1 };
+// What fits: the growth bit from this width (px), the helpers from this one.
+const GROWTH_AT = 460;
+const HELPERS_AT = 360;
+
+// The first visible tab frame, including the active child of a stack (as Herdr's header finds it).
+function paneFrame(node) {
+  if (!node || node.hidden) return null;
+  if (node.content?.tab && node.content.pane) return node.content.pane;
+  let children = node.children ?? [];
+  if (node.type === "stack") {
+    const visible = children.filter((child) => !child.hidden);
+    children = [visible.find((child) => child.id === node.active) ?? visible[0]];
+  }
+  for (const child of children) {
+    const frame = paneFrame(child);
+    if (frame) return frame;
+  }
+  return null;
+}
+
+function icon(p, size, color) {
+  if (!p?.icon) return null;
+  return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
+}
+
+/** A folder with the home folder shown as ~ (either slash; Windows paths ignore case). */
+function folder(cwd) {
+  if (!cwd) return "";
+  const h = home();
+  if (!h) return cwd;
+  const win = /^[A-Za-z]:/.test(h);
+  const same = (a, b) => (win ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (same(cwd, h)) return "~";
+  for (const sep of ["/", "\\"]) if (same(cwd.slice(0, h.length + 1), h + sep)) return "~" + cwd.slice(h.length);
+  return cwd;
+}
+
+/** "Working · 12m", "Needs you · 3m", "Done 2m ago", "Idle". */
+function stateText(status, since, now) {
+  const word = WORD[status] ?? status ?? "";
+  if (since == null || status === "idle") return word;
+  const d = duration(now - since);
+  return status === "done" ? `${word} ${d} ago` : `${word} · ${d}`;
+}
+
+/** "Stage 3 of 7 · 1.2M of 3.0M tokens to stage 4". */
+function growthTip(p, g) {
+  if (g.stage === 0) return "An egg: it hatches with its first reply";
+  const turns = (n) => `${n} ${n === 1 ? "turn" : "turns"}`;
+  const have = g.byTokens ? `${formatTokens(p.tokens ?? 0)} tokens` : turns(p.turn ?? 0);
+  if (g.next == null) return `Stage ${g.stage} of ${STAGES}, fully grown · ${have}`;
+  const of = g.byTokens ? `${formatTokens(p.tokens ?? 0)} of ${formatTokens(g.next)} tokens` : `${p.turn ?? 0} of ${turns(g.next)}`;
+  return `Stage ${g.stage} of ${STAGES} · ${of} to stage ${g.stage + 1}`;
+}
+
+export default class Pane {
+  init(p, cx) {
+    this.p = p ?? {};
+    this.hovered = false;
+    this.width = 600;
+    this.moving = false;
+    if (checking()) return;
+    // The status's time moves by the minute; nothing else here needs a timer.
+    cx.timer.every(30000, (cx) => {
+      if (appWindow()?.visible === false) return;
+      if (this.moving) cx.notify();
+    });
+  }
+
+  // Only crossing a width where something comes or goes changes what's drawn.
+  measure(size, cx) {
+    const w = size.width / (Number(settings()?.zoom) || 1);
+    const band = (x) => (x >= GROWTH_AT ? 2 : x >= HELPERS_AT ? 1 : 0);
+    const changed = band(w) !== band(this.width);
+    this.width = w;
+    if (changed) cx.notify();
+  }
+
+  button(t, id, iconName, command, args) {
+    return div().id(id).p(3).rounded(4).flex_none().text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); run(command, args); })
+      .child(svg(`mods/pane/${iconName}.svg`).size(14));
+  }
+
+  // Who sits at this pane's desk: head, name, status, growth, helpers.
+  agent(t, who, pane, now) {
+    const st = who.status;
+    const color = t[st] ?? t.dim;
+    const g = growth(who);
+    const out = [
+      portrait(castOf(), t, 20, who),
+      div().flex_none().max_w(this.width < HELPERS_AT ? 110 : 220).truncate().font_medium().text_color(t.foreground).child(who.label ?? who.program?.name ?? ""),
+      h_flex().flex_none().h(18).px(6).gap(5).items_center().rounded(5)
+        .bg(st === "idle" ? alpha(t.foreground, 0.06) : alpha(color, 0.15))
+        .text_size(10.5).font_semibold().text_color(st === "idle" ? t.dim : color)
+        .when(st !== "idle", (el) => el.child(lamp(t, st, 6)))
+        .child(stateText(st, who.stateSince, now)),
+    ];
+    if (this.width >= GROWTH_AT) {
+      out.push(h_flex().id(`pane-grow-${pane}`).flex_none().gap(5).items_center().text_size(11).text_color(t.muted)
+        .tooltip(growthTip(who, g))
+        .child(g.stage === 0 ? "Egg" : `Stage ${g.stage}`)
+        .child(div().w(36).h(4).flex_none().rounded(2).bg(alpha(t.foreground, 0.12))
+          .child(div().w(Math.round(36 * g.progress)).h(4).rounded(2).bg(t.accent)))
+        .child(div().text_color(t.dim).child(g.byTokens ? formatTokens(who.tokens) : `${who.turn ?? 0} ${who.turn === 1 ? "turn" : "turns"}`)));
+    }
+    const helpers = who.interns ?? [];
+    if (helpers.length && this.width >= HELPERS_AT) {
+      const byRank = [...helpers].sort((a, b) => (HELPER_RANK[b.status] ?? 0) - (HELPER_RANK[a.status] ?? 0));
+      const top = byRank[0].status;
+      const peekable = byRank.find((h) => h.terminal);
+      const tip = helpers.map((h) => `${h.title} (${(WORD[h.status] ?? h.status).toLowerCase()})`).join("\n") + (peekable ? `\nClick to peek at ${peekable.title}` : "");
+      out.push(h_flex().id(`pane-helpers-${pane}`).flex_none().h(18).px(6).gap(5).items_center().rounded(5)
+        .bg(top === "blocked" ? alpha(t.blocked, 0.15) : alpha(t.foreground, 0.06))
+        .text_size(11).text_color(top === "blocked" ? t.blocked : t.muted)
+        .tooltip(tip)
+        .when(top !== "idle", (el) => el.child(lamp(t, top, 6)))
+        .child(`${helpers.length} ${helpers.length === 1 ? "helper" : "helpers"}`)
+        .when(Boolean(peekable), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); run("terminal.peek", { terminal: peekable.address }); })));
+    }
+    return out;
+  }
+
+  // Any other pane, as Herdr's own header shows it.
+  plain(t, p) {
+    const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
+    const pic = icon(p.program, 14, t.dim);
+    const out = [];
+    if (pic) out.push(pic);
+    out.push(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name));
+    if (p.status) out.push(lamp(t, p.status, 7));
+    return out;
+  }
+
+  render() {
+    const t = theme();
+    const id = props()?.pane ?? this.p.pane;
+    const p = id ? panes().find((x) => x.pane === id) : null;
+    if (!p) { this.moving = false; return div(); }
+    const now = Date.now();
+    let who = null;
+    if (p.terminal) {
+      const snap = snapshot(meter());
+      stamp(snap.people, now);
+      who = snap.people.find((x) => x.pane === p.pane) ?? null;
+    }
+    this.moving = Boolean(who && who.status !== "idle");
+    const pane = p.pane;
+    const bottom = paneFrame(layout())?.header?.position === "bottom";
+    const where = [folder(p.cwd), p.branch].filter(Boolean).join(" · ");
+    return h_flex()
+      .id(`pane-head-${pane}`)
+      .size_full()
+      .px(10)
+      .gap(8)
+      .items_center()
+      .bg(t.background)
+      .when(bottom, (el) => el.border_t(1))
+      .when(!bottom, (el) => el.border_b(1))
+      .border_color(t.border)
+      .text_size(12)
+      .on_size_change((size, cx) => this.measure(size, cx))
+      .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
+      .on_click(() => run("pane.focus", { pane }))
+      .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
+      .when(this.hovered, (el) => el
+        .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
+        .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
+        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
+        .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })));
+  }
+}
