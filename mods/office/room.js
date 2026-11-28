@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import {
   painter, shape, mix, alpha, isLight, hash, WOOD, sky, clock, laptop, closedLaptop, desk, mug, bubble, prop,
-  PROPS, daylight, gradient, lookOf, whiteboard,
+  PROPS, daylight, gradient, lookOf, whiteboard, sparkles,
 } from "./art.js";
 import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration } from "./data.js";
@@ -69,6 +69,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, now = Date.
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67)))
     .children(desk(t, s, intern ? who.title : deskName(who), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
+    .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s)))
     .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
 
   // How far to the next stage: a thin bar along the desk's foot.

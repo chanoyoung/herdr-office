@@ -291,3 +291,13 @@ export function whiteboard(t, s, x, y, counts) {
   });
   return [board, P(x + 70, y + 49, 24, 3).rounded(1.5 * s).bg("#9aa3ad"), P(x + 74, y + 47, 8, 3).rounded(1 * s).bg("#e76f51")];
 }
+
+/** Stars twinkling around a buddy that just grew. */
+export function sparkles(s) {
+  const P = painter(s);
+  const spots = [[10, 18, 12], [80, 10, 10], [88, 44, 9], [4, 50, 8], [46, 2, 9]];
+  return spots.map(([x, y, size], i) => P(x, y, size + 4, size + 4).flex().items_center().justify_center()
+    .text_size(size * s).text_color(i % 2 ? "#ffe27a" : "#ffffff").child("✦")
+    .loop("opacity", { from: 0, to: 1, period: 700 + i * 160 })
+    .loop("top", { from: y * s, to: (y - 4) * s, period: 1200 + i * 90 }));
+}

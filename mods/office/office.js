@@ -5,10 +5,11 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, agents, terminals, checking, window as appWindow } from "herdr";
-import { TokenMeter } from "./tokens.js";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, agents, terminals, checking, shared, setShared, notify, window as appWindow } from "herdr";
+import { TokenMeter, formatTokens } from "./tokens.js";
+import { growth } from "./buddies.js";
 import { snapshot, topStatus, RANK } from "./data.js";
-import { room, doorway, WORD } from "./room.js";
+import { room, doorway, deskName, WORD } from "./room.js";
 import { castOf } from "./menu.js";
 import { DEMO } from "./demo.js";
 
@@ -107,11 +108,46 @@ export default class Office {
       .children(rooms.map((r) => doorway(t, r.space, r.people, { live: !DEMO })));
   }
 
+  // When a buddy grows a stage: one toast (copies share what they've seen through
+  // shared state, so a window and a sidebar don't both tell) and sparkles on its desk.
+  // A buddy seen for the first time, or switching from turns to tokens once its log is
+  // read, is only noted.
+  celebrate(people) {
+    if (DEMO) return;
+    const seen = { ...(shared("office.stages") ?? {}) };
+    let changed = false;
+    const here = new Set();
+    for (const p of people) {
+      here.add(p.address);
+      const g = growth(p);
+      const before = seen[p.address];
+      if (!before || before.byTokens !== g.byTokens || g.stage < before.stage) {
+        seen[p.address] = { stage: g.stage, byTokens: g.byTokens, at: before?.at ?? 0 };
+        changed = changed || !before || before.stage !== g.stage || before.byTokens !== g.byTokens;
+      } else if (g.stage > before.stage) {
+        seen[p.address] = { stage: g.stage, byTokens: g.byTokens, at: Date.now() };
+        changed = true;
+        notify({
+          title: g.stage === 1 ? `${deskName(p)} hatched!` : `${deskName(p)} grew to stage ${g.stage}`,
+          body: g.byTokens ? `${formatTokens(p.tokens)} tokens in ${p.space_name}` : `${p.turn} turns in ${p.space_name}`,
+          level: "success",
+          timeout: 6000,
+          action: { name: "pane.focus", args: { pane: p.pane } },
+        });
+      }
+      p.grewAt = seen[p.address]?.at ?? 0;
+    }
+    // Agents that left: an address can come back as someone new.
+    if (people.length) for (const k of Object.keys(seen)) if (!here.has(k)) { delete seen[k]; changed = true; }
+    if (changed) setShared("office.stages", seen);
+  }
+
   render(_cx) {
     const t = theme();
     const { rooms, people } = snapshot(this.meter);
     const cast = castOf();
     const now = new Date();
+    this.celebrate(people);
 
     if (this.sidebar && !DEMO) {
       // alt-up/down and agent.select follow the office's order when it replaces the agents list.
