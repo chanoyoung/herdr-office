@@ -6,10 +6,14 @@
 status="${1:-working}"
 title="${2:-fake agent}"
 period="${3:-6}"
+# Started by full path (hc run -- bash.exe ...), Git Bash has no /usr/bin on its PATH, and
+# without `sleep` the cycle would spin as fast as it can. Fall back to bash's own wait.
+PATH="/usr/bin:/bin:$PATH"
+nap() { command -v sleep >/dev/null && sleep "$1" || read -rt "$1" <> <(:) || :; }
 report() { printf '\033]7501;state=%s\033\' "$1"; printf '\033]0;%s\007' "$title"; echo "status: $1"; }
 if [ "$status" = cycle ]; then
-  while :; do for s in working blocked working done idle; do report "$s"; sleep "$period"; done; done
+  while :; do for s in working blocked working done idle; do report "$s"; nap "$period"; done; done
 else
   report "$status"
-  while :; do sleep 3600; done
+  while :; do nap 3600; done
 fi
