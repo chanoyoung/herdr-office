@@ -7,11 +7,11 @@
 
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay } from "herdr";
+import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay, spaces } from "herdr";
 import { CASTS } from "./buddies.js";
 import { toggleFold } from "./data.js";
+import { places } from "./git.js";
 
-const CHECK = "mods/workspace-chrome/check.svg";
 
 // "shimnanyong" was the cast's first name; it is Ilhaeyong now.
 export const castOf = () => {
@@ -23,6 +23,9 @@ export const castOf = () => {
 function worktree(space, action) {
   openOverlay({ mod: "worktree", kind: "dialog", ...(action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: { space, action } });
 }
+
+/** Where a room is now, so what starts there starts in its folder, not the focused terminal's. */
+const folderOf = (space) => places(spaces()).get(space) || null;
 
 function icon(p, size, color) {
   if (!p?.icon) return div().size(size).flex_none();
@@ -71,7 +74,7 @@ export default class Menu {
         return [
           ["Go to room", () => run("space.select", { id: p.space })],
           ["Hire an agent…", () => this.hire(p.space, p.machine)],
-          ["New tab", () => run("tab.new", { space: p.space })],
+          ["New tab", () => run("tab.new", { space: p.space, folder: folderOf(p.space) })],
           // A git room can branch off into a worktree room of its own (Herdr's worktree dialog).
           ...(p.git ? [
             ["New worktree…", () => worktree(p.space, "new")],
@@ -89,7 +92,7 @@ export default class Menu {
         if (this.error) return [[`Couldn't list agents: ${this.error}`, null, { dim: true }]];
         const list = this.known.filter((a) => a.installed);
         if (!list.length) return [["No agents installed here", null, { dim: true }]];
-        return list.slice(0, 7).map((a) => [a.name, () => run("tab.new", { space: p.space, argv: a.run }), { icon: a }]);
+        return list.map((a) => [a.name, () => run("tab.new", { space: p.space, folder: folderOf(p.space), argv: a.run }), { icon: a }]);
       }
       default:
         return [];
@@ -109,9 +112,11 @@ export default class Menu {
       .p(5)
       .bg(t.popover)
       .text_size(12.8)
-      .when(Boolean(title), (e) => e.child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child(title)))
-      .children(this.items().map(([label, act, o = {}], i) => h_flex()
+      .when(Boolean(title), (e) => e.child(div().h(24).flex_none().px(8).pt(4).text_size(11).text_color(t.dim).child(title)))
+      // A list longer than the popup (many agents to hire) scrolls.
+      .child(v_flex().id("items").flex_1().min_h(0).overflow_y_scrollbar().children(this.items().map(([label, act, o = {}], i) => h_flex()
         .id(`item-${i}`)
+        .flex_none()
         .h(31)
         .px(8)
         .gap(9)
@@ -124,7 +129,7 @@ export default class Menu {
         }))
         .when(Boolean(o.icon), (e) => e.child(icon(o.icon, 15, t.foreground)))
         .child(div().flex_1().truncate().child(label))
-        .when(Boolean(o.checked), (e) => e.child(svg(CHECK).size(14).flex_none().text_color(t.foreground)))));
+        .when(Boolean(o.checked), (e) => e.child(div().flex_none().text_size(13).text_color(t.foreground).child("✓"))))));
   }
 }
 
