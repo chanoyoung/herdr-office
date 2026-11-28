@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Office",
+  "overlay": { "kind": "window", "key": "office", "keep": true, "width": 760, "height": 560 },
+  "palette": [
+    { "title": "Office", "command": "mod.open", "args": { "name": "office" }, "words": "사무실 rooms agents room" }
+  ]
+}
