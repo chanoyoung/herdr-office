@@ -4,7 +4,7 @@
 // the agent started (`hc run`) or helpers it runs inside itself (Claude Code's Task
 // tool), which its terminal lists in `records` while they work.
 
-import { agents, spaces, terminals, machines, shared, setShared } from "herdr";
+import { agents, spaces, terminals, machines, shared, setShared, focused, run } from "herdr";
 import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
 
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -137,6 +137,63 @@ function label(people) {
     p.label = `${names[i]} ${byTab ? p.tab_index : mates.indexOf(p) + 1}`;
   });
 }
+
+// When each agent took on its status, one record for every copy (the office, the tab bar,
+// the status bar, pane headers), so they all tell the same "for 5m".
+const stamps = new Map(); // address → { word, at }
+
+/** Notes when each person took on their status, as `p.stateSince` (ms, or null when unknown),
+ *  for "Needs you for 5m" (done and idle count as one: done turns idle once seen). Changes
+ *  date from when a copy first sees them; an agent never seen before takes its tab's clocks
+ *  when it's alone there, else stays unknown. Give it everyone (`snapshot().people`). */
+export function stamp(people, now = Date.now()) {
+  const word = (s) => (s === "done" ? "idle" : s);
+  const here = new Set();
+  for (const p of people) {
+    here.add(p.address);
+    const w = word(p.status);
+    const was = stamps.get(p.address);
+    // Seen late (no copy drawn for a while), a change dates from the tab's.
+    const late = (p.status === "working" ? p.since : p.changed) ?? null;
+    const at = !was ? late : was.word === w ? was.at : late != null && late > (was.at ?? 0) && late <= now ? late : now;
+    stamps.set(p.address, { word: w, at });
+    p.stateSince = at;
+  }
+  for (const a of [...stamps.keys()]) if (!here.has(a)) stamps.delete(a);
+}
+
+/** Where to go for a status: every agent in that state itself, else each helper with a
+ *  terminal that made its boss so (one inside its boss has no terminal: then the boss).
+ *  People count as their most urgent intern (`urgent`). */
+export function targets(people, status) {
+  return people.filter((p) => p.urgent === status).flatMap((p) => {
+    if (p.status === status) return [{ person: p }];
+    const helpers = p.interns.filter((i) => i.status === status && i.terminal);
+    return helpers.length ? helpers.map((i) => ({ person: p, helper: i })) : [{ person: p }];
+  });
+}
+
+/** Shows a target: its helper's terminal, else its agent's pane. */
+export function visit(x) {
+  if (x.helper) run("agent.focus", { terminal: x.helper.address });
+  else run("pane.focus", { pane: x.person.pane });
+}
+
+/** The target after the one in focus (or the focused agent's own, else the first), so going
+ *  again walks through them all. */
+export function nextTarget(list) {
+  if (!list.length) return null;
+  // Where focus is now: a helper shown (agent.focus on a helper shows it), else an agent.
+  // Focus on an agent whose helpers are listed comes just before its first one.
+  const f = focused();
+  const on = [f?.terminal, f?.shown, f?.agent].filter(Boolean);
+  let at = list.findIndex((x) => x.helper && on.includes(x.helper.address));
+  if (at < 0) at = list.findIndex((x) => !x.helper && x.person.focused);
+  return at >= 0 ? list[(at + 1) % list.length] : list.find((x) => x.person.focused) ?? list[0];
+}
+
+/** How long a target has been in its state, when known (a helper's own clock isn't). */
+export const sinceOf = (x) => (x.helper ? null : x.person.stateSince ?? null);
 
 export function duration(ms) {
   const m = Math.floor(ms / 60000);

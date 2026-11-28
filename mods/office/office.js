@@ -5,11 +5,11 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, focused, hc, checking, shared, setShared, notify, window as appWindow } from "herdr";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, notify, window as appWindow } from "herdr";
 import { meter, formatTokens, keyOf } from "./tokens.js";
 import { checkouts } from "./git.js";
 import { growth } from "./buddies.js";
-import { snapshot, foldedRooms, deskName } from "./data.js";
+import { snapshot, foldedRooms, deskName, stamp, targets, nextTarget, visit } from "./data.js";
 import { room, doorway, WORD } from "./room.js";
 import { castOf, openMenu, openWindow } from "./menu.js";
 import { DEMO, demoCheckouts } from "./demo.js";
@@ -68,7 +68,6 @@ export default class Office {
     this.arranging = null; // { key, at }: the worktree moves last sent
     this.revealed = null;
     this.dragging = null; // { from, machine, over }: a room being dragged by its name plate
-    this.stamps = new Map();
     this.copied = null;
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, token counts follow the
@@ -135,19 +134,13 @@ export default class Office {
   }
 
   // Status counts (a person counts as their most urgent intern). Clicking one goes to the
-  // next place in that state after the one in focus, so clicking again walks through them:
-  // an agent in that state itself, else each helper with a terminal that made it so (one
-  // inside its boss has no terminal to show: then the boss).
+  // next place in that state after the one in focus, so clicking again walks through them
+  // (`targets` in data.js).
   chips(t, people, small) {
     const counts = {};
     for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
-    const targets = (k) => people.filter((p) => p.urgent === k).flatMap((p) => {
-      if (p.status === k) return [{ person: p }];
-      const helpers = p.interns.filter((i) => i.status === k && i.terminal);
-      return helpers.length ? helpers.map((i) => ({ person: p, helper: i })) : [{ person: p }];
-    });
     return ORDER.filter((k) => counts[k]).map((k) => {
-      const list = targets(k);
+      const list = targets(people, k);
       return h_flex()
         .id(`chip-${k}`)
         .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
@@ -156,16 +149,8 @@ export default class Office {
         .tooltip(list.length > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => {
-          if (DEMO || !list.length) return;
-          // Where focus is now: a helper shown (agent.focus on a helper shows it), else an agent.
-          // Focus on an agent whose helpers are listed comes just before its first one.
-          const f = focused();
-          const on = [f?.terminal, f?.shown, f?.agent].filter(Boolean);
-          let at = list.findIndex((x) => x.helper && on.includes(x.helper.address));
-          if (at < 0) at = list.findIndex((x) => !x.helper && x.person.focused);
-          const next = at >= 0 ? list[(at + 1) % list.length] : list.find((x) => x.person.focused) ?? list[0];
-          if (next.helper) run("agent.focus", { terminal: next.helper.address });
-          else run("pane.focus", { pane: next.person.pane });
+          const next = DEMO ? null : nextTarget(list);
+          if (next) visit(next);
         })
         .child(div().size(7).flex_none().rounded_full().bg(t[k] ?? t.dim))
         .child(small ? String(counts[k]) : `${WORD[k]} ${counts[k]}`);
@@ -316,24 +301,6 @@ export default class Office {
     if (at >= 0) this.scroll.scroll_to_item(at);
   }
 
-  // When each agent took on its status, for "Needs you for 5m" (done and idle count as
-  // one: done turns idle once seen). A copy notes the changes it sees; an agent it has
-  // never seen takes its tab's clocks when it's alone there, else stays unknown.
-  stamp(people, now) {
-    const word = (s) => (s === "done" ? "idle" : s);
-    const next = new Map();
-    for (const p of people) {
-      const w = word(p.status);
-      const was = this.stamps.get(p.address);
-      // Seen late (a copy that wasn't drawn for a while), a change dates from the tab's.
-      const late = (p.status === "working" ? p.since : p.changed) ?? null;
-      const at = !was ? late : was.word === w ? was.at : late != null && late > (was.at ?? 0) && late <= now ? late : now;
-      next.set(p.address, { word: w, at });
-      p.stateSince = at;
-    }
-    this.stamps = next;
-  }
-
   // When a buddy grows a stage: one toast (copies share what they've seen through
   // shared state, so a window and a sidebar don't both tell) and sparkles on its desk.
   // Buddies are known by terminal (address and start time): an address can come back as
@@ -372,14 +339,15 @@ export default class Office {
 
   render(cx) {
     const t = theme();
-    const { rooms } = snapshot(this.meter);
+    const snap = snapshot(this.meter);
+    const { rooms } = snap;
     // Only people in rooms on screen: a machine still loading has agents but no rooms yet.
     const people = rooms.flatMap((r) => r.people);
     // The chips count only rooms that can be reached: an offline room's news is stale.
     const awake = rooms.flatMap((r) => (r.offline ? [] : r.people));
     const cast = castOf();
     const now = new Date();
-    this.stamp(people, now.getTime());
+    stamp(snap.people, now.getTime());
     // A new room is asked which checkout it is right away, not at the next tick (sorted: a
     // room that only moved, dragged or arranged, isn't new).
     const ids = rooms.map((r) => r.space.id).sort().join(" ");
