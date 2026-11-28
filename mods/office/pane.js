@@ -1,7 +1,7 @@
 // A pane's header in the Office layout (props from Herdr: { pane, terminal }, with the
 // layout's { role: "pane" } or without). For an agent it shows who sits there: the buddy's
 // head (its face telling the status), the desk's name as the room shows it, its status and
-// for how long, how far it has grown (stage, a bar to the next one, tokens or turns) and its
+// for how long, its session (model, context size, tokens used; turns for other agents) and its
 // helpers (click to peek at the most urgent one); then the folder and branch. Other panes
 // look as Herdr's own header: the program's icon, its name and the folder. Hovering shows
 // split, zoom and close; a click focuses the pane.
@@ -10,18 +10,17 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, spaces, props, run, theme, home, layout, settings, checking, window as appWindow } from "herdr";
 import { snapshot, stamp, duration } from "./data.js";
-import { meter, formatTokens } from "./tokens.js";
-import { growth, portrait } from "./buddies.js";
+import { meter, formatTokens, modelName } from "./tokens.js";
+import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { WORD } from "./room.js";
 import { alpha } from "./art.js";
 import { lamp } from "./tabs.js";
 import { DEMO, demoSpaces } from "./demo.js";
 
-const STAGES = 7;
 const HELPER_RANK = { blocked: 3, working: 2, idle: 1 };
-// What fits: the growth bit from this width (px), the helpers from this one.
-const GROWTH_AT = 460;
+// What fits: the session's usage from this width (px), the helpers from this one.
+const USAGE_AT = 460;
 const HELPERS_AT = 360;
 
 // The first visible tab frame, including the active child of a stack (as Herdr's header finds it).
@@ -65,14 +64,18 @@ function stateText(status, since, now) {
   return status === "done" ? `${word} ${d} ago` : `${word} · ${d}`;
 }
 
-/** "Stage 3 of 7 · 1.2M of 3.0M tokens to stage 4". */
-function growthTip(p, g) {
-  if (g.stage === 0) return "An egg: it hatches with its first reply";
-  const turns = (n) => `${n} ${n === 1 ? "turn" : "turns"}`;
-  const have = g.byTokens ? `${formatTokens(p.tokens ?? 0)} tokens` : turns(p.turn ?? 0);
-  if (g.next == null) return `Stage ${g.stage} of ${STAGES}, fully grown · ${have}`;
-  const of = g.byTokens ? `${formatTokens(p.tokens ?? 0)} of ${formatTokens(g.next)} tokens` : `${p.turn ?? 0} of ${turns(g.next)}`;
-  return `Stage ${g.stage} of ${STAGES} · ${of} to stage ${g.stage + 1}`;
+const turns = (n) => `${n ?? 0} ${n === 1 ? "turn" : "turns"}`;
+const exact = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",");
+
+/** The session in full, for the usage bit's tooltip. */
+function usageTip(p) {
+  return [
+    p.model ? `Model: ${p.model}` : null,
+    p.context != null ? `Context: ${exact(p.context)} tokens in its last request` : null,
+    p.tokens != null ? `Used: ${exact(p.tokens)} tokens in this terminal, helpers included` : null,
+    `Finished: ${turns(p.turn)}`,
+    p.asked ? `Last asked: “${p.asked}”` : null,
+  ].filter(Boolean).join("\n");
 }
 
 export default class Pane {
@@ -96,7 +99,7 @@ export default class Pane {
   // Only crossing a width where something comes or goes changes what's drawn.
   measure(size, cx) {
     const w = size.width / (Number(settings()?.zoom) || 1);
-    const band = (x) => (x >= GROWTH_AT ? 2 : x >= HELPERS_AT ? 1 : 0);
+    const band = (x) => (x >= USAGE_AT ? 2 : x >= HELPERS_AT ? 1 : 0);
     const changed = band(w) !== band(this.width);
     this.width = w;
     if (changed) cx.notify();
@@ -109,11 +112,10 @@ export default class Pane {
       .child(svg(`mods/pane/${iconName}.svg`).size(14));
   }
 
-  // Who sits at this pane's desk: head, name, status, growth, helpers.
+  // Who sits at this pane's desk: head, name, status, session, helpers.
   agent(t, who, pane, now) {
     const st = who.status;
     const color = t[st] ?? t.dim;
-    const g = growth(who);
     const out = [
       portrait(castOf(), t, 20, who),
       div().flex_none().max_w(this.width < HELPERS_AT ? 110 : 220).truncate().font_medium().text_color(t.foreground).child(who.label ?? who.program?.name ?? ""),
@@ -123,13 +125,17 @@ export default class Pane {
         .when(st !== "idle", (el) => el.child(lamp(t, st, 6)))
         .child(stateText(st, who.stateSince, now)),
     ];
-    if (this.width >= GROWTH_AT) {
-      out.push(h_flex().id(`pane-grow-${pane}`).flex_none().gap(5).items_center().text_size(11).text_color(t.muted)
-        .tooltip(growthTip(who, g))
-        .child(g.stage === 0 ? "Egg" : `Stage ${g.stage}`)
-        .child(div().w(36).h(4).flex_none().rounded(2).bg(alpha(t.foreground, 0.12))
-          .child(div().w(Math.round(36 * g.progress)).h(4).rounded(2).bg(t.accent)))
-        .child(div().text_color(t.dim).child(g.byTokens ? formatTokens(who.tokens) : `${who.turn ?? 0} ${who.turn === 1 ? "turn" : "turns"}`)));
+    // The session: its model, how big its context is and what it has used (turns for agents
+    // whose logs aren't read).
+    if (this.width >= USAGE_AT) {
+      const counted = who.context != null || who.tokens != null;
+      out.push(h_flex().id(`pane-usage-${pane}`).flex_none().gap(6).items_center().text_size(11).text_color(t.muted)
+        .tooltip(usageTip(who))
+        .when(Boolean(who.model), (el) => el.child(div().flex_none().h(18).px(6).flex().items_center().rounded(5)
+          .bg(alpha(t.foreground, 0.06)).text_size(10.5).font_medium().text_color(t.muted).child(modelName(who.model))))
+        .when(who.context != null, (el) => el.child(`${formatTokens(who.context)} context`))
+        .when(who.tokens != null, (el) => el.child(div().text_color(t.dim).child(`${formatTokens(who.tokens)} used`)))
+        .when(!counted, (el) => el.child(div().text_color(t.dim).child(turns(who.turn)))));
     }
     const helpers = who.interns ?? [];
     if (helpers.length && this.width >= HELPERS_AT) {

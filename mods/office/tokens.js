@@ -13,6 +13,9 @@
 // Totals are kept in shared state ("office.tokens") per terminal (address and start time),
 // so the window and the sidebar share one count, it shows at once after a restart, and a
 // new session in the same terminal (/clear, restarting claude) adds on instead of starting over.
+// Beside each total the entry keeps what the session's own log says now: the model of its last
+// reply, how big its context was then (that request's input and cache), and the last thing the
+// person typed to it.
 
 import { readTextFile, home, hc, shared, setShared } from "herdr";
 import * as fs from "fs/promises";
@@ -39,10 +42,38 @@ function usageAt(line, at) {
   return null;
 }
 const SUM_KEYS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
+/** What a request sent: its context (the reply's output comes on top). */
+const CONTEXT_KEYS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
+const ASKED_MAX = 160;
+
+/** What the person typed, from a user line of the log, or null for anything else (tool results,
+ *  slash commands and their output, notes Claude Code adds). */
+function askedIn(line) {
+  if (line.includes('"isMeta":true') || line.includes('"tool_result"') || line.includes('"isSidechain":true')) return null;
+  let m;
+  try { m = JSON.parse(line)?.message; } catch { return null; }
+  if (m?.role !== "user") return null;
+  const text = typeof m.content === "string" ? m.content
+    : Array.isArray(m.content) ? m.content.filter((b) => b?.type === "text").map((b) => b.text).join(" ") : "";
+  const one = text.replace(/\s+/g, " ").trim();
+  if (!one || one.startsWith("<")) return null;
+  return one.length > ASKED_MAX ? `${one.slice(0, ASKED_MAX - 1)}…` : one;
+}
+
+/** "claude-opus-5-5" → "Opus 5.5", "claude-sonnet-4-5-20250929" → "Sonnet 4.5",
+ *  "claude-3-5-haiku-20241022" → "Haiku 3.5"; anything else as it is. */
+export function modelName(id) {
+  if (!id) return "";
+  const parts = String(id).replace(/\[.*\]$/, "").replace(/-\d{8}$/, "").split("-").filter((x) => x !== "claude");
+  const family = parts.find((x) => /^[a-z]+$/i.test(x));
+  const version = parts.filter((x) => /^\d+$/.test(x)).join(".");
+  if (!family) return String(id);
+  return `${family[0].toUpperCase()}${family.slice(1)}${version ? ` ${version}` : ""}`;
+}
 
 export class TokenMeter {
   constructor() {
-    this.logs = {};    // log path → { length, total, ids }
+    this.logs = {};    // log path → { length, total, ids, model, context, asked }
     this.where = {};   // session id → log path
     this.missed = {};  // session id → when its project folders were last searched in vain
     this.seen = {};    // terminal address → { mark, at, failed } of the last read
@@ -54,6 +85,12 @@ export class TokenMeter {
     if (!p.created) return null;
     const e = (shared(KEY) ?? {})[keyOf(p)];
     return e ? e.carry + e.total : null;
+  }
+
+  /** What the person's session log says now: { model, context, asked } (each may be null). */
+  info(p) {
+    const e = p.created ? (shared(KEY) ?? {})[keyOf(p)] : null;
+    return { model: e?.model ?? null, context: e?.context ?? null, asked: e?.asked ?? null };
   }
 
   /** Reads what may have changed; true if any count moved. */
@@ -84,16 +121,18 @@ export class TokenMeter {
         this.seen[p.address] = { mark: mark(p), at: now, failed: true };
         const session = await this.sessionOf(p.address, term.get(p.address), sessions);
         if (!session) continue;
-        const total = await this.countSession(root, session);
-        if (total == null) continue;
+        const read = await this.countSession(root, session);
+        if (read == null) continue;
+        const { total, model, context, asked } = read;
         this.seen[p.address] = { mark: mark(p), at: now };
         const key = keyOf(p);
         const e = (shared(KEY) ?? {})[key] ?? { session: session.sessionId, carry: 0, total: 0 };
         // A new session in the same terminal: bank the old one's count.
         const next = e.session === session.sessionId
-          ? { ...e, total }
-          : { session: session.sessionId, carry: e.carry + e.total, total };
-        if (!(shared(KEY) ?? {})[key] || next.total !== e.total || next.session !== e.session) changes[key] = { ...next, at: now };
+          ? { ...e, total, model, context, asked }
+          : { session: session.sessionId, carry: e.carry + e.total, total, model, context, asked };
+        const moved = ["total", "session", "model", "context", "asked"].some((k) => (next[k] ?? null) !== (e[k] ?? null));
+        if (!(shared(KEY) ?? {})[key] || moved) changes[key] = { ...next, at: now };
       }
       // Written over what's there now (the reads above take a while), touching only what moved.
       // Live terminals' entries are kept fresh once a day; gone ones are forgotten after a week.
@@ -146,6 +185,8 @@ export class TokenMeter {
     if (!log) return null;
     let total = await this.count(log);
     if (total == null) return null;
+    const c = this.logs[log];
+    const main = { model: c.model, context: c.context, asked: c.asked };
     // The session's sub-agents (Task tool) write their own logs beside it. One that can't
     // be read makes the whole count unknown rather than smaller.
     const dir = log.replace(/\.jsonl$/, "/subagents");
@@ -159,7 +200,7 @@ export class TokenMeter {
       if (sub == null) return null;
       total += sub;
     }
-    return total;
+    return { total, ...main };
   }
 
   async locate(root, session) {
@@ -186,12 +227,15 @@ export class TokenMeter {
     let text;
     try { text = await fs.readFile(path, "utf8"); } catch { return null; }
     let c = this.logs[path];
-    if (!c || text.length < c.length) c = this.logs[path] = { length: 0, total: 0, ids: new Set() };
+    if (!c || text.length < c.length) c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, context: null, asked: null };
     const end = text.lastIndexOf("\n") + 1;
     if (end <= c.length) return c.total;
     for (const line of text.slice(c.length, end).split("\n")) {
       const at = line.indexOf('"usage":{');
-      if (at < 0) continue;
+      if (at < 0) {
+        if (line.includes('"role":"user"')) c.asked = askedIn(line) ?? c.asked ?? null;
+        continue;
+      }
       // One reply is written as several lines (one per content block) with the same id and usage.
       const id = line.match(/"id":"(msg_[^"]+)"/)?.[1];
       if (id) {
@@ -203,6 +247,12 @@ export class TokenMeter {
       let usage;
       try { usage = JSON.parse(raw); } catch { continue; }
       for (const k of SUM_KEYS) c.total += Number(usage?.[k]) || 0;
+      // The newest real reply tells the model and the context (Claude Code's own notes say "<synthetic>").
+      const model = line.match(/"model":"([^"]+)"/)?.[1];
+      if (model && !model.startsWith("<")) {
+        c.model = model;
+        c.context = CONTEXT_KEYS.reduce((n, k) => n + (Number(usage?.[k]) || 0), 0);
+      }
     }
     c.length = end;
     return c.total;
@@ -215,6 +265,18 @@ export const meter = () => (one ??= new TokenMeter());
 
 /** A terminal's identity across restarts: addresses are reused, start times aren't. */
 export const keyOf = (p) => `${p.address}@${p.created ?? 0}`;
+
+const turns = (n) => `${n ?? 0} ${n === 1 ? "turn" : "turns"}`;
+
+/** One line about what a person's session holds, for tooltips: "Opus 5.5 · 98k context ·
+ *  2.3M tokens used", or its turns when its tokens aren't counted (another agent, not read yet). */
+export function usageLine(p) {
+  const out = [];
+  if (p.model) out.push(modelName(p.model));
+  if (p.context != null) out.push(`${formatTokens(p.context)} context`);
+  out.push(p.tokens != null ? `${formatTokens(p.tokens)} tokens used` : turns(p.turn));
+  return out.join(" · ");
+}
 
 export function formatTokens(n) {
   if (n == null) return "";

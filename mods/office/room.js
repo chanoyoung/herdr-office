@@ -9,9 +9,9 @@ import {
   painter, shape, mix, alpha, isLight, hash, WOOD, sky, clock, laptop, closedLaptop, desk, mug, bubble, prop,
   PROPS, daylight, gradient, lookOf, whiteboard, sparkles,
 } from "./art.js";
-import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
+import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
-import { formatTokens } from "./tokens.js";
+import { usageLine } from "./tokens.js";
 import { openMenu } from "./menu.js";
 
 export const WALL_H = 78;
@@ -73,13 +73,6 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
     .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
 
-  // How far to the next stage: a thin bar along the desk's foot.
-  const grow = growth(who);
-  if (cast !== "doodles" && !intern) {
-    el.child(P(14, 110, 76, 3).rounded(1.5 * s).bg(alpha("#000000", 0.28))
-      .child(P(0, 0, 76 * grow.progress, 3).rounded(1.5 * s).bg(grow.next == null ? "#f6d06b" : alpha(t.accent, 0.9))));
-  }
-
   // How long it has been working, or waiting for you: a chip beside the laptop.
   const since = !intern && (status === "working" || status === "blocked") ? who.stateSince : null;
   if (since) {
@@ -94,8 +87,9 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   const tip = intern
     ? `${who.title}\nHelping ${boss ? nameOf(boss) : "its boss"} · ${WORD[status] ?? status}`
     : `${nameOf(who)} · ${who.program?.name ?? ""} · ${stateText(status, who.stateSince ? now - who.stateSince : null)}\n` +
-      `Stage ${grow.stage}/7 · ${grow.byTokens ? `${formatTokens(who.tokens)} tokens` : `${who.turn ?? 0} turns`}` +
-      (grow.next == null ? " · fully grown" : ` · next at ${grow.byTokens ? formatTokens(grow.next) : `${grow.next} turns`}`);
+      usageLine(who) +
+      (who.interns?.length ? ` · ${who.interns.length} ${who.interns.length === 1 ? "helper" : "helpers"} out` : "") +
+      (who.asked ? `\nLast asked: “${who.asked}”` : "");
   return el
     .cursor_pointer()
     .tooltip(tip)

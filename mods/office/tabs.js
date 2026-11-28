@@ -12,8 +12,8 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window as appWindow, shared, layout, settings, checking } from "herdr";
 import { snapshot, stamp, topStatus, duration, foldedRooms } from "./data.js";
-import { meter, formatTokens } from "./tokens.js";
-import { growth, portrait } from "./buddies.js";
+import { meter, usageLine } from "./tokens.js";
+import { portrait } from "./buddies.js";
 import { castOf, openMenu } from "./menu.js";
 import { checkouts } from "./git.js";
 import { WORD } from "./room.js";
@@ -56,15 +56,12 @@ export function lamp(t, status, size = 7) {
   return dot;
 }
 
-/** One line about an agent for a tooltip: "Claude Code · Needs you for 3m · stage 3, 1.2M tokens". */
+/** One line about an agent for a tooltip: "Claude Code · Needs you for 3m · Opus 5.5 · 98k context · 1.2M tokens used". */
 export function about(p, now = Date.now()) {
-  const g = growth(p);
   const since = p.stateSince ? now - p.stateSince : null;
   const word = WORD[p.status] ?? p.status;
   const state = since == null ? word : p.status === "done" ? `${word} ${duration(since)} ago` : `${word} for ${duration(since)}`;
-  const grown = g.stage === 0 ? "an egg" : `stage ${g.stage}`;
-  const count = g.byTokens ? `${formatTokens(p.tokens)} tokens` : `${p.turn} ${p.turn === 1 ? "turn" : "turns"}`;
-  return [p.program?.name, state, `${grown}, ${count}`].filter(Boolean).join(" · ");
+  return [p.program?.name, state, usageLine(p)].filter(Boolean).join(" · ");
 }
 
 export default class Tabs {

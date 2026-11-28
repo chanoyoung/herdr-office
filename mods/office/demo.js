@@ -18,12 +18,12 @@ export const demoSpaces = () => [
 ];
 
 export const demoAgents = () => [
-  ag("t1", "s1", "working", "drowsy faces", { focused: true, tokens: 52e6 }),
-  ag("t2", "s1", "blocked", "egg lids", { tokens: 2.4e6 }),
+  ag("t1", "s1", "working", "drowsy faces", { focused: true, tokens: 52e6, model: "claude-opus-5-5", context: 184e3, asked: "Make the eyes droop when it has been idle for a while" }),
+  ag("t2", "s1", "blocked", "egg lids", { tokens: 2.4e6, model: "claude-sonnet-5-5", context: 41e3, asked: "Give the egg a lid that lifts when it hatches" }),
   ag("t3", "s1", "idle", "3"),
-  ag("t4", "s2", "working", "room layout", { tokens: 9.5e6 }),
+  ag("t4", "s2", "working", "room layout", { tokens: 9.5e6, model: "claude-opus-5-5", context: 97e3 }),
   ag("t5", "s2", "working", "seat art", { pinned: true }),
-  ag("t6", "s3", "done", "november post", { tokens: 21e6 }),
+  ag("t6", "s3", "done", "november post", { tokens: 21e6, model: "claude-fable-5-2", context: 312e3 }),
   ag("t7", "s3", "working", "fresh start"),
 ];
 
