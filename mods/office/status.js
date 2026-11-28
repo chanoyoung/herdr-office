@@ -3,11 +3,11 @@
 // you: the agent that has waited longest, with how long and how many more; click to go there
 // (again for the next). Then how many are done, working and idle, each a click away like the
 // office's chips. Right, the tokens this computer's Claude Code agents used today and the
-// command palette's key.
+// command palette's key. The window's title and the macOS Dock badge count who needs you.
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, theme, run, window as appWindow, keys, checking } from "herdr";
+import { spaces, theme, run, window as appWindow, keys, checking, setWindowTitle, setBadge } from "herdr";
 import { snapshot, stamp, targets, nextTarget, visit, sinceOf, duration } from "./data.js";
 import { meter, formatTokens, markToday, today } from "./tokens.js";
 import { lamp } from "./tabs.js";
@@ -27,6 +27,16 @@ function paletteHint() {
 
 const ORDER = ["done", "working", "idle"];
 
+// What the window's title (taskbars, window switchers) and the macOS Dock badge say now:
+// how many need you. Set only when it changes, and given back when nobody does.
+let told = -1; // unknown: a reload may have left an old title, so the first render says it again
+function tell(n) {
+  if (n === told) return;
+  told = n;
+  setWindowTitle(n ? `${n} need${n === 1 ? "s" : ""} you · Herdr` : null);
+  setBadge(n ? String(n) : null);
+}
+
 export default class Status {
   init(_p, cx) {
     if (checking() || DEMO) return;
@@ -37,6 +47,11 @@ export default class Status {
       markToday();
       cx.notify();
     });
+  }
+
+  // Leaving (another layout, quitting): the title and badge go back to Herdr's.
+  close() {
+    if (!DEMO && !checking()) tell(0);
   }
 
   // Who needs you, the longest waiting first: a click goes to them, the next click to the next.
@@ -75,6 +90,7 @@ export default class Status {
     const waiting = targets(people, "blocked")
       .sort((a, b) => (sinceOf(a) ?? Infinity) - (sinceOf(b) ?? Infinity));
     const tokens = DEMO ? demoToday : today(now);
+    if (!DEMO && !checking()) tell(waiting.length);
 
     const label = (icon, text) => h_flex().gap(6).items_center().flex_none().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     const count = (k) => {

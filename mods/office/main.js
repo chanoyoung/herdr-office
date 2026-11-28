@@ -32,4 +32,8 @@ export default class Main extends View {
     for (const r of this.extra.splice(0)) r.render(cx);
     return this.role.render(cx);
   }
+
+  async close(cx) {
+    await this.role.close?.(cx);
+  }
 }

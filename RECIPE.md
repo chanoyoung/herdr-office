@@ -170,6 +170,9 @@ status bar names who has waited longest for you and counts today's tokens.
 - **Status bar:** the Needs you pill goes to the longest waiting (`pane.focus`, or
   `agent.focus` for a helper), the next click to the next one; each count walks its agents
   as the office's chips do; the palette key opens the palette. Only reachable rooms count.
+  While anyone needs you the window's title reads "2 need you · Herdr" (taskbars, window
+  switchers; `setWindowTitle`, set only when the count changes, `null` again at none or when
+  the status bar closes) and the macOS Dock badge shows the count (`setBadge`).
   Today's tokens: where each counted terminal stood when the day began for it is kept in
   `shared("office.today")` (`{ day, base: { terminal key: tokens } }`): 0 for a terminal
   started today, else its count when first seen today; closed terminals still count.

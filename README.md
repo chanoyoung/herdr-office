@@ -31,7 +31,8 @@ glance who is busy, who is waiting for you and who is done.
   header** shows who sits there, their status and for how long, their stage with a bar
   to the next one and their helpers; the **status bar** names whoever has waited longest
   for you (click to go there, again for the next), counts the rest and adds up the tokens
-  your Claude Code agents used today.
+  your Claude Code agents used today. While someone waits, the window's title (and the
+  macOS Dock badge) says how many need you.
 - Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent into a room from its empty desk or menu. A git room's menu also
