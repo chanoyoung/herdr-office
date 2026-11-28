@@ -209,6 +209,8 @@ export default class Office {
     const { rooms } = snapshot(this.meter);
     // Only people in rooms on screen: a machine still loading has agents but no rooms yet.
     const people = rooms.flatMap((r) => r.people);
+    // The chips count only rooms that can be reached: an offline room's news is stale.
+    const awake = rooms.flatMap((r) => (r.offline ? [] : r.people));
     const cast = castOf();
     const now = new Date();
     this.stamp(people, now.getTime());
@@ -238,7 +240,7 @@ export default class Office {
     const s = Math.max(0.5, Math.min(1, roomPx / ROOM_UNITS));
 
     if (!rooms.length) {
-      return root.child(this.header(t, people)).child(v_flex().p(24).gap(10).items_center().text_color(t.dim).text_size(12.5)
+      return root.child(this.header(t, awake)).child(v_flex().p(24).gap(10).items_center().text_color(t.dim).text_size(12.5)
         .child("No rooms yet.")
         .child(this.button(t, "office-first", "+ New room", "New room (space)", () => { if (!DEMO) run("space.new", {}); })));
     }
@@ -246,7 +248,7 @@ export default class Office {
     this.reveal(rooms, "floor");
     const folded = foldedRooms();
     return root
-      .child(this.header(t, people))
+      .child(this.header(t, awake))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
         .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]) }))));
