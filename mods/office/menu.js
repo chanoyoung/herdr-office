@@ -1,7 +1,7 @@
 // The office's popups, opened with props { role: "menu", menu, ... }:
 //   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
-//   room    a space: go there, hire, new tab, rename, close
+//   room    a space: go there, hire, new tab, worktrees (git rooms), rename, close
 //   hire    start an installed agent in a room (knownAgents)
 //   theme   which cast sits at the desks
 
@@ -17,6 +17,11 @@ export const castOf = () => {
   const id = shared("office.cast") === "shimnanyong" ? "ilhaeyong" : shared("office.cast");
   return CASTS.some((c) => c.id === id) ? id : CASTS[0].id;
 };
+
+/** Herdr's worktree dialog for a space: action "new", "open" or "remove". */
+function worktree(space, action) {
+  openOverlay({ mod: "worktree", kind: "dialog", ...(action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: { space, action } });
+}
 
 function icon(p, size, color) {
   if (!p?.icon) return div().size(size).flex_none();
@@ -66,6 +71,12 @@ export default class Menu {
           ["Go to room", () => run("space.select", { id: p.space })],
           ["Hire an agent…", () => this.hire(p.space, p.machine)],
           ["New tab", () => run("tab.new", { space: p.space })],
+          // A git room can branch off into a worktree room of its own (Herdr's worktree dialog).
+          ...(p.git ? [
+            ["New worktree…", () => worktree(p.space, "new")],
+            ["Open worktree…", () => worktree(p.space, "open")],
+          ] : []),
+          ...(p.git === "linked" ? [["Remove worktree…", () => worktree(p.space, "remove")]] : []),
           ["Rename room…", () => run("space.rename", { id: p.space })],
           ["Close room…", () => run("space.close", { id: p.space }), { danger: true }],
         ];
@@ -116,12 +127,13 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: 5, intern: 2, room: 5, hire: 7, theme: 2 };
+const ROWS = { seat: 5, intern: 2, room: (p) => 5 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 2 };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */
 export function openMenu(p) {
-  const height = 10 + (TITLED.has(p.menu) ? 24 : 0) + 31 * (ROWS[p.menu] ?? 5);
+  const rows = typeof ROWS[p.menu] === "function" ? ROWS[p.menu](p) : ROWS[p.menu] ?? 5;
+  const height = 10 + (TITLED.has(p.menu) ? 24 : 0) + 31 * rows;
   return openOverlay({ mod: "office", kind: "popup", width: 230, height, props: { role: "menu", ...p } });
 }
 

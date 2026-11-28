@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, agents, terminals, checking, shared, setShared, notify, window as appWindow } from "herdr";
 import { TokenMeter, formatTokens } from "./tokens.js";
+import { Checkouts } from "./git.js";
 import { growth } from "./buddies.js";
 import { snapshot, topStatus, RANK } from "./data.js";
 import { room, doorway, deskName, WORD } from "./room.js";
@@ -26,6 +27,7 @@ export default class Office {
     this.width = this.sidebar ? 300 : 760;
     this.meter = new TokenMeter();
     this.scroll = ScrollHandle.new();
+    this.checkouts = new Checkouts();
     this.revealed = null;
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, and token counts follow
@@ -160,12 +162,13 @@ export default class Office {
     if (changed) setShared("office.stages", seen);
   }
 
-  render(_cx) {
+  render(cx) {
     const t = theme();
     const { rooms, people } = snapshot(this.meter);
     const cast = castOf();
     const now = new Date();
     this.celebrate(people);
+    if (!DEMO && !checking()) this.checkouts.update(rooms.map((r) => r.space), cx);
 
     if (this.sidebar && !DEMO) {
       // alt-up/down and agent.select follow the office's order when it replaces the agents list.
@@ -197,6 +200,6 @@ export default class Office {
       .child(this.header(t, people))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now }))));
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.kind(id) }))));
   }
 }

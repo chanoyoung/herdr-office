@@ -188,7 +188,8 @@ function floorLight(s, W, H, light) {
   return [shape(s, W - 175, 0, 110, Math.min(H, 90), [[22, 0], [84, 0], [62, 100], [0, 100]], gradient(alpha(c, light === "dusk" ? 0.14 : 0.08), alpha(c, 0), 180))];
 }
 
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date() } = {}) {
+/** A room. `git(spaceId)`: the space's checkout ("main", "linked" or null), asked when its menu opens. */
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null } = {}) {
   const W = roomPx / s;
   const inner = W - FLOOR_PAD * 2;
   const opts = { live, now: now.getTime() };
@@ -200,7 +201,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date() } = 
   const P = painter(s);
   const w = wall(t, s, r.space, r.people, W, now);
   const top = topStatus(r.people);
-  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name });
+  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id) ?? null });
 
   w.plate
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
