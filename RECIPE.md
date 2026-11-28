@@ -162,7 +162,7 @@ status bar names who has waited longest for you and counts today's tokens.
 - The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,
   then rooms top to bottom.
 - Hovering a desk shows name, program, status with its clock, then the model and
-  effort, the context ("460k of 500k context (92%)"), tokens used (or
+  effort, the context ("460k / 500k"), tokens used (or
   turns) and helpers out, and the last thing the person typed to it
   ("Last asked: …"); an intern shows its task and whom it helps.
 - **Tab bar:** a tab works as in Herdr's tab bar: click selects, pressing one tab and

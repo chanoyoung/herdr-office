@@ -10,7 +10,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, spaces, props, run, theme, home, layout, settings, checking, window as appWindow } from "herdr";
 import { snapshot, stamp, duration } from "./data.js";
-import { meter, formatTokens, modelName, contextFill } from "./tokens.js";
+import { meter, formatTokens, modelName, contextFill, contextText } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { WORD } from "./room.js";
@@ -139,9 +139,7 @@ export default class Pane {
           .when(Boolean(who.effort), (c) => c.child(div().text_color(t.dim).child(who.effort)))))
         .when(fill != null, (el) => el.child(div().w(40).h(4).flex_none().rounded(2).bg(alpha(t.foreground, 0.12))
           .child(div().w(Math.max(2, Math.round(40 * fill))).h(4).rounded(2).bg(fillColor(t, fill)))))
-        .when(who.context != null, (el) => el.child(fill != null
-          ? `${formatTokens(who.context)} / ${formatTokens(who.limit)}`
-          : `${formatTokens(who.context)} context`))
+        .when(who.context != null, (el) => el.child(contextText(who)))
         .when(who.tokens != null, (el) => el.child(div().text_color(t.dim).child(`${formatTokens(who.tokens)} used`)))
         .when(!counted, (el) => el.child(div().text_color(t.dim).child(turns(who.turn)))));
     }
