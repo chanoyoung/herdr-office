@@ -8,7 +8,7 @@
 
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home, layout, settings, checking, window as appWindow } from "herdr";
+import { panes, spaces, props, run, theme, home, layout, settings, checking, window as appWindow } from "herdr";
 import { snapshot, stamp, duration } from "./data.js";
 import { meter, formatTokens } from "./tokens.js";
 import { growth, portrait } from "./buddies.js";
@@ -82,10 +82,14 @@ export default class Pane {
     this.width = 600;
     this.moving = false;
     if (checking()) return;
-    // The status's time moves by the minute; nothing else here needs a timer.
+    // The status's time moves by the minute; nothing else here needs a timer. Headers of tabs
+    // not shown stay alive with their timers: only the shown tab's redraw.
     cx.timer.every(30000, (cx) => {
-      if (appWindow()?.visible === false) return;
-      if (this.moving) cx.notify();
+      if (appWindow()?.visible === false || !this.moving) return;
+      const id = props()?.pane ?? this.p.pane;
+      const tab = panes().find((x) => x.pane === id)?.tab;
+      const shown = spaces().find((s) => s.active)?.tabs.find((x) => x.active)?.id;
+      if (tab && tab === shown) cx.notify();
     });
   }
 
@@ -164,7 +168,8 @@ export default class Pane {
     if (!p) { this.moving = false; return div(); }
     const now = Date.now();
     let who = null;
-    if (p.terminal) {
+    // Only an agent's header reads the office (a shell's has nothing to find there).
+    if (p.terminal && (p.status || DEMO)) {
       const snap = snapshot(meter());
       stamp(snap.people, now);
       // Pretend rooms: every header shows the agent of the pretend room's shown tab.

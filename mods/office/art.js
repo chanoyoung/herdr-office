@@ -139,14 +139,15 @@ function wear(P, s, look) {
   }
 }
 
-/** The head (ears, face, what it wears) in a 44 × 44 box at (x, y), nodding while it works. */
-export function head(s, look, status, x, y) {
+/** The head (ears, face, what it wears) in a 44 × 44 box at (x, y), nodding while it works
+ *  (lowered when idle) unless `still`. */
+export function head(s, look, status, x, y, still = false) {
   const P = painter(s);
-  const top = status === "idle" ? y + 4 : y;
+  const top = status === "idle" && !still ? y + 4 : y;
   const box = P(x, top, 44, 44);
   const inner = painter(s);
   return box
-    .when(status === "working", (e) => e.loop("top", { from: top * s, to: (top + 2.5) * s, period: 800 }))
+    .when(status === "working" && !still, (e) => e.loop("top", { from: top * s, to: (top + 2.5) * s, period: 800 }))
     .children(ears(inner, s, look, 0, 0))
     .child(inner(3, 4, 38, 38).rounded_full().bg(look.fur))
     .children(face(inner, s, status))
