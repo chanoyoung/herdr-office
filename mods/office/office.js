@@ -3,10 +3,10 @@
 //   sidebar  (props { view: "sidebar" }: the Office layout) rooms stacked down the sidebar;
 //            narrower than 160 px it becomes a rail of doors
 
-import { div, svg } from "gpui-kit";
+import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, agents, terminals, checking, shared, setShared, notify, window as appWindow } from "herdr";
-import { TokenMeter, formatTokens } from "./tokens.js";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, checking, shared, setShared, notify, window as appWindow } from "herdr";
+import { meter, formatTokens, keyOf } from "./tokens.js";
 import { Checkouts } from "./git.js";
 import { growth } from "./buddies.js";
 import { snapshot, foldedRooms } from "./data.js";
@@ -33,18 +33,21 @@ export default class Office {
     this.p = props() ?? p ?? {};
     this.sidebar = this.p.view === "sidebar";
     this.width = this.sidebar ? 300 : 760;
-    this.meter = new TokenMeter();
+    this.meter = meter();
     this.scroll = ScrollHandle.new();
     this.checkouts = new Checkouts();
     this.revealed = null;
     this.stamps = new Map();
     if (checking() || DEMO) return;
-    // Durations and the wall clocks move once a minute or so, and token counts follow
-    // the agents' logs; nothing else needs a timer.
+    // Durations and the wall clocks move once a minute or so, token counts follow the
+    // agents' logs, and rooms that moved are asked which git checkout they are; nothing
+    // else needs a timer.
     this.count(cx);
+    this.checkouts.update(spaces(), cx);
     cx.timer.every(30000, (cx) => {
       if (appWindow()?.visible === false) return;
       this.count(cx);
+      this.checkouts.update(spaces(), cx);
       cx.notify();
     });
   }
@@ -62,7 +65,7 @@ export default class Office {
     cx.notify();
   }
 
-  options(at) {
+  options() {
     openMenu({ menu: "theme" });
   }
 
@@ -164,22 +167,25 @@ export default class Office {
 
   // When a buddy grows a stage: one toast (copies share what they've seen through
   // shared state, so a window and a sidebar don't both tell) and sparkles on its desk.
-  // A buddy seen for the first time, or switching from turns to tokens once its log is
-  // read, is only noted.
+  // Buddies are known by terminal (address and start time): an address can come back as
+  // someone new. One seen for the first time, or switching from turns to tokens once its
+  // log is read, is only noted; a stage that drops (a count that failed for a moment) is
+  // not remembered, so getting it back isn't news.
   celebrate(people) {
-    if (DEMO) return;
+    if (DEMO || checking()) return;
     const seen = { ...(shared("office.stages") ?? {}) };
     let changed = false;
     const here = new Set();
     for (const p of people) {
-      here.add(p.address);
+      const key = keyOf(p);
+      here.add(key);
       const g = growth(p);
-      const before = seen[p.address];
-      if (!before || before.byTokens !== g.byTokens || g.stage < before.stage) {
-        seen[p.address] = { stage: g.stage, byTokens: g.byTokens, at: before?.at ?? 0 };
-        changed = changed || !before || before.stage !== g.stage || before.byTokens !== g.byTokens;
+      const before = seen[key];
+      if (!before || before.byTokens !== g.byTokens) {
+        seen[key] = { stage: g.stage, byTokens: g.byTokens, at: before?.at ?? 0 };
+        changed = true;
       } else if (g.stage > before.stage) {
-        seen[p.address] = { stage: g.stage, byTokens: g.byTokens, at: Date.now() };
+        seen[key] = { stage: g.stage, byTokens: g.byTokens, at: Date.now() };
         changed = true;
         notify({
           title: g.stage === 1 ? `${deskName(p)} hatched!` : `${deskName(p)} grew to stage ${g.stage}`,
@@ -189,23 +195,23 @@ export default class Office {
           action: { name: "pane.focus", args: { pane: p.pane } },
         });
       }
-      p.grewAt = seen[p.address]?.at ?? 0;
+      p.grewAt = seen[key].at;
     }
-    // Agents that left: an address can come back as someone new.
     if (people.length) for (const k of Object.keys(seen)) if (!here.has(k)) { delete seen[k]; changed = true; }
     if (changed) setShared("office.stages", seen);
   }
 
   render(cx) {
     const t = theme();
-    const { rooms, people } = snapshot(this.meter);
+    const { rooms } = snapshot(this.meter);
+    // Only people in rooms on screen: a machine still loading has agents but no rooms yet.
+    const people = rooms.flatMap((r) => r.people);
     const cast = castOf();
     const now = new Date();
     this.stamp(people, now.getTime());
     this.celebrate(people);
-    if (!DEMO && !checking()) this.checkouts.update(rooms.map((r) => r.space), cx);
 
-    if (this.sidebar && !DEMO) {
+    if (this.sidebar && !DEMO && !checking()) {
       // alt-up/down and agent.select follow the office's order when it replaces the agents list.
       // Pinned agents come first, as in the agents list; then rooms top to bottom.
       const order = rooms.flatMap((r) => r.people.map((p) => p.address));

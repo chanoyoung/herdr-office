@@ -21,6 +21,7 @@ const KEY = "office.tokens";
 const isClaude = (p) => p.app === "claude-code" || p.program?.key === "claude";
 const WORKING_EVERY = 60000;
 const MISS_FOR = 120000;
+const DAY = 86400000;
 
 /** The usage object starting at `at` (its "{"), braces matched. */
 function usageAt(line, at) {
@@ -38,14 +39,14 @@ export class TokenMeter {
   constructor() {
     this.logs = {};    // log path → { length, total, ids }
     this.where = {};   // session id → log path
-    this.missed = {};  // session id → when its log was last looked for in vain
-    this.pids = {};    // terminal address → pid
-    this.seen = {};    // terminal address → { mark, at } of the last read
+    this.missed = {};  // session id → when its project folders were last searched in vain
+    this.seen = {};    // terminal address → { mark, at } of the last good read
     this.busy = false;
   }
 
   /** Tokens for a person, or null when not counted (yet). */
   get(p) {
+    if (!p.created) return null;
     const e = (shared(KEY) ?? {})[keyOf(p)];
     return e ? e.carry + e.total : null;
   }
@@ -53,14 +54,15 @@ export class TokenMeter {
   /** Reads what may have changed; true if any count moved. */
   async refresh(people, terminals) {
     if (this.busy) return false;
-    // Only this machine's Claude Code agents: another machine's pid means nothing here.
-    const claude = people.filter((p) => isClaude(p) && !p.address.includes("/"));
+    // Only this machine's Claude Code agents (another machine's pid means nothing here),
+    // and only terminals whose start time is known: it is half of their key.
+    const claude = people.filter((p) => isClaude(p) && !p.address.includes("/") && p.created);
     if (!claude.length) return false;
     const now = Date.now();
+    const mark = (p) => `${p.status}|${p.turn}`;
     const due = claude.filter((p) => {
-      const mark = `${p.status}|${p.turn}`;
       const last = this.seen[p.address];
-      if (!last || last.mark !== mark) return true;
+      if (!last || last.mark !== mark(p)) return true;
       return p.status === "working" && now - last.at >= WORKING_EVERY;
     });
     if (!due.length) return false;
@@ -69,35 +71,34 @@ export class TokenMeter {
       const root = `${home()}/.claude`;
       const sessions = await this.sessions(root);
       const term = new Map(terminals.map((t) => [t.address, t]));
-      const book = { ...(shared(KEY) ?? {}) };
-      let moved = false;
+      const changes = {};
       for (const p of due) {
-        this.seen[p.address] = { mark: `${p.status}|${p.turn}`, at: now };
+        // A failed lookup isn't noted as seen, so the next pass tries again.
+        delete this.seen[p.address];
         const session = await this.sessionOf(p.address, term.get(p.address), sessions);
         if (!session) continue;
         const total = await this.countSession(root, session);
         if (total == null) continue;
+        this.seen[p.address] = { mark: mark(p), at: now };
         const key = keyOf(p);
-        const e = book[key] ?? { session: session.sessionId, carry: 0, total: 0 };
+        const e = (shared(KEY) ?? {})[key] ?? { session: session.sessionId, carry: 0, total: 0 };
         // A new session in the same terminal: bank the old one's count.
         const next = e.session === session.sessionId
           ? { ...e, total }
           : { session: session.sessionId, carry: e.carry + e.total, total };
-        if (!book[key] || next.total !== e.total || next.session !== e.session) {
-          book[key] = next;
-          moved = true;
-        }
+        if (!(shared(KEY) ?? {})[key] || next.total !== e.total || next.session !== e.session) changes[key] = { ...next, at: now };
       }
-      if (moved) {
-        // Terminals gone from Herdr are forgotten after a week.
-        const live = new Set(people.map(keyOf));
-        for (const [k, e] of Object.entries(book)) {
-          if (!live.has(k) && now - (e.at ?? now) > 7 * 86400000) delete book[k];
-          else if (live.has(k)) book[k] = { ...book[k], at: now };
-        }
-        setShared(KEY, book);
+      // Written over what's there now (the reads above take a while), touching only what moved.
+      // Live terminals' entries are kept fresh once a day; gone ones are forgotten after a week.
+      const book = { ...(shared(KEY) ?? {}), ...changes };
+      const live = new Set(terminals.filter((t) => t.state === "live").map((t) => keyOf({ address: t.address, created: t.created_ms })));
+      let dirty = Object.keys(changes).length > 0;
+      for (const [k, e] of Object.entries(book)) {
+        if (live.has(k) ? now - (e.at ?? 0) > DAY : e.at == null) { book[k] = { ...e, at: now }; dirty = true; }
+        else if (!live.has(k) && now - e.at > 7 * DAY) { delete book[k]; dirty = true; }
       }
-      return moved;
+      if (dirty) setShared(KEY, book);
+      return Object.keys(changes).length > 0;
     } catch (e) {
       console.log(`office: token count failed: ${e?.message ?? e}`);
       return false;
@@ -120,9 +121,9 @@ export class TokenMeter {
     return out;
   }
 
+  /** The Claude Code session running in a terminal now, by its foreground program's pid.
+   *  Asked afresh each time: a pid outlives neither a crash nor a restart. */
   async sessionOf(address, t, sessions) {
-    const known = this.pids[address];
-    if (known && sessions.has(known)) return sessions.get(known);
     let pid = Number(t?.foreground?.pid) || null;
     if (!pid) {
       try {
@@ -130,12 +131,7 @@ export class TokenMeter {
         pid = Number(JSON.parse(r.stdout)?.foreground?.pid) || null;
       } catch { pid = null; }
     }
-    if (pid && sessions.has(pid)) {
-      this.pids[address] = pid;
-      return sessions.get(pid);
-    }
-    delete this.pids[address];
-    return null;
+    return pid && sessions.has(pid) ? sessions.get(pid) : null;
   }
 
   async countSession(root, session) {
@@ -143,21 +139,31 @@ export class TokenMeter {
     if (!log) return null;
     let total = await this.count(log);
     if (total == null) return null;
-    // The session's sub-agents (Task tool) write their own logs beside it.
+    // The session's sub-agents (Task tool) write their own logs beside it. One that can't
+    // be read makes the whole count unknown rather than smaller.
     const dir = log.replace(/\.jsonl$/, "/subagents");
     let subs = [];
-    try { subs = await fs.readdir(dir); } catch { /* none */ }
-    for (const n of subs) if (n.endsWith(".jsonl")) total += (await this.count(`${dir}/${n}`)) ?? 0;
+    if (await fs.exists(dir).catch(() => false)) {
+      try { subs = await fs.readdir(dir); } catch { return null; }
+    }
+    for (const n of subs) {
+      if (!n.endsWith(".jsonl")) continue;
+      const sub = await this.count(`${dir}/${n}`);
+      if (sub == null) return null;
+      total += sub;
+    }
     return total;
   }
 
   async locate(root, session) {
     const id = session.sessionId;
     if (this.where[id]) return this.where[id];
-    // A new session has no log until its first message: don't search every folder each time.
-    if (Date.now() - (this.missed[id] ?? 0) < MISS_FOR) return null;
+    // Where Claude Code puts it, checked every time (cheap: a new session's log appears
+    // with its first message)...
     const guess = `${root}/projects/${String(session.cwd ?? "").replace(/[^A-Za-z0-9]/g, "-")}/${id}.jsonl`;
     if (await fs.exists(guess).catch(() => false)) return (this.where[id] = guess);
+    // ...and every project folder, at most every two minutes.
+    if (Date.now() - (this.missed[id] ?? 0) < MISS_FOR) return null;
     let dirs = [];
     try { dirs = await fs.readdir(`${root}/projects`); } catch { dirs = []; }
     for (const d of dirs) {
@@ -196,12 +202,18 @@ export class TokenMeter {
   }
 }
 
+let one = null;
+/** The meter every copy (the window, the sidebar) shares: one count and one read of each log. */
+export const meter = () => (one ??= new TokenMeter());
+
 /** A terminal's identity across restarts: addresses are reused, start times aren't. */
 export const keyOf = (p) => `${p.address}@${p.created ?? 0}`;
 
 export function formatTokens(n) {
   if (n == null) return "";
+  n = Math.round(n);
   if (n < 1000) return `${n}`;
-  if (n < 1e6) return `${(n / 1e3).toFixed(n < 1e4 ? 1 : 0)}k`;
-  return `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M`;
+  // One decimal below 10 of a unit; 999.5k reads as 1.0M, not 1000k.
+  const fmt = (v, unit) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)}${unit}`;
+  return n < 999500 ? fmt(n / 1e3, "k") : fmt(n / 1e6, "M");
 }
