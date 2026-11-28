@@ -74,7 +74,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`) |
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 하늘, 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드 |
 | `mods/office/menu.js` | 팝업(책상, 인턴, 방(워크트리, 접기 포함), 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf`. 새 탭·고용은 방의 폴더(`folder`)에서 시작한다 |
-| `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`Checkouts`: main/linked, 방이 옮겨질 때만 다시 묻는다) |
+| `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`Checkouts`: main/linked, 방이 옮겨질 때만 다시 묻는다), upstream 대비 ahead/behind(1분에 한 번, 이름표에 ↑↓) |
 | `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 인턴은 hc로 띄운 하위 터미널과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 방 접기(`office.folded`) |
 | `mods/office/tokens.js` | 토큰 계량기(`TokenMeter`, 사본들이 `meter()` 하나를 함께 쓴다), `formatTokens`, 터미널 식별자 `keyOf` |
 | `mods/office/demo.js` | 가짜 데이터와 `DEMO` 스위치 |
@@ -116,7 +116,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 ## 남은 일과 정할 것
 
 - 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴)을 실제로 눌러 본 적이 없다. 메뉴는 창으로 띄워 모양만 봤다.
-- 기본 사이드바에 있고 아직 없는 것: 방 끌어서 순서 바꾸기(`space.move`), git ahead/behind 표시, 기기별 묶음과 로그인 안내, 키보드 조작.
+- 기본 사이드바에 있고 아직 없는 것: 방 끌어서 순서 바꾸기(`space.move`), 워크트리 방을 본 저장소 방 아래로 묶기, 기기별 묶음과 로그인 안내, 키보드 조작.
 - 공개 전에 사용자가 정할 것: 라이선스, `cast/`(Shimnanyong 캐릭터 그림, 약 5MB)를 공개 저장소에 넣을지, 레이아웃·창 이름("Office")을 Ilhaeyong으로 바꿀지.
   공유는 GitHub 공개 저장소에 토픽 `herdr-layout`을 붙이면 herdr.dev/layouts에 한 시간 안에 올라온다.
 - Codex 등 다른 에이전트의 토큰은 세지 않는다(turn으로 자란다).

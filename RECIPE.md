@@ -25,7 +25,8 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
 - **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space):
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`) with a name plate
-    (status dot, space name, branch, machine tag; `raised`, accent-tinted when shown),
+    (status dot, space name, branch, commits ahead of and behind its upstream as "↑2 ↓1"
+    in `ansi2`/`ansi1`, machine tag; `raised`, accent-tinted when shown),
     a window whose sky follows the clock (day blue with a cloud and sun, dusk orange
     with a low sun, night navy with a moon and stars), a green digital clock when the
     room is at least 400 units wide, a kanban whiteboard (a sticky note per agent
@@ -85,8 +86,11 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   a git checkout), Remove worktree (in a linked worktree), Fold/Unfold room, Rename room,
   Close room (Herdr asks first). Worktree items open Herdr's `worktree` dialog
   (`{space, action}`); each copy learns which rooms are checkouts with `git rev-parse`
-  in the room's place (its first terminal's live folder), again only when that moves.
-- Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, argv}`.
+  in the room's place (its first terminal's live folder), again only when that moves, and
+  asks `git rev-list --left-right --count HEAD...@{upstream}` there at most once a minute
+  (both from the 30 s timer, never from render).
+- Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, folder,
+  argv}` in the room's place (without `folder`, tab.new starts in the focused terminal's).
 - A status chip goes to the next agent in that state after the focused one, so clicking
   again walks through them (or `agent.focus` on the intern
   that made it so). "⋯" opens the Cast menu (which cast sits at the desks, then Fold all rooms and Unfold

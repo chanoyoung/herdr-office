@@ -18,6 +18,7 @@ glance who is busy, who is waiting for you and who is done.
   stuck on a question lights up the whole room.
 - **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
   agents sit at the front.
+- Name plates show the branch and commits not pushed (↑) or pulled (↓) yet.
 - Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent into a room from its empty desk or menu. A git room's menu also

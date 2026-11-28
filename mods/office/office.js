@@ -249,6 +249,6 @@ export default class Office {
       .child(this.header(t, people))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.kind(id), folded: Boolean(folded[r.space.id]) }))));
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]) }))));
   }
 }

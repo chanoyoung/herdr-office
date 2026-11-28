@@ -175,7 +175,7 @@ function rowsOf(widths, inner) {
 }
 
 /** The back wall. A folded room is only this, its door shut and a dot per person on its plate. */
-function wall(t, s, space, people, W, now, folded) {
+function wall(t, s, space, people, W, now, folded, vcs = null) {
   const P = painter(s);
   const wallC = mix(t.surface, t.foreground, 0.05);
   const frame = mix(wallC, isLight(wallC) ? "#000000" : "#ffffff", 0.25);
@@ -221,6 +221,10 @@ function wall(t, s, space, people, W, now, folded) {
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp))
     .child(div().min_w(0).truncate().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child(space.name || "~"))
     .when(Boolean(space.branch), (e) => e.child(div().flex_none().max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
+    // Commits not pushed yet and not pulled yet, as the spaces list shows them.
+    .when(Boolean(vcs?.ahead || vcs?.behind), (e) => e.child(h_flex().flex_none().gap(3 * s).text_size(Math.max(9, 11 * s))
+      .when(vcs?.ahead > 0, (d) => d.child(div().text_color(t.ansi2).child(`↑${vcs.ahead}`)))
+      .when(vcs?.behind > 0, (d) => d.child(div().text_color(t.ansi1).child(`↓${vcs.behind}`)))))
     .when(Boolean(space.machine), (e) => e.child(div().flex_none().px(5 * s).rounded(4 * s).bg(alpha(t.accent, 0.15)).text_size(Math.max(8, 10 * s)).text_color(t.accent).child(space.machine)))
     .when(folded && people.length > 0, (e) => e.child(h_flex().flex_none().gap(3 * s).items_center()
       .children(people.slice(0, FOLDED_DOTS).map((p) => div().size(7 * s).flex_none().rounded_full().bg(t[p.urgent] ?? alpha(t.dim, 0.6))
@@ -242,16 +246,17 @@ function floorLight(s, W, H, light) {
   return [shape(s, W - 175, 0, 110, Math.min(H, 90), [[22, 0], [84, 0], [62, 100], [0, 100]], gradient(alpha(c, light === "dusk" ? 0.14 : 0.08), alpha(c, 0), 180))];
 }
 
-/** A room. `git(spaceId)`: the space's checkout ("main", "linked" or null), asked when its menu opens.
+/** A room. `git(spaceId)`: the space's checkout, `{ kind: "main" | "linked" | null, ahead, behind }` or null
+ *  (kind is asked when its menu opens; ahead/behind show on the name plate).
  *  `folded`: only its wall, the door shut. */
 export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false } = {}) {
   const W = roomPx / s;
   const floorC = mix(t.surface, WOOD, 0.16);
   const P = painter(s);
-  const w = wall(t, s, r.space, r.people, W, now, folded);
+  const w = wall(t, s, r.space, r.people, W, now, folded, git?.(r.space.id) ?? null);
   const top = topStatus(r.people);
   const select = () => { if (live) run("space.select", { id: r.space.id }); };
-  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id) ?? null, folded });
+  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null, folded });
 
   w.plate
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
