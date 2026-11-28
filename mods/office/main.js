@@ -4,14 +4,16 @@
 //   (none) / { view: "sidebar" }   the office (office.js): a window, or the Office layout's sidebar
 //   { role: "menu", menu }         its popups (menu.js)
 //   { role: "tabs" }               the Office layout's tab bar: the shown room's desks (tabs.js)
+//   { role: "status" }             the Office layout's status bar: who needs you, tokens today (status.js)
 
 import { View } from "gpui-kit";
 import { props, checking } from "herdr";
 import Office from "./office.js";
 import Menu from "./menu.js";
 import Tabs from "./tabs.js";
+import Status from "./status.js";
 
-const ROLES = { menu: Menu, tabs: Tabs };
+const ROLES = { menu: Menu, tabs: Tabs, status: Status };
 
 export default class Main extends View {
   init(p, cx) {
@@ -19,8 +21,8 @@ export default class Main extends View {
     const role = pr.role;
     this.role = new (ROLES[role] ?? Office)();
     this.role.init(pr, cx);
-    // `herdr-app check` draws only the office: the tab bar is drawn once too, so its mistakes show there.
-    this.extra = checking() ? [Tabs].map((R) => { const r = new R(); r.init({}, cx); return r; }) : [];
+    // `herdr-app check` draws only the office: the bars are drawn once too, so their mistakes show there.
+    this.extra = checking() ? [Tabs, Status].map((R) => { const r = new R(); r.init({}, cx); return r; }) : [];
   }
 
   render(cx) {

@@ -224,3 +224,40 @@ export function formatTokens(n) {
   const fmt = (v, unit) => `${v < 9.95 ? v.toFixed(1) : Math.round(v)}${unit}`;
   return n < 999500 ? fmt(n / 1e3, "k") : fmt(n / 1e6, "M");
 }
+
+// Tokens used today: where each count stood when today began for it, so the status bar can
+// tell what was used since (shared `office.today`: { day, base: { terminal key: tokens } }).
+const TODAY = "office.today";
+const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+
+/** Notes a start for counts new today: 0 for a terminal started today (all of it is today's),
+ *  else its count now (what it used earlier today is unknown). Written only when the day
+ *  turns or the book's terminals change; call it from a timer, not from render. */
+export function markToday(now = Date.now()) {
+  const book = shared(KEY) ?? {};
+  const day = dayOf(now);
+  const was = shared(TODAY);
+  const base = was?.day === day ? { ...was.base } : {};
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  let changed = was?.day !== day;
+  for (const [k, e] of Object.entries(book)) {
+    if (k in base) continue;
+    const created = Number(k.slice(k.lastIndexOf("@") + 1)) || 0;
+    base[k] = created >= midnight ? 0 : (e.carry ?? 0) + (e.total ?? 0);
+    changed = true;
+  }
+  for (const k of Object.keys(base)) if (!(k in book)) { delete base[k]; changed = true; }
+  if (changed) setShared(TODAY, { day, base });
+}
+
+/** Tokens this computer's Claude Code agents used today (closed ones too), or null before
+ *  today's starts are noted. */
+export function today(now = Date.now()) {
+  const was = shared(TODAY);
+  if (!was || was.day !== dayOf(now)) return null;
+  let n = 0;
+  for (const [k, e] of Object.entries(shared(KEY) ?? {})) {
+    if (k in was.base) n += Math.max(0, (e.carry ?? 0) + (e.total ?? 0) - was.base[k]);
+  }
+  return n;
+}
