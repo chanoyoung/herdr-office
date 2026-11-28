@@ -16,7 +16,7 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   side, wrapping, 14 px apart on `canvas`. A room is never narrower than 360 office
   units; narrower space scales the whole room down (to half at most).
 - **Sidebar** (Office layout): the rooms stacked in one column, 10 px padding, under a
-  41 px header ("Office" in 11.5 px `dim`, compact count chips, "+", "⋯"). Below 160 px
+  41 px header ("Office" in 11.5 px `dim`, compact count chips, "+", "⧉", "⋯"). Below 160 px
   the sidebar is a rail of doors: one 30 × 40 wooden door per room with its lamp and
   head count.
 - **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space):
@@ -60,8 +60,8 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   Hire a colleague. An intern: Show helper, Peek, Give it a desk. A room: Go to room,
   Hire an agent, New tab, Rename room, Close room (Herdr asks first).
 - Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, argv}`.
-- A status chip goes to the first agent in that state. "⋯" picks the cast and, in the
-  sidebar, opens the window.
+- A status chip goes to the first agent in that state. "⋯" opens the Theme menu (which cast
+  sits at the desks); in the sidebar, "⧉" opens the office as a window.
 - The sidebar copy publishes the agent order (`setAgentOrder`), rooms top to bottom.
 - Hovering a desk shows name, program, status, stage, tokens (or turns) and the next goal.
 

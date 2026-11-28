@@ -3,7 +3,7 @@
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
 //   room    a space: go there, hire, new tab, rename, close
 //   hire    start an installed agent in a room (knownAgents)
-//   options which cast sits at the desks, open the office as a window
+//   theme   which cast sits at the desks
 
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -69,11 +69,8 @@ export default class Menu {
           ["Rename room…", () => run("space.rename", { id: p.space })],
           ["Close room…", () => run("space.close", { id: p.space }), { danger: true }],
         ];
-      case "options":
-        return [
-          ...CASTS.map((c) => [c.label, () => setShared("office.cast", c.id), { checked: castOf() === c.id }]),
-          ...(p.window ? [] : [["Open as a window", openWindow]]),
-        ];
+      case "theme":
+        return CASTS.map((c) => [c.label, () => setShared("office.cast", c.id), { checked: castOf() === c.id }]);
       case "hire": {
         if (this.known === null) return [["Looking for agents…", null, { dim: true }]];
         if (this.error) return [[`Couldn't list agents: ${this.error}`, null, { dim: true }]];
@@ -93,7 +90,7 @@ export default class Menu {
 
   render() {
     const t = theme();
-    const title = { hire: "Hire an agent", options: "Office" }[this.p.menu];
+    const title = { hire: "Hire an agent", theme: "Theme" }[this.p.menu];
     return v_flex()
       .size_full()
       .p(5)
@@ -119,8 +116,8 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: 5, intern: 2, room: 5, hire: 7, options: 3 };
-const TITLED = new Set(["hire", "options"]);
+const ROWS = { seat: 5, intern: 2, room: 5, hire: 7, theme: 2 };
+const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */
 export function openMenu(p) {

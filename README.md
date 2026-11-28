@@ -45,7 +45,7 @@ Other agents grow with finished turns instead.
 
 The default buddies are **Ilhaeyong**, "let's get to work" dragons borrowed from the
 Shimnanyong watch face (`mods/office/cast/`).
-"⋯" → **Doodles** switches to simple drawn critters instead. To refresh the cast from
+"⋯" (Theme) → **Doodles** switches to simple drawn critters instead. To refresh the cast from
 the watch face's source:
 
 ```powershell
