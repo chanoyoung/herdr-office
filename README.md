@@ -34,7 +34,8 @@ glance who is busy, who is waiting for you and who is done.
   waited longest for you (click to go there, again for the next), counts the rest and adds up the tokens
   your Claude Code agents used today. While someone waits, the window's title (and the
   macOS Dock badge) says how many need you.
-- Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
+- Windows show the real time of day; rooms get a plant, bookcase, water cooler, floor
+  lamp or coffee corner. The furniture is drawn as SVG illustrations (`mods/office/art/`).
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent into a room from its empty desk or menu. A git room's menu also
   makes, opens and removes worktrees.

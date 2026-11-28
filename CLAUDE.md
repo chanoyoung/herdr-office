@@ -78,7 +78,8 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
 | `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩, 발치의 컨텍스트 게이지), 인턴 책상과 "+N" 책상(`crowd`), 소품, 드롭 표시(`dropMark`) |
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`), 탭·패인 머리용 작은 얼굴(`portrait`: 머리 꼭대기부터 책상 가장자리 조금 아래까지, 알은 통째로. 움직이지 않는다) |
-| `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 하늘, 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드 |
+| `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 그림 놓기(`pic`), 창문(`windowArt`), 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드. 그림 위에 글자·상태 색·움직임을 얹는다 |
+| `mods/office/art/*.svg` | 손으로 쓴 일러스트: 책상, 의자, 노트북(열림·닫힘), 머그, 소품 다섯(plant, shelf, cooler, lamp, coffee), 창문(day·dusk·night), 문(open·shut), 시계 케이스, 화이트보드 |
 | `mods/office/menu.js` | 팝업(책상, 인턴, 방(워크트리, 접기 포함), 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf`. 새 탭·고용은 방의 폴더(`folder`)에서 시작한다 |
 | `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`checkouts()`: 사본들이 함께 쓰는 기록. main/linked와 저장소, 방이 생기거나 옮겨질 때만 다시 묻는다), upstream 대비 ahead/behind(1분에 한 번, 이름표에 ↑↓). 사이드바 사본은 이것으로 워크트리 방을 본 방 아래로 옮긴다(`arrange`: 끄는 중이 아니고 옮길 방의 기기가 모두 `ready`일 때만) |
 | `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널(부모의 맨 id는 그 터미널의 기기에서 먼저 찾는다)과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 상태가 바뀐 시각(`stamp`: 모듈에 하나라 모든 사본이 같은 "5m"을 말한다. 늘 `snapshot().people` 전체를 넘긴다. 기록이 사본보다 오래 살아서, 같은 상태라도 탭의 시계가 더 새로우면 그것을 따른다(done→idle은 빼고)), 한 상태의 에이전트·인턴을 차례로 가기(`targets`, `nextTarget`, `visit`). 방 접기(`office.folded`) |
@@ -96,6 +97,8 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
   방은 360 단위보다 좁아지면 통째로 작아진다(`ROOM_UNITS`, 최소 0.5배). 창에서는 방을 한 열 더 넣으려고 0.85배까지 줄인다(`SNUG`). 인턴 책상은 0.62배.
 - **캐릭터 그림 좌표는 Shimnanyong과 같다.** 그림 단위 1 = 1px(원본의 절반), 몸 그림은 폭 240이고 카드(여기서는 책상) 가장자리가 y=140.
   오피스 단위로는 `K = 0.55`를 곱한다. 서 있는 자세는 `STAND_SINK`만큼 책상 뒤로 내리고, 누운 자세는 책상 위에 올린다. 눈·입은 얼굴 시트(8열 × 왼눈/오른눈/입)에서 잘라 `SHAPES` 자리에 얹는다.
+- **가구·벽 장식은 `art/`의 SVG로 그린다.** `image()`가 색 있는 SVG(그라데이션, `feGaussianBlur`, `clipPath`, `mask`, `use`)를 그린다. viewBox는 오피스 단위로, `width`·`height`는 그 4배로 적는다(1배면 흐리다). SVG 안에 글자를 쓰지 않는다(글꼴이 엉뚱하게 나온다): 이름표·칩·스티커처럼 글자나 상태 색, 움직임이 있는 것은 코드로 그 위에 얹는다. 벽·바닥은 테마 색을 따라야 하니 코드로 그린다.
+  그림을 고칠 때는 `{ "place": "none", "overlay": {...} }`인 임시 모드에 `image()`로 늘어놓고 캡처해 본 뒤 지운다.
 - **움직임은 앱이 직접 돌리는 애니메이션만 쓴다:** `loop`(top/left/opacity/width/height), `frames`(글자 바꾸기), `transition`. 화면을 다시 그리려고 타이머를 쓰지 않는다(창 전체를 다시 그려 배터리를 쓴다). 타이머는 사본마다 30초 하나(시계, 일한·기다린 시간, 토큰, git 체크아웃, `hc machine ls`의 기기 목록). 탭 바·패인 머리는 시간이 움직일 때만(기다림·일함) 다시 그리고, 상태 표시줄은 `markToday`도 한다.
 - **두 그림을 번갈아 보이기**(손 흔들기, 눈 깜빡임)는 opacity loop를 0..1 밖까지 크게 흔들어(`from: -40, to: 41`, linear) 잘린 값으로 빠르게 바뀌게 한다. 범위가 좁으면 바뀌는 순간 두 그림이 겹쳐 보인다.
 - **render는 가볍게 한다.** 라이브 데이터가 바뀔 때마다 모든 사본이 다시 그린다. 파일 읽기, `exec`, `hc`는 30초 타이머에서 한다. 예외는 git 조회 하나로, 방이 생기거나 없어질 때(정렬한 스페이스 id가 바뀔 때. 순서만 바뀐 것은 아니다) render가 `checkouts.update`로 시작한다.

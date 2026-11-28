@@ -58,21 +58,27 @@ status bar names who has waited longest for you and counts today's tokens.
 - Rooms (and doors) are the scroll area's direct children, and the shown space's room is
   scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
 - **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space):
-  - a 78-unit back wall (`surface` mixed 5 % toward `foreground`) with a name plate
+  - a 78-unit back wall (`surface` mixed 5 % toward `foreground`, shaded under the ceiling)
+    with wood panelling below a rail (the wall mixed 20 % toward the wood, recessed panels
+    about 58 units wide) and a skirting board; on it a name plate
     (status dot, space name, branch, commits ahead of and behind its upstream as "↑2 ↓1"
     in `ansi2`/`ansi1`, machine tag; `raised`, accent-tinted when shown),
-    a window whose sky follows the clock (day blue with a cloud and sun, dusk orange
-    with a low sun, night navy with a moon and stars), a green digital clock when the
-    room is at least 400 units wide, a kanban whiteboard (a sticky note per agent
-    working, needing you or done) from 520 units, a door with a lamp above it in the
-    room's most urgent status color, and a darker baseboard. The door stands ajar (a
-    dark doorway, the door swung in as a narrow trapezoid) while the room is open;
-  - a wooden floor (`surface` mixed 16 % toward `#b07a4f`) with plank lines every 26
-    units and light on it: a sunlight patch below the window by day, orange at dusk, a
+    a white-framed window with a sill and a little potted plant, whose view follows the
+    clock (day: blue sky, sun, clouds and hazy towers; dusk: violet to orange with a low
+    sun and a few lit windows; night: navy, a crescent moon, stars and lit windows), a
+    green digital clock in a dark glossy case when the room is at least 400 units wide, a
+    kanban whiteboard (aluminium frame, marker tray; a sticky note per agent working,
+    needing you or done) from 520 units, a white-cased door with a lamp above it in the
+    room's most urgent status color (a soft glow behind it). The door stands ajar (a dim
+    hallway, the panelled door swung in) while the room is open;
+  - a wooden floor (`surface` mixed 16 % toward `#b07a4f`) of boards 26 units deep, every
+    other row a shade darker, their ends staggered from row to row, the wall's shadow along
+    the top, and light on it: a sunlight patch below the window by day, orange at dusk, a
     warm wash at night;
-  - desks in rows (104 × 118 units each, 6 apart), pinned agents first: chair, buddy,
-    laptop seen from behind with the agent program's icon on the lid, a wooden desk with
-    a name plate (pane name, else a named tab, else the agent's own title, else its
+  - desks in rows (104 × 118 units each, 6 apart), pinned agents first: a slate office
+    chair, buddy, a silver laptop seen from behind with the agent program's icon on the lid,
+    a wooden desk (lit top edge, shadow on the floor) with a recessed plaque (pane name,
+    else a named tab, else the agent's own title, else its
     program; desks that would read the same get their tab's number, or their place when
     they share a tab), a thin gauge along the desk's foot (76 × 3 units, not for the
     Doodles cast) showing how full the context is: of the auto-compact window Claude Code's
@@ -87,7 +93,9 @@ status bar names who has waited longest for you and counts today's tokens.
     they work. Those are always hatchlings (stage 1). More than five helpers: four desks
     and a "+N" desk with a light per remaining helper (up to seven), whose right-click is
     its boss's desk menu;
-  - one prop in a free spot on the last row: plant, bookshelf, water cooler or floor lamp.
+  - one prop in a free spot on the last row: a plant in a cream pot, a bookcase, a water
+    cooler, a floor lamp casting light, or a coffee corner (a cabinet with a coffee maker
+    and a steaming cup).
   - A room with no agents has an empty desk labelled "Hire…".
   - A room on a machine this connection can't reach (`machines()` layout `unavailable`)
     keeps its last news with its lamp dark, its floor at 45 % opacity and "· offline" on
@@ -206,7 +214,10 @@ status bar names who has waited longest for you and counts today's tokens.
   bars, ported from Herdr's `tabs`, `workspace-status` and `pane` mods); `office.js` (window,
   sidebar, rail), `room.js` (walls, floors, desks), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
-  props, sky, clock), `menu.js` (popups), `git.js` (which rooms are git checkouts),
+  props, clock, whiteboard), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
+  props, windows by time of day, doors, clock case, whiteboard; drawn in office units and
+  saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
+  `menu.js` (popups), `git.js` (which rooms are git checkouts),
   `data.js` (one snapshot of `spaces()`,
   `agents()`, `terminals()`; folds), `tokens.js` (token meter), `demo.js` (pretend data),
   `cast.js` + `cast/*.png` (generated by `scripts/import-shimnanyong.ps1`).
