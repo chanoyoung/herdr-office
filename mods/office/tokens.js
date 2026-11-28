@@ -231,11 +231,12 @@ const TODAY = "office.today";
 const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
 /** Notes a start for counts new today: 0 for a terminal started today (all of it is today's),
- *  else its count once this meter has read it today (what it used earlier today is unknown;
- *  a count from before today may be missing the night's use, which its next read would add).
+ *  else its count once this meter has read it today, or read it before and it has rested since
+ *  (what it used earlier today is unknown; a count from before today may be missing the
+ *  night's use, which its next read would add). `people`: everyone, for their status and turns.
  *  Not while a read is going on (the book is about to change). Written only when the day
  *  turns or the book's terminals change; call it from a timer, not from render. */
-export function markToday(now = Date.now()) {
+export function markToday(now = Date.now(), people = []) {
   if (one?.busy && now - one.busy < BUSY_FOR) return;
   const book = shared(KEY) ?? {};
   const day = dayOf(now);
@@ -243,6 +244,7 @@ export function markToday(now = Date.now()) {
   const base = was?.day === day ? { ...was.base } : {};
   const midnight = new Date(now).setHours(0, 0, 0, 0);
   let changed = was?.day !== day;
+  const marks = new Map(people.map((p) => [p.address, `${p.status}|${p.turn}`]));
   for (const [k, e] of Object.entries(book)) {
     if (k in base) continue;
     const at = k.lastIndexOf("@");
@@ -250,7 +252,10 @@ export function markToday(now = Date.now()) {
     if (created >= midnight) base[k] = 0;
     else {
       const read = one?.seen?.[k.slice(0, at)];
-      if (!read || read.failed || read.at < midnight) continue;
+      if (!read || read.failed) continue;
+      // Read before today will do if it has rested since: not working then, nothing changed.
+      const resting = read.mark === marks.get(k.slice(0, at)) && !read.mark.startsWith("working|");
+      if (read.at < midnight && !resting) continue;
       base[k] = (e.carry ?? 0) + (e.total ?? 0);
     }
     changed = true;

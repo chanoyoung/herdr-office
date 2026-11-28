@@ -54,7 +54,7 @@ export default class Status {
   count(cx) {
     cx.spawn(async (cx) => {
       const moved = await meter().refresh(snapshot(meter()).people, terminals());
-      markToday();
+      markToday(Date.now(), snapshot(meter()).people);
       if (moved) cx.notify();
     });
   }
@@ -100,7 +100,8 @@ export default class Status {
     const waiting = targets(people, "blocked")
       .sort((a, b) => (sinceOf(a) ?? Infinity) - (sinceOf(b) ?? Infinity));
     const tokens = DEMO ? demoToday : today(now);
-    if (!DEMO && !checking()) tell(waiting.length);
+    // People, as the office's chips count them (an agent with two helpers stuck is one).
+    if (!DEMO && !checking()) tell(counts.blocked ?? 0);
 
     const label = (icon, text) => h_flex().gap(6).items_center().flex_none().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     const count = (k) => {
