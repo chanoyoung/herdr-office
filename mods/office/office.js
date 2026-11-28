@@ -115,7 +115,7 @@ export default class Office {
         .child(div().flex_1())
         .child(this.button(t, "office-new", "+", "New room (space)", newRoom))
         .child(this.button(t, "office-window", "⧉", "Open as a window", () => { if (!DEMO) openWindow(); }))
-        .child(this.button(t, "office-theme", "⋯", "Theme", () => this.options()));
+        .child(this.button(t, "office-theme", "⋯", "Cast and rooms", () => this.options()));
     }
     return h_flex().h(42).px(14).flex_none().gap(8).items_center()
       .border_b(1).border_color(t.border).bg(t.chrome)
@@ -123,7 +123,7 @@ export default class Office {
       .children(this.chips(t, people, false))
       .child(div().flex_1())
       .child(this.button(t, "office-new", "+ Room", "New room (space)", newRoom))
-      .child(this.button(t, "office-theme", "⋯", "Theme", () => this.options()))
+      .child(this.button(t, "office-theme", "⋯", "Cast and rooms", () => this.options()))
       .when(Boolean(overlay), (e) => e.child(this.button(t, "office-close", "×", "Close", () => closeOverlay(overlay))));
   }
 

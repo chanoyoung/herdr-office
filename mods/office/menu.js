@@ -3,13 +3,13 @@
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
 //   room    a space: go there, hire, new tab, worktrees (git rooms), fold, rename, close
 //   hire    start an installed agent in a room (knownAgents)
-//   theme   which cast sits at the desks
+//   theme   which cast sits at the desks; fold or unfold every room
 
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay, spaces } from "herdr";
 import { CASTS } from "./buddies.js";
-import { toggleFold } from "./data.js";
+import { toggleFold, foldAll } from "./data.js";
 import { places } from "./git.js";
 
 
@@ -53,7 +53,7 @@ export default class Menu {
     closeOverlay(this.p.overlay ?? props()?.overlay);
   }
 
-  // [label, action, { checked, dim, icon, danger }]
+  // [label, action, { checked, dim, icon, danger, rule (a line above it) }]
   items() {
     const p = this.p;
     switch (p.menu) {
@@ -86,7 +86,12 @@ export default class Menu {
           ["Close room…", () => run("space.close", { id: p.space }), { danger: true }],
         ];
       case "theme":
-        return CASTS.map((c) => [c.label, () => setShared("office.cast", c.id), { checked: castOf() === c.id }]);
+        // Which cast sits at the desks, a line, and folding every room at once.
+        return [
+          ...CASTS.map((c) => [c.label, () => setShared("office.cast", c.id), { checked: castOf() === c.id }]),
+          ["Fold all rooms", () => foldAll(true), { rule: true }],
+          ["Unfold all rooms", () => foldAll(false)],
+        ];
       case "hire": {
         if (this.known === null) return [["Looking for agents…", null, { dim: true }]];
         if (this.error) return [[`Couldn't list agents: ${this.error}`, null, { dim: true }]];
@@ -106,7 +111,7 @@ export default class Menu {
 
   render() {
     const t = theme();
-    const title = { hire: "Hire an agent", theme: "Theme" }[this.p.menu];
+    const title = { hire: "Hire an agent", theme: "Cast" }[this.p.menu];
     return v_flex()
       .size_full()
       .p(5)
@@ -127,6 +132,7 @@ export default class Menu {
           this.close();
           act();
         }))
+        .when(Boolean(o.rule), (e) => e.relative().child(div().absolute().top(0).left(0).w_full().h(1).bg(t.border)))
         .when(Boolean(o.icon), (e) => e.child(icon(o.icon, 15, t.foreground)))
         .child(div().flex_1().truncate().child(label))
         .when(Boolean(o.checked), (e) => e.child(div().flex_none().text_size(13).text_color(t.foreground).child("✓"))))));
@@ -134,7 +140,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: 5, intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 2 };
+const ROWS = { seat: 5, intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 4 };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */

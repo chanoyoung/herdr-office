@@ -89,7 +89,8 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, argv}`.
 - A status chip goes to the next agent in that state after the focused one, so clicking
   again walks through them (or `agent.focus` on the intern
-  that made it so). "⋯" opens the Theme menu (which cast sits at the desks); in the
+  that made it so). "⋯" opens the Cast menu (which cast sits at the desks, then Fold all rooms and Unfold
+  all rooms); in the
   sidebar, "⧉" opens the office as a window.
 - Folds are shared by every copy in `shared("office.folded")` (`{ space id: true }`).
 - The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,

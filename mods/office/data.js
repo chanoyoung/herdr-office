@@ -124,3 +124,9 @@ export function toggleFold(id) {
   if (!was[id]) next[id] = true;
   setShared(FOLDED, next);
 }
+
+/** Folds every room, or none. */
+export function foldAll(fold) {
+  const ids = (DEMO ? demoSpaces() : spaces()).map((s) => s.id);
+  setShared(FOLDED, fold ? Object.fromEntries(ids.map((id) => [id, true])) : {});
+}

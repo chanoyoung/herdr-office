@@ -16,7 +16,8 @@ glance who is busy, who is waiting for you and who is done.
 - **Helpers** sit beside their boss at little intern desks: Claude Code's own sub-agents
   (the Task tool) while they work, and terminals an agent started with `hc run`. A helper
   stuck on a question lights up the whole room.
-- **Shut a room's door** to fold it down to its wall; pinned agents sit at the front.
+- **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
+  agents sit at the front.
 - Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent into a room from its empty desk or menu. A git room's menu also
@@ -52,7 +53,7 @@ Other agents grow with finished turns instead.
 
 The default buddies are **Ilhaeyong**, "let's get to work" dragons borrowed from the
 Shimnanyong watch face (`mods/office/cast/`).
-"⋯" (Theme) → **Doodles** switches to simple drawn critters instead. To refresh the cast from
+"⋯" → **Doodles** switches to simple drawn critters instead. To refresh the cast from
 the watch face's source:
 
 ```powershell
