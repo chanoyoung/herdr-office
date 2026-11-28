@@ -43,7 +43,8 @@ Other agents grow with finished turns instead.
 
 ## The cast
 
-The default buddies come from the Shimnanyong watch face (`mods/office/cast/`).
+The default buddies are **일해용 (Ilhaeyong)**, "let's get to work" dragons borrowed from the
+Shimnanyong watch face (`mods/office/cast/`).
 "⋯" → **Doodles** switches to simple drawn critters instead. To refresh the cast from
 the watch face's source:
 

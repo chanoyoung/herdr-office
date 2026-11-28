@@ -1,5 +1,5 @@
 // The people at the desks. Two casts:
-//   shimnanyong  the Shimnanyong watch face's buddies (cast/*.png), growing with the agent's turns
+//   ilhaeyong    일해용 (Ilhaeyong): the buddies of the Shimnanyong watch face (cast/*.png), growing with their agents
 //   doodles      round critters drawn from boxes (art.js), for when the pictures aren't wanted
 //
 // A seat is 104 × 118 office units; the desk's top edge is at y = 76 and its
@@ -102,7 +102,7 @@ function alternate(s, a, b, st) {
   };
 }
 
-function shimnanyong(t, s, who) {
+function ilhaeyong(t, s, who) {
   const c = characterOf(who.address);
   const st = growth(who).stage;
   const status = who.status;
@@ -164,10 +164,10 @@ function doodles(t, s, who) {
 }
 
 export const CASTS = [
-  { id: "shimnanyong", label: "Shimnanyong buddies" },
+  { id: "ilhaeyong", label: "일해용" },
   { id: "doodles", label: "Doodles" },
 ];
 
 export function buddy(cast, t, s, who) {
-  return cast === "doodles" ? doodles(t, s, who) : shimnanyong(t, s, who);
+  return cast === "doodles" ? doodles(t, s, who) : ilhaeyong(t, s, who);
 }
