@@ -57,7 +57,7 @@ export default class Menu {
         return [
           ["Go to agent", () => run("pane.focus", { pane: p.pane })],
           ["Peek", () => run("terminal.peek", { terminal: p.terminal })],
-          [p.pinned ? "Unpin" : "Pin to the top", () => run("terminal.pin", { terminal: p.terminal, pinned: !p.pinned })],
+          [p.pinned ? "Unpin" : "Pin", () => run("terminal.pin", { terminal: p.terminal, pinned: !p.pinned })],
           ["Rename desk…", () => run("pane.rename", { pane: p.pane })],
           ["Hire a colleague…", () => this.hire(p.space, p.machine)],
         ];

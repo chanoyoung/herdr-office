@@ -190,7 +190,10 @@ export default class Office {
 
     if (this.sidebar && !DEMO) {
       // alt-up/down and agent.select follow the office's order when it replaces the agents list.
-      setAgentOrder(rooms.flatMap((r) => r.people.map((p) => p.address)));
+      // Pinned agents come first, as in the agents list; then rooms top to bottom.
+      const order = rooms.flatMap((r) => r.people.map((p) => p.address));
+      const pinned = new Set(people.filter((p) => p.pinned).map((p) => p.address));
+      setAgentOrder([...order.filter((a) => pinned.has(a)), ...order.filter((a) => !pinned.has(a))]);
     }
 
     const root = v_flex().id("root").size_full().min_h(0).bg(this.sidebar ? t.chrome : t.canvas)

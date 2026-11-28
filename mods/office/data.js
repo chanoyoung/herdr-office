@@ -92,7 +92,9 @@ export function snapshot(meter = null) {
   // A person is as urgent as their most urgent intern: a helper stuck on a question needs you too.
   for (const p of people) p.urgent = topOf([p.status, ...p.interns.map((k) => k.status)]);
 
-  return { rooms: sp.map((s) => ({ space: s, people: people.filter((p) => p.space === s.id) })), people };
+  // Pinned agents sit at the front of their room.
+  const pinnedFirst = (list) => [...list.filter((p) => p.pinned), ...list.filter((p) => !p.pinned)];
+  return { rooms: sp.map((s) => ({ space: s, people: pinnedFirst(people.filter((p) => p.space === s.id)) })), people };
 }
 
 export function duration(ms) {
