@@ -20,6 +20,9 @@ import * as fs from "fs/promises";
 const KEY = "office.tokens";
 const isClaude = (p) => p.app === "claude-code" || p.program?.key === "claude";
 const WORKING_EVERY = 60000;
+/** How long a terminal whose count failed (no session yet, no log, a helper's log unreadable)
+ *  waits before it is tried again with nothing changed: a failed try may read whole logs. */
+const RETRY_EVERY = 300000;
 const MISS_FOR = 120000;
 const DAY = 86400000;
 
@@ -40,7 +43,7 @@ export class TokenMeter {
     this.logs = {};    // log path → { length, total, ids }
     this.where = {};   // session id → log path
     this.missed = {};  // session id → when its project folders were last searched in vain
-    this.seen = {};    // terminal address → { mark, at } of the last good read
+    this.seen = {};    // terminal address → { mark, at, failed } of the last read
     this.busy = false;
   }
 
@@ -63,6 +66,8 @@ export class TokenMeter {
     const due = claude.filter((p) => {
       const last = this.seen[p.address];
       if (!last || last.mark !== mark(p)) return true;
+      // A failed one is tried once a minute while working, like any, and rarely otherwise.
+      if (last.failed && p.status !== "working") return now - last.at >= RETRY_EVERY;
       return p.status === "working" && now - last.at >= WORKING_EVERY;
     });
     if (!due.length) return false;
@@ -73,8 +78,8 @@ export class TokenMeter {
       const term = new Map(terminals.map((t) => [t.address, t]));
       const changes = {};
       for (const p of due) {
-        // A failed lookup isn't noted as seen, so the next pass tries again.
-        delete this.seen[p.address];
+        // A failed lookup is tried again when the agent moves on, or after a while.
+        this.seen[p.address] = { mark: mark(p), at: now, failed: true };
         const session = await this.sessionOf(p.address, term.get(p.address), sessions);
         if (!session) continue;
         const total = await this.countSession(root, session);
