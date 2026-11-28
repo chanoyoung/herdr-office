@@ -264,7 +264,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
 
   w.plate
     .tooltip([r.space.name || "~", git?.(r.space.id)?.kind === "linked" ? "a worktree" : null, drag ? "click to go there, drag to move the room" : null].filter(Boolean).join(" · "))
-    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); drag?.start(r.space); })
+    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); drag?.start(r.space, r.offline); })
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .on_click(select);
   w.door
@@ -320,7 +320,7 @@ export function doorway(t, space, people, { live = true, number = null, offline 
     .border(space.active ? 2 : 0).border_color(t.accent)
     .cursor_pointer()
     .tooltip(`${space.name} · ${people.length} ${people.length === 1 ? "agent" : "agents"}${offline ? " · offline" : ""}`)
-    .on_mouse_down("left", () => drag?.start(space))
+    .on_mouse_down("left", () => drag?.start(space, offline))
     .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(space, ev, cx)))
     .on_click(() => { if (live) run("space.select", { id: space.id }); })
     .child(div().absolute().left(8).top(-7).w(14).h(4).rounded(2).bg(lamp)

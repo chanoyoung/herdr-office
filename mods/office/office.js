@@ -174,9 +174,12 @@ export default class Office {
   }
 
   // Worktree rooms sit right under their repo's own room, as the spaces list keeps them
-  // (only the sidebar copy, which stands in for that list). The same moves go out again
-  // only after the last ones had time to land.
+  // (only the sidebar copy, which stands in for that list). Not while a room is being
+  // dragged, and only once every machine the moves touch is ready: structural commands
+  // fail while a machine's layout is unavailable. The same moves on the same machines go
+  // out again only after the last ones had time to land.
   arrange() {
+    if (this.dragging) return;
     const sp = spaces();
     const info = (s) => this.checkouts.info(s.id);
     const repo = (s) => (info(s)?.repo ? `${s.machine ?? ""}|${info(s).repo}` : null);
@@ -193,19 +196,28 @@ export default class Office {
     }
     const order = sp.map((s) => s.id);
     if (order.every((id, i) => id === out[i])) { this.arranging = null; return; }
-    const key = JSON.stringify([order, out]);
+    // Played out on a copy so later indexes include earlier moves.
+    const moves = [];
+    const now = [...order];
+    for (let i = 0; i < out.length; i++) {
+      const from = now.indexOf(out[i]);
+      if (from === i) continue;
+      moves.push({ id: out[i], index: i + 1 });
+      now.splice(i, 0, now.splice(from, 1)[0]);
+    }
+    const ms = machines() ?? [];
+    const machineOf = new Map(sp.map((s) => [s.id, s.machine ?? null]));
+    const ready = (id) => ms.some((m) => m.name === machineOf.get(id) && m.layout === "ready");
+    if (!moves.every((m) => ready(m.id))) return;
+    const key = JSON.stringify([order, out, ms]);
     if (this.arranging?.key === key && Date.now() - this.arranging.at < 5000) return;
     this.arranging = { key, at: Date.now() };
-    for (let i = 0; i < out.length; i++) {
-      const from = order.indexOf(out[i]);
-      if (from === i) continue;
-      run("space.move", { id: out[i], index: i + 1 });
-      order.splice(i, 0, order.splice(from, 1)[0]);
-    }
+    for (const m of moves) run("space.move", m);
   }
 
   // Rooms move as rows in the spaces list do: press a name plate (a door in the rail), drag
   // it over another room of the same machine and let go; a line shows where it will land.
+  // A room on a machine that can't be reached stays put (space.move would fail there).
   drag(rooms, axis) {
     const d = this.dragging;
     const at = (id) => rooms.findIndex((r) => r.space.id === id);
@@ -215,7 +227,7 @@ export default class Office {
       over,
       side: over ? (at(d.from) < at(over) ? "after" : "before") : null,
       axis,
-      start: (space) => { if (!DEMO) this.dragging = { from: space.id, machine: space.machine ?? null, over: space.id }; },
+      start: (space, offline = false) => { if (!DEMO && !offline) this.dragging = { from: space.id, machine: space.machine ?? null, over: space.id }; },
       move: (space, e, cx) => {
         const d = this.dragging;
         if (!d) return;
