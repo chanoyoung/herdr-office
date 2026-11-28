@@ -16,6 +16,7 @@ import { castOf } from "./menu.js";
 import { WORD } from "./room.js";
 import { alpha } from "./art.js";
 import { lamp } from "./tabs.js";
+import { DEMO, demoSpaces } from "./demo.js";
 
 const STAGES = 7;
 const HELPER_RANK = { blocked: 3, working: 2, idle: 1 };
@@ -140,7 +141,7 @@ export default class Pane {
         .child(`${helpers.length} ${helpers.length === 1 ? "helper" : "helpers"}`)
         .when(Boolean(peekable), (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => { cx.stop_propagation(); run("terminal.peek", { terminal: peekable.address }); })));
+          .on_click((_e, cx) => { cx.stop_propagation(); if (!DEMO) run("terminal.peek", { terminal: peekable.address }); })));
     }
     return out;
   }
@@ -166,7 +167,9 @@ export default class Pane {
     if (p.terminal) {
       const snap = snapshot(meter());
       stamp(snap.people, now);
-      who = snap.people.find((x) => x.pane === p.pane) ?? null;
+      // Pretend rooms: every header shows the agent of the pretend room's shown tab.
+      const shownTab = DEMO ? demoSpaces().find((s) => s.active)?.tabs.find((tab) => tab.active)?.id : null;
+      who = snap.people.find((x) => (DEMO ? x.tab === shownTab : x.pane === p.pane)) ?? null;
     }
     this.moving = Boolean(who && who.status !== "idle");
     const pane = p.pane;

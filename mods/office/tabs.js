@@ -18,7 +18,7 @@ import { castOf, openMenu } from "./menu.js";
 import { checkouts } from "./git.js";
 import { WORD } from "./room.js";
 import { alpha } from "./art.js";
-import { DEMO } from "./demo.js";
+import { DEMO, demoSpaces } from "./demo.js";
 
 export function find(node, id) {
   if (node?.id === id) return node;
@@ -155,7 +155,9 @@ export default class Tabs {
     const now = Date.now();
     const snap = snapshot(meter());
     stamp(snap.people, now);
-    const space = spaces().find((p) => p.active);
+    // Pretend rooms show here too (clicks on their tabs do nothing).
+    const space = (DEMO ? demoSpaces() : spaces()).find((p) => p.active);
+    const act = (name, args) => { if (!DEMO) run(name, args); };
     const shown = space?.tabs ?? [];
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
@@ -164,7 +166,7 @@ export default class Tabs {
       this.selectedIndex = active;
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
-    const roomPeople = DEMO ? [] : snap.people.filter((p) => p.space === space?.id);
+    const roomPeople = snap.people.filter((p) => p.space === space?.id);
     this.waiting = roomPeople.some((p) => p.urgent === "blocked");
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, tip, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim)
@@ -197,13 +199,13 @@ export default class Tabs {
         .text_color(c.active ? t.foreground : t.muted)
         .hover((s) => s.bg(t.hover))
         .when(Boolean(tip), (el) => el.tooltip(tip))
-        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) act("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex((x) => x.id === c.id) + 1 });
-          else run("tab.select", { id: c.id });
+          if (from !== null && from !== i) act("tab.move", { id: shown[from].id, index: space.tabs.findIndex((x) => x.id === c.id) + 1 });
+          else act("tab.select", { id: c.id });
         })
-        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (!DEMO) openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .child(lead ? portrait(cast, t, 21, lead) : icon(pane?.program, 14, t.muted) ?? div())
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
         .when(people.length > 1, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(`×${people.length}`)))
@@ -211,7 +213,7 @@ export default class Tabs {
         .when(status && status !== "idle", (el) => el.child(lamp(t, status)))
         .when(Boolean(waited), (el) => el.child(div().text_size(11).font_medium().text_color(t.blocked).child(waited)))
         .when(c.active, (el) => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop)
-          .on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+          .on_click((_e, cx) => { cx.stop_propagation(); act("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
     };
 
     const root = layout(), sidebar = find(root, "sidebar"), w = appWindow();
@@ -221,7 +223,7 @@ export default class Tabs {
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
-    this.syncPanel(space, panel, body, enabled);
+    if (!DEMO) this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, iconPath) => {
       const on = panel && !panel.hidden && body?.active === id;
       return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)

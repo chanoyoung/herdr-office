@@ -13,7 +13,7 @@ import { meter, formatTokens, markToday, today } from "./tokens.js";
 import { lamp } from "./tabs.js";
 import { WORD } from "./room.js";
 import { alpha } from "./art.js";
-import { DEMO } from "./demo.js";
+import { DEMO, demoSpaces, demoToday } from "./demo.js";
 
 // The palette key as actually bound, as Herdr's status bar says it.
 function paletteHint() {
@@ -54,7 +54,7 @@ export default class Status {
       .bg(alpha(t.blocked, 0.16)).text_color(t.blocked).cursor_pointer()
       .hover((s) => s.bg(alpha(t.blocked, 0.26)))
       .tooltip(`Needs you, longest waiting first:\n${tip}`)
-      .on_click(() => { const next = nextTarget(list); if (next) visit(next); })
+      .on_click(() => { const next = DEMO ? null : nextTarget(list); if (next) visit(next); })
       .child(lamp(t, "blocked", 7))
       .child(div().font_medium().child("Needs you:"))
       .child(div().max_w(260).truncate().child(`${who}${where}`))
@@ -65,7 +65,7 @@ export default class Status {
   render() {
     const t = theme();
     const now = Date.now();
-    const space = spaces().find((s) => s.active);
+    const space = (DEMO ? demoSpaces() : spaces()).find((s) => s.active);
     const snap = snapshot(meter());
     stamp(snap.people, now);
     // Only rooms that can be reached: an offline room's news is stale.
@@ -74,7 +74,7 @@ export default class Status {
     for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
     const waiting = targets(people, "blocked")
       .sort((a, b) => (sinceOf(a) ?? Infinity) - (sinceOf(b) ?? Infinity));
-    const tokens = DEMO ? null : today(now);
+    const tokens = DEMO ? demoToday : today(now);
 
     const label = (icon, text) => h_flex().gap(6).items_center().flex_none().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     const count = (k) => {
