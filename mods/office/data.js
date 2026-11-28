@@ -9,8 +9,9 @@ import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
 
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 
-// A sub-agent's raw word: error counts as blocked; its done is news for its parent, not the person.
-const internStatus = (s) => (s === "error" ? "blocked" : s === "done" || !s ? "idle" : s);
+// A sub-agent's raw word: error counts as blocked; its done is news for its parent, not the
+// person; anything else (unknown, none) is idle.
+const internStatus = (s) => (s === "error" ? "blocked" : s === "working" || s === "blocked" ? s : "idle");
 
 /** The most urgent of some statuses (blocked > done > working > idle), or null. */
 export const topOf = (statuses) => statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
@@ -54,9 +55,15 @@ export function snapshot(meter = null) {
 
   for (const t of terms) {
     if (t.state !== "live" || byAddress.has(t.address) || !t.parent) continue;
-    // Hang it under its nearest ancestor that has a desk.
-    let up = t.parent;
-    for (let i = 0; up && !byAddress.has(up) && i < 8; i++) up = term.get(up)?.parent;
+    // Only helpers: something that reports a status or is an agent program, and has no pane
+    // of its own (a kept one carries the space label). A dev server started with hc isn't one.
+    if (!(t.status || t.report || t.program?.agent) || t.labels?.["herdr.space"]) continue;
+    // Hang it under its nearest ancestor that has a desk. A parent Herdr couldn't map stays
+    // as its core reported it, bare: it lives on the child's machine, not this one.
+    const machine = t.address.includes("/") ? t.address.slice(0, t.address.lastIndexOf("/") + 1) : "";
+    const qualify = (a) => (a && machine && !a.includes("/") ? machine + a : a);
+    let up = qualify(t.parent);
+    for (let i = 0; up && !byAddress.has(up) && i < 8; i++) up = qualify(term.get(up)?.parent);
     const boss = byAddress.get(up);
     if (!boss) continue;
     boss.interns.push({
