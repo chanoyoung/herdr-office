@@ -10,7 +10,7 @@ import {
   PROPS, daylight, gradient, lookOf, whiteboard, sparkles,
 } from "./art.js";
 import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
-import { topStatus, duration, clean, toggleFold, deskName } from "./data.js";
+import { topStatus, duration, toggleFold, deskName } from "./data.js";
 import { formatTokens } from "./tokens.js";
 import { openMenu } from "./menu.js";
 
@@ -249,8 +249,10 @@ function dropMark(el, t, id, drag) {
     });
 }
 
-/** A room (`r`: space, people, offline). `git(spaceId)`: the space's checkout, `{ kind: "main" | "linked" | null, ahead, behind }` or null
- *  (kind is asked when its menu opens; ahead/behind show on the name plate).
+/** A room (`r`: space, people, offline). `git(spaceId)`: the space's checkout,
+ *  `{ kind: "main" | "linked" | null, repo, ahead, behind }` or null, as git.js last found it
+ *  (asked when the room appears or its place moves; `repo` is the shared git folder). Here
+ *  kind picks the menu's worktree items and the plate's tooltip; ahead/behind show on the plate.
  *  `folded`: only its wall, the door shut. `drag`: a room being dragged (office.js), or null.
  *  `floorSelects`: whether clicking the bare floor goes to the space. */
 export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, floorSelects = true } = {}) {
