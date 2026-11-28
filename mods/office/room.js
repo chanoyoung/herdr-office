@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import {
-  painter, shape, mix, alpha, isLight, hash, WOOD, sky, clock, laptop, closedLaptop, desk, mug, bubble, prop,
+  painter, shape, mix, alpha, isLight, hash, WOOD, windowArt, pic, clock, laptop, closedLaptop, desk, mug, bubble, prop,
   PROPS, daylight, gradient, lookOf, whiteboard, sparkles, fillColor,
 } from "./art.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
@@ -40,7 +40,6 @@ const seatMenu = (p, space) => ({ menu: "seat", terminal: p.address, pane: p.pan
 export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null } = {}) {
   const P = painter(s);
   const status = who?.status;
-  const chair = mix(t.surface, "#6b7a99", 0.3);
   const el = div()
     .id(`seat-${who?.address ?? `empty-${space?.id}`}`)
     .relative()
@@ -52,7 +51,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .hover((e) => e.bg(alpha(t.foreground, 0.06)));
 
   if (!who) {
-    el.child(P(32, 46, 40, 30).rounded(10 * s).bg(chair))
+    el.child(pic(s, "chair", 31, 44, 42, 40))
       .child(closedLaptop(s, 33, 72))
       .children(desk(t, s, "Hire…"))
       .cursor_pointer()
@@ -64,7 +63,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
 
   const b = buddy(cast, t, s, who);
   const look = lookOf(who.address);
-  el.child(P(30, 40, 44, 40).rounded(12 * s).bg(chair))
+  el.child(pic(s, "chair", 27, 38, 48, 46))
     .children(b.back)
     .child(b.laptop ? laptop(t, s, who.program, status, 34, 59) : closedLaptop(s, 58, 72))
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
@@ -168,7 +167,6 @@ function rowsOf(widths, inner) {
 function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) {
   const P = painter(s);
   const wallC = mix(t.surface, t.foreground, 0.05);
-  const frame = mix(wallC, isLight(wallC) ? "#000000" : "#ffffff", 0.25);
   // An unreachable machine's room keeps its last news but its lamp goes dark.
   const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
@@ -178,26 +176,17 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const counts = {};
   for (const p of people) counts[p.urgent ?? p.status] = (counts[p.urgent ?? p.status] ?? 0) + 1;
 
-  const windowEl = P(W - 150, 14, 68, 46).rounded(4 * s).border(3 * s).border_color(frame).overflow_hidden()
-    .children(sky(s, 62, 40, light))
-    .child(P(29, 0, 3, 40).bg(frame))
-    .child(P(0, 18, 62, 3).bg(frame));
+  const windowEl = windowArt(s, W - 154, 9, light);
 
   // The door stands ajar while the room is open; shutting it folds the room.
-  const doorC = mix(WOOD, "#000000", 0.12);
-  const door = P(W - 60, 18, 40, WALL_H - 18).id(`room-door-${space.id}`).rounded_t(4 * s);
-  if (folded) {
-    door.bg(doorC)
-      .child(P(5, 6, 30, 22).rounded(2 * s).border(1).border_color(alpha("#000000", 0.18)))
-      .child(P(30, 32, 5, 5).rounded_full().bg("#e9c46a"));
-  } else {
-    door.bg(mix(wallC, "#000000", 0.55))
-      .child(P(0, WALL_H - 30, 40, 12).bg(alpha(mix(t.surface, WOOD, 0.16), 0.6)))
-      .child(shape(s, 0, 0, 13, WALL_H - 18, [[0, 0], [100, 9], [100, 93], [0, 100]], doorC))
-      .child(P(8, 31, 3, 4).rounded_full().bg("#e9c46a"));
-  }
-  door.cursor_pointer().hover((e) => e.opacity(0.85));
-  const doorLamp = P(W - 51, 8, 22, 5).rounded(3 * s).bg(lamp)
+  const door = P(W - 64, 14, 48, WALL_H - 14).id(`room-door-${space.id}`)
+    .child(pic(s, folded ? "door-shut" : "door-open", 0, 0, 48, 64))
+    .cursor_pointer().hover((e) => e.opacity(0.85));
+  // A lamp over the door in the color of the room's most urgent news, with a soft glow.
+  const doorLamp = P(W - 58, 2, 36, 14)
+    .child(P(0, 0, 36, 14).rounded_full().bg(alpha(lamp, top ? 0.22 : 0)))
+    .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
+    .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
   const plateMax = W - (showBoard ? 344 : showClock ? 230 : 170);
@@ -223,12 +212,39 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
         .when(p.urgent === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 }))))
       .when(people.length > FOLDED_DOTS, (d) => d.child(div().text_size(Math.max(8, 10 * s)).text_color(t.dim).child(`+${people.length - FOLDED_DOTS}`)))));
 
+  // Wood panelling below a rail, a skirting board, and shade under the ceiling.
+  const panel = mix(mix(wallC, WOOD, 0.2), "#000000", isLight(wallC) ? 0.03 : 0.1);
+  const panels = Math.max(1, Math.round(W / 58)), pw = W / panels;
   return { plate, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
+    .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
+    .child(P(0, WALL_H - 24, W, 24).bg(panel))
+    .children(Array.from({ length: panels }, (_, i) => P(i * pw + 5, WALL_H - 19, pw - 10, 10).rounded(2 * s)
+      .border(1).border_color(alpha("#000000", 0.1)).bg(alpha("#ffffff", 0.02))))
+    .child(P(0, WALL_H - 27, W, 3).bg(mix(panel, "#ffffff", 0.14)))
+    .child(P(0, WALL_H - 27, W, 1).bg(alpha("#ffffff", 0.14)))
+    .child(P(0, WALL_H - 24, W, 1.5).bg(alpha("#000000", 0.18)))
+    .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
+    .child(P(0, WALL_H - 6, W, 1).bg(alpha("#ffffff", 0.1)))
     .child(windowEl)
-    .when(showClock, (e) => e.child(clock(t, s, W - 210, 28, now)))
+    .when(showClock, (e) => e.children(clock(t, s, W - 210, 28, now)))
     .when(showBoard, (e) => e.children(whiteboard(t, s, W - 330, 14, counts)))
-    .child(doorLamp)
-    .child(P(0, WALL_H - 5, W, 5).bg(mix(wallC, "#000000", 0.25))) };
+    .child(doorLamp) };
+}
+
+/** Floorboards: rows 26 units deep, every other a shade darker, their ends staggered row by row,
+ *  and the wall's shadow along the top. */
+function planks(s, W, H, floorC, seed) {
+  const P = painter(s);
+  const seam = alpha(mix(floorC, "#000000", 0.35), 0.4);
+  const out = [];
+  for (let i = 0; i * 26 < H; i++) {
+    const y = i * 26;
+    if (i % 2) out.push(P(0, y, W, 26).bg(alpha("#000000", 0.035)));
+    out.push(P(0, y + 25, W, 1).bg(seam), P(0, y + 26, W, 1).bg(alpha("#ffffff", 0.035)));
+    for (let x = (seed + i * 113) % 190; x < W; x += 150 + ((seed >>> i) & 7) * 12) out.push(P(x, y, 1, 25).bg(seam));
+  }
+  out.push(shape(s, 0, 0, W, 14, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.26), alpha("#000000", 0), 180)));
+  return out;
 }
 
 /** Light falling on the floor: sun through the window by day, warm lamps at night. */
@@ -300,9 +316,8 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     const items = floorItems(t, s, cast, r, { live, now: now.getTime() }, inner);
     const rows = rowsOf(items.map((i) => i.w), inner);
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
-    const plank = alpha(mix(floorC, "#000000", 0.3), 0.35);
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
-      .children(Array.from({ length: Math.floor(floorH / 26) }, (_, i) => P(0, 25 + i * 26, W, 1).bg(plank)))
+      .children(planks(s, W, floorH, floorC, hash(r.space.id)))
       .children(floorLight(s, W, floorH, daylight(now)))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
         .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));

@@ -59,11 +59,6 @@ export function shape(s, x, y, w, h, points, fill) {
   return window.paint_path(path, typeof fill === "string" ? Background.solid(fill) : fill)
     .absolute().left(x * s).top(y * s).w(w * s).h(h * s);
 }
-/** A layer filling its (relative) parent with a gradient. */
-export function wash(from, to, angle = 180) {
-  const path = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%").line_to("100%", "100%").line_to("0%", "100%").close().build();
-  return window.paint_path(path, Background.linear_gradient(angle, from, to)).absolute().top(0).left(0).size_full();
-}
 export const gradient = (from, to, angle = 180) => Background.linear_gradient(angle, from, to);
 
 // ---- time of day
@@ -177,10 +172,15 @@ export function confetti(s, x, y) {
   });
 }
 
+// ---- pictures (art/*.svg): drawn in office units, stored at 4× so they stay sharp
+
+const ART = "mods/office/art/";
+/** An illustration from art/ at (x, y), w × h office units. */
+export const pic = (s, name, x, y, w, h) => image(`${ART}${name}.svg`).absolute().left(x * s).top(y * s).w(w * s).h(h * s);
+
 /** A laptop seen from behind, the program's icon on its lid. */
 export function laptop(t, s, program, status, x, y) {
   const P = painter(s);
-  const lid = P(x, y, 36, 17).rounded_t(5 * s).bg("#d9dee6").border_b(2 * s).border_color("#aab3bf").flex().items_center().justify_center();
   const size = 9 * s;
   let mark;
   if (program?.icon) {
@@ -189,31 +189,29 @@ export function laptop(t, s, program, status, x, y) {
     mark = div().size(6 * s).rounded_full().bg(status === "working" ? t.accent : "#aab3bf");
   }
   if (status === "working") mark = mark.loop("opacity", { from: 0.45, to: 1, period: 1400 });
-  return lid.child(mark);
+  return P(x, y, 36, 18)
+    .child(pic(s, "laptop", 0, 0, 36, 18))
+    .child(P(0, 0, 36, 15.5).flex().items_center().justify_center().child(mark));
 }
 
 export function closedLaptop(s, x, y) {
-  return painter(s)(x, y, 38, 4).rounded(2 * s).bg("#c4cad3");
+  return pic(s, "laptop-shut", x, y - 1, 38, 5);
 }
 
-/** A mug with steam rising. On a light floor it gets an outline and grey steam, or it vanishes. */
+/** A mug with steam rising; grey steam on a light floor, where white would vanish. */
 export function mug(s, x, y, light = false) {
   const P = painter(s);
-  const edge = light ? "#00000033" : null;
-  return [P(x, y, 8, 9).rounded_b(2 * s).bg("#f4f1ea").when(Boolean(edge), (e) => e.border(1).border_color(edge)),
-    P(x + 7, y + 2, 4, 5).rounded(2 * s).border(1.5 * s).border_color(light ? "#d9d3c7" : "#f4f1ea"),
-    P(x + 2, y - 4, 1.5, 3).rounded(1).bg(light ? "#8a7d7066" : "#ffffff66").loop("opacity", { from: 0, to: 0.8, period: 1600 })];
+  return [pic(s, "mug", x, y, 12, 10),
+    P(x + 2.5, y - 5, 1.5, 4).rounded(1).bg(light ? "#8a7d7066" : "#ffffff66").loop("opacity", { from: 0, to: 0.8, period: 1600 }),
+    P(x + 5.5, y - 6, 1.5, 4).rounded(1).bg(light ? "#8a7d7055" : "#ffffff55").loop("opacity", { from: 0.8, to: 0, period: 1900 })];
 }
 
-/** The desk: a top and a front with a name plate. */
+/** The desk (top at y = 76, a plaque on its front) with the name on the plaque. */
 export function desk(t, s, label, { focused = false, pinned = false } = {}) {
   const P = painter(s);
-  const top = mix(WOOD, "#ffffff", 0.18);
-  const plate = mix(WOOD, "#000000", 0.18);
   return [
-    P(2, 76, 100, 8).rounded(3 * s).bg(top),
-    P(8, 84, 88, 32).rounded_b(4 * s).bg(WOOD),
-    P(12, 92, 80, 16).flex().items_center().justify_center().rounded(3 * s).bg(plate)
+    pic(s, "desk", 0, 74, 104, 44),
+    P(11, 91.6, 82, 17).flex().items_center().justify_center().rounded(3 * s)
       .when(pinned, (e) => e.border(1).border_color("#f6d06b"))
       .child(div().px(5 * s).truncate().text_size(Math.max(9, 10 * s)).text_color(focused ? "#fff3c4" : "#f1dcc6").child(label)),
   ];
@@ -221,81 +219,57 @@ export function desk(t, s, label, { focused = false, pinned = false } = {}) {
 
 // ---- props on the floor (44 units wide, standing on the floor line at 116)
 
-export const PROPS = ["plant", "shelf", "cooler", "lamp"];
+export const PROPS = ["plant", "shelf", "cooler", "lamp", "coffee"];
+// Each picture's height and where its top goes in the 118-unit box.
+const PROP_ART = { plant: [38, 80], shelf: [42, 76], cooler: [42, 76], lamp: [38, 80], coffee: [38, 80] };
 
 export function prop(t, s, kind) {
-  const P = painter(s);
   const box = div().relative().w(44 * s).h(118 * s).flex_none();
-  switch (kind) {
-    case "plant":
-      return box
-        .child(P(14, 52, 16, 16).rounded_full().bg("#5fa86b"))
-        .child(P(6, 62, 16, 14).rounded_full().bg("#4f9a5e"))
-        .child(P(22, 60, 16, 14).rounded_full().bg("#6bbf78"))
-        .child(P(12, 70, 20, 14).rounded_full().bg("#58a566"))
-        .child(P(12, 84, 20, 30).rounded_b(4 * s).bg("#c46f4d"))
-        .child(P(10, 82, 24, 5).rounded(2 * s).bg("#d8835f"));
-    case "shelf": {
-      const books = ["#e76f51", "#2a9d8f", "#e9c46a", "#8ab4f8", "#c77dff", "#f4a261"];
-      return box
-        .child(P(4, 46, 36, 70).rounded(3 * s).bg(mix(WOOD, "#000000", 0.25)))
-        .children([52, 74, 96].flatMap((row, r) => books.slice(r, r + 4).map((c, i) => P(8 + i * 7.5, row + (i % 2) * 2, 6, 18 - (i % 2) * 2).rounded(1 * s).bg(c))))
-        .child(P(4, 71, 36, 2).bg(mix(WOOD, "#000000", 0.4)))
-        .child(P(4, 93, 36, 2).bg(mix(WOOD, "#000000", 0.4)));
-    }
-    case "cooler":
-      return box
-        .child(P(12, 46, 20, 26).rounded_t(8 * s).bg("#9fd3f1cc"))
-        .child(P(14, 50, 6, 16).rounded(3 * s).bg("#ffffff55"))
-        .child(P(10, 72, 24, 44).rounded(3 * s).bg("#e7ebf0"))
-        .child(P(16, 80, 4, 5).rounded(1 * s).bg("#5aa9e6"))
-        .child(P(24, 80, 4, 5).rounded(1 * s).bg("#e76f51"));
-    case "lamp":
-      return box
-        .child(shape(s, 8, 40, 28, 18, [[25, 0], [75, 0], [100, 100], [0, 100]], "#f6d06b"))
-        .child(P(21, 58, 2, 50).bg("#5b5f66"))
-        .child(P(12, 108, 20, 8).rounded(4 * s).bg("#5b5f66"))
-        .child(shape(s, 0, 58, 44, 40, [[30, 0], [70, 0], [100, 100], [0, 100]], gradient(alpha("#fff3c4", 0.35), alpha("#fff3c4", 0), 180)));
-    default:
-      return box;
+  const art = PROP_ART[kind];
+  if (!art) return box;
+  box.child(pic(s, kind, 0, art[0], 44, art[1]));
+  if (kind === "coffee") {
+    // Steam from the cup beside the coffee maker.
+    const P = painter(s);
+    box.child(P(31, 66, 1.5, 5).rounded(1).bg("#ffffff55").loop("opacity", { from: 0, to: 0.9, period: 1700 }))
+      .child(P(34, 65, 1.5, 5).rounded(1).bg("#ffffff55").loop("opacity", { from: 0.9, to: 0, period: 2100 }));
   }
+  return box;
 }
 
 // ---- the wall
 
-export function sky(s, w, h, light) {
-  const P = painter(s);
-  const colors = { day: ["#8fd3ff", "#d8f1ff"], dusk: ["#ff9a6b", "#ffd98a"], night: ["#1b2550", "#3a4a85"] }[light];
-  const out = [wash(colors[0], colors[1], 180)];
-  if (light === "night") out.push(P(w - 26, 4, 10, 10).rounded_full().bg("#f4ecc2"), P(10, 8, 2, 2).rounded_full().bg("#ffffff"), P(18, h - 16, 2, 2).rounded_full().bg("#ffffff"));
-  else if (light === "dusk") out.push(P(w / 2 - 8, h - 14, 16, 16).rounded_full().bg("#ffb26b"));
-  else out.push(P(8, h - 18, 18, 8).rounded(4 * s).bg("#ffffffcc"), P(w - 26, 6, 10, 10).rounded_full().bg("#fff3b0"));
-  return out;
-}
+/** The window (72 × 58 units, sill included) with the sky of the time of day. */
+export const windowArt = (s, x, y, light) => pic(s, `window-${light}`, x, y, 72, 58);
 
-/** A small digital clock: hours and minutes, ticking colon. */
+/** A small digital clock in a 44 × 18 box: hours and minutes, ticking colon. */
 export function clock(t, s, x, y, now = new Date()) {
   const P = painter(s);
   const hh = String(now.getHours()).padStart(2, "0");
   const mm = String(now.getMinutes()).padStart(2, "0");
-  return P(x, y, 44, 18).rounded(4 * s).bg("#1d2026").border(1).border_color("#3a3f48")
-    .flex().items_center().justify_center().text_size(Math.max(9, 10.5 * s)).font_bold().text_color("#7df0a8")
-    .child(div().child(hh)).child(div().child(":").loop("opacity", { from: 0.2, to: 1, period: 1000 })).child(div().child(mm));
+  return [pic(s, "clock", x - 3, y - 2.5, 50, 24),
+    P(x, y, 44, 18).flex().items_center().justify_center().text_size(Math.max(9, 10.5 * s)).font_bold().text_color("#7df0a8")
+      .child(div().child(hh)).child(div().child(":").loop("opacity", { from: 0.2, to: 1, period: 1000 })).child(div().child(mm))];
 }
 
 /** A whiteboard with a little kanban: a sticky note per agent working, blocked or done. */
 export function whiteboard(t, s, x, y, counts) {
   const P = painter(s);
   const cols = [["working", "#ffe08a", "DOING"], ["blocked", "#ffb3b3", "HELP"], ["done", "#b8ecc0", "DONE"]];
-  const board = P(x, y, 104, 50).rounded(3 * s).bg("#f4f6f8").border(2 * s).border_color("#9aa3ad");
+  const board = P(x, y, 104, 50);
   cols.forEach(([key, color, word], i) => {
     const cx = 4 + i * 33;
-    board.child(P(cx, 3, 30, 8).text_size(Math.max(6, 6.5 * s)).font_bold().text_color("#7b8794").child(word));
-    if (i) board.child(P(cx - 2, 4, 1, 40).bg("#d5dbe1"));
+    board.child(P(cx, 3.5, 30, 8).text_size(Math.max(6, 6.5 * s)).font_bold().text_color("#8592a0").child(word));
+    if (i) board.child(P(cx - 2, 5, 0.8, 40).bg("#dde2e7"));
     const n = Math.min(4, counts[key] ?? 0);
-    for (let k = 0; k < n; k++) board.child(P(cx + (k % 2) * 13, 13 + Math.floor(k / 2) * 14, 11, 11).rounded(1 * s).bg(color));
+    for (let k = 0; k < n; k++) {
+      const nx = cx + (k % 2) * 13, ny = 13 + Math.floor(k / 2) * 14;
+      board.child(P(nx + 0.6, ny + 1.2, 11, 11).rounded(1 * s).bg("#00000022"))
+        .child(P(nx, ny, 11, 11).rounded(1 * s).bg(color)
+          .child(P(0, 0, 11, 2.4).rounded_t(1 * s).bg("#00000014")));
+    }
   });
-  return [board, P(x + 70, y + 49, 24, 3).rounded(1.5 * s).bg("#9aa3ad"), P(x + 74, y + 47, 8, 3).rounded(1 * s).bg("#e76f51")];
+  return [pic(s, "whiteboard", x - 2, y - 2, 108, 60), board];
 }
 
 /** Stars twinkling around a buddy that just grew; golder on a light floor, where white would vanish. */
