@@ -9,7 +9,7 @@ import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, 
 import { TokenMeter, formatTokens } from "./tokens.js";
 import { Checkouts } from "./git.js";
 import { growth } from "./buddies.js";
-import { snapshot, topStatus, RANK } from "./data.js";
+import { snapshot, foldedRooms } from "./data.js";
 import { room, doorway, deskName, WORD } from "./room.js";
 import { castOf, openMenu, openWindow } from "./menu.js";
 import { DEMO } from "./demo.js";
@@ -217,10 +217,11 @@ export default class Office {
     }
 
     this.reveal(rooms, "floor");
+    const folded = foldedRooms();
     return root
       .child(this.header(t, people))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.kind(id) }))));
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.kind(id), folded: Boolean(folded[r.space.id]) }))));
   }
 }

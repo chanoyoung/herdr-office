@@ -1,7 +1,7 @@
 // The office's popups, opened with props { role: "menu", menu, ... }:
 //   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
-//   room    a space: go there, hire, new tab, worktrees (git rooms), rename, close
+//   room    a space: go there, hire, new tab, worktrees (git rooms), fold, rename, close
 //   hire    start an installed agent in a room (knownAgents)
 //   theme   which cast sits at the desks
 
@@ -9,6 +9,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay } from "herdr";
 import { CASTS } from "./buddies.js";
+import { toggleFold } from "./data.js";
 
 const CHECK = "mods/workspace-chrome/check.svg";
 
@@ -77,6 +78,7 @@ export default class Menu {
             ["Open worktree…", () => worktree(p.space, "open")],
           ] : []),
           ...(p.git === "linked" ? [["Remove worktree…", () => worktree(p.space, "remove")]] : []),
+          [p.folded ? "Unfold room" : "Fold room", () => toggleFold(p.space)],
           ["Rename room…", () => run("space.rename", { id: p.space })],
           ["Close room…", () => run("space.close", { id: p.space }), { danger: true }],
         ];
@@ -127,7 +129,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: 5, intern: 2, room: (p) => 5 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 2 };
+const ROWS = { seat: 5, intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 2 };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */

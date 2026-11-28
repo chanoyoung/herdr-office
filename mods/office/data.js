@@ -4,7 +4,7 @@
 // the agent started (`hc run`) or helpers it runs inside itself (Claude Code's Task
 // tool), which its terminal lists in `records` while they work.
 
-import { agents, spaces, terminals } from "herdr";
+import { agents, spaces, terminals, shared, setShared } from "herdr";
 import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
 
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -103,4 +103,17 @@ export function duration(ms) {
   if (m < 60) return `${m}m`;
   const h = Math.floor(m / 60);
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
+}
+
+// Folded rooms (their door shut), shared by the window and the sidebar: { space id: true }.
+const FOLDED = "office.folded";
+export const foldedRooms = () => shared(FOLDED) ?? {};
+
+/** Folds a room, or unfolds it; rooms that are gone are forgotten on the way. */
+export function toggleFold(id) {
+  const here = new Set((DEMO ? demoSpaces() : spaces()).map((s) => s.id));
+  const was = foldedRooms();
+  const next = Object.fromEntries(Object.entries(was).filter(([k, v]) => v && k !== id && here.has(k)));
+  if (!was[id]) next[id] = true;
+  setShared(FOLDED, next);
 }

@@ -10,7 +10,7 @@ import {
   PROPS, daylight, gradient, lookOf, whiteboard, sparkles,
 } from "./art.js";
 import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
-import { topStatus, duration, clean } from "./data.js";
+import { topStatus, duration, clean, toggleFold } from "./data.js";
 import { formatTokens } from "./tokens.js";
 import { openMenu } from "./menu.js";
 
@@ -19,6 +19,7 @@ export const SEAT_GAP = 6;
 export const FLOOR_PAD = 10;
 const INTERN = 0.62;
 const PROP_W = 44;
+const FOLDED_DOTS = 6;
 
 export const WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 
@@ -146,7 +147,8 @@ function rowsOf(widths, inner) {
   return rows;
 }
 
-function wall(t, s, space, people, W, now) {
+/** The back wall. A folded room is only this, its door shut and a dot per person on its plate. */
+function wall(t, s, space, people, W, now, folded) {
   const P = painter(s);
   const wallC = mix(t.surface, t.foreground, 0.05);
   const frame = mix(wallC, isLight(wallC) ? "#000000" : "#ffffff", 0.25);
@@ -163,9 +165,20 @@ function wall(t, s, space, people, W, now) {
     .child(P(29, 0, 3, 40).bg(frame))
     .child(P(0, 18, 62, 3).bg(frame));
 
-  const door = P(W - 60, 18, 40, WALL_H - 18).rounded_t(4 * s).bg(mix(WOOD, "#000000", 0.12))
-    .child(P(5, 6, 30, 22).rounded(2 * s).border(1).border_color(alpha("#000000", 0.18)))
-    .child(P(30, 32, 5, 5).rounded_full().bg("#e9c46a"));
+  // The door stands ajar while the room is open; shutting it folds the room.
+  const doorC = mix(WOOD, "#000000", 0.12);
+  const door = P(W - 60, 18, 40, WALL_H - 18).id(`room-door-${space.id}`).rounded_t(4 * s);
+  if (folded) {
+    door.bg(doorC)
+      .child(P(5, 6, 30, 22).rounded(2 * s).border(1).border_color(alpha("#000000", 0.18)))
+      .child(P(30, 32, 5, 5).rounded_full().bg("#e9c46a"));
+  } else {
+    door.bg(mix(wallC, "#000000", 0.55))
+      .child(P(0, WALL_H - 30, 40, 12).bg(alpha(mix(t.surface, WOOD, 0.16), 0.6)))
+      .child(shape(s, 0, 0, 13, WALL_H - 18, [[0, 0], [100, 9], [100, 93], [0, 100]], doorC))
+      .child(P(8, 31, 3, 4).rounded_full().bg("#e9c46a"));
+  }
+  door.cursor_pointer().hover((e) => e.opacity(0.85));
   const doorLamp = P(W - 51, 8, 22, 5).rounded(3 * s).bg(lamp)
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
@@ -181,13 +194,16 @@ function wall(t, s, space, people, W, now) {
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp))
     .child(div().min_w(0).truncate().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child(space.name || "~"))
     .when(Boolean(space.branch), (e) => e.child(div().flex_none().max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
-    .when(Boolean(space.machine), (e) => e.child(div().flex_none().px(5 * s).rounded(4 * s).bg(alpha(t.accent, 0.15)).text_size(Math.max(8, 10 * s)).text_color(t.accent).child(space.machine)));
+    .when(Boolean(space.machine), (e) => e.child(div().flex_none().px(5 * s).rounded(4 * s).bg(alpha(t.accent, 0.15)).text_size(Math.max(8, 10 * s)).text_color(t.accent).child(space.machine)))
+    .when(folded && people.length > 0, (e) => e.child(h_flex().flex_none().gap(3 * s).items_center()
+      .children(people.slice(0, FOLDED_DOTS).map((p) => div().size(7 * s).flex_none().rounded_full().bg(t[p.urgent] ?? alpha(t.dim, 0.6))
+        .when(p.urgent === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 }))))
+      .when(people.length > FOLDED_DOTS, (d) => d.child(div().text_size(Math.max(8, 10 * s)).text_color(t.dim).child(`+${people.length - FOLDED_DOTS}`)))));
 
-  return { plate, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
+  return { plate, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
     .child(windowEl)
     .when(showClock, (e) => e.child(clock(t, s, W - 210, 28, now)))
     .when(showBoard, (e) => e.children(whiteboard(t, s, W - 330, 14, counts)))
-    .child(door)
     .child(doorLamp)
     .child(P(0, WALL_H - 5, W, 5).bg(mix(wallC, "#000000", 0.25))) };
 }
@@ -199,27 +215,27 @@ function floorLight(s, W, H, light) {
   return [shape(s, W - 175, 0, 110, Math.min(H, 90), [[22, 0], [84, 0], [62, 100], [0, 100]], gradient(alpha(c, light === "dusk" ? 0.14 : 0.08), alpha(c, 0), 180))];
 }
 
-/** A room. `git(spaceId)`: the space's checkout ("main", "linked" or null), asked when its menu opens. */
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null } = {}) {
+/** A room. `git(spaceId)`: the space's checkout ("main", "linked" or null), asked when its menu opens.
+ *  `folded`: only its wall, the door shut. */
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false } = {}) {
   const W = roomPx / s;
-  const inner = W - FLOOR_PAD * 2;
-  const opts = { live, now: now.getTime() };
-  const items = floorItems(t, s, cast, r, opts, inner);
-  const rows = rowsOf(items.map((i) => i.w), inner);
-  const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
   const floorC = mix(t.surface, WOOD, 0.16);
-  const plank = alpha(mix(floorC, "#000000", 0.3), 0.35);
   const P = painter(s);
-  const w = wall(t, s, r.space, r.people, W, now);
+  const w = wall(t, s, r.space, r.people, W, now, folded);
   const top = topStatus(r.people);
-  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id) ?? null });
+  const select = () => { if (live) run("space.select", { id: r.space.id }); };
+  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id) ?? null, folded });
 
   w.plate
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
-    .on_click(() => { if (live) run("space.select", { id: r.space.id }); });
+    .on_click(select);
+  w.door
+    .tooltip(folded ? "Open the door: unfold the room" : "Shut the door: fold the room")
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click(() => toggleFold(r.space.id));
 
-  return div()
+  const el = div()
     .id(`room-${r.space.id}`)
     .relative()
     .w(roomPx)
@@ -231,15 +247,25 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .border(r.space.active ? 2 : 1)
     .border_color(r.space.active ? t.accent : t.border)
     .bg(floorC)
+    // The floor between desks goes to the room too (a press that moves still drags a window).
+    .on_click(select)
     .on_mouse_down("right", (_e, cx) => { if (live) roomMenu(); })
-    .child(w.el.child(w.plate))
-    .child(div().relative().w_full().h(floorH * s)
+    .child(w.el.child(w.door).child(w.plate));
+
+  if (!folded) {
+    const inner = W - FLOOR_PAD * 2;
+    const items = floorItems(t, s, cast, r, { live, now: now.getTime() }, inner);
+    const rows = rowsOf(items.map((i) => i.w), inner);
+    const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
+    const plank = alpha(mix(floorC, "#000000", 0.3), 0.35);
+    el.child(div().relative().w_full().h(floorH * s)
       .children(Array.from({ length: Math.floor(floorH / 26) }, (_, i) => P(0, 25 + i * 26, W, 1).bg(plank)))
       .children(floorLight(s, W, floorH, daylight(now)))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
-        .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))))
-    .when(top === "blocked", (e) => e.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
-      .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));
+        .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));
+  }
+  return el.when(top === "blocked", (e) => e.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
+    .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));
 }
 
 /** The narrow sidebar: each room as a door with its lamp and head count. */
