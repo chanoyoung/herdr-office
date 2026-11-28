@@ -208,8 +208,9 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .cursor_pointer()
     .hover((e) => e.bg(t.hover))
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp))
-    .child(div().min_w(0).truncate().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child(space.name || "~"))
-    .when(Boolean(space.branch), (e) => e.child(div().flex_none().max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
+    // The name keeps its room (up to most of the plate); the branch gives way first.
+    .child(div().flex_shrink_0().max_w(Math.max(70, plateMax * 0.62) * s).truncate().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child(space.name || "~"))
+    .when(Boolean(space.branch), (e) => e.child(div().min_w(0).max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
     // Commits not pushed yet and not pulled yet, as the spaces list shows them.
     .when(Boolean(vcs?.ahead || vcs?.behind), (e) => e.child(h_flex().flex_none().gap(3 * s).text_size(Math.max(9, 11 * s))
       .when(vcs?.ahead > 0, (d) => d.child(div().text_color(t.ansi2).child(`↑${vcs.ahead}`)))
