@@ -25,6 +25,8 @@ const WORKING_EVERY = 60000;
 const RETRY_EVERY = 300000;
 const MISS_FOR = 120000;
 const DAY = 86400000;
+/** A refresh still marked running after this was cut off (its copy closed): start anew. */
+const BUSY_FOR = 120000;
 
 /** The usage object starting at `at` (its "{"), braces matched. */
 function usageAt(line, at) {
@@ -44,7 +46,7 @@ export class TokenMeter {
     this.where = {};   // session id → log path
     this.missed = {};  // session id → when its project folders were last searched in vain
     this.seen = {};    // terminal address → { mark, at, failed } of the last read
-    this.busy = false;
+    this.busy = 0;     // when a refresh started (a copy closing mid-read cuts it off: see BUSY_FOR)
   }
 
   /** Tokens for a person, or null when not counted (yet). */
@@ -56,7 +58,7 @@ export class TokenMeter {
 
   /** Reads what may have changed; true if any count moved. */
   async refresh(people, terminals) {
-    if (this.busy) return false;
+    if (this.busy && Date.now() - this.busy < BUSY_FOR) return false;
     // Only this machine's Claude Code agents (another machine's pid means nothing here),
     // and only terminals whose start time is known: it is half of their key.
     const claude = people.filter((p) => isClaude(p) && !p.address.includes("/") && p.created);
@@ -71,7 +73,7 @@ export class TokenMeter {
       return p.status === "working" && now - last.at >= WORKING_EVERY;
     });
     if (!due.length) return false;
-    this.busy = true;
+    this.busy = Date.now();
     try {
       const root = `${home()}/.claude`;
       const sessions = await this.sessions(root);
@@ -108,7 +110,7 @@ export class TokenMeter {
       console.log(`office: token count failed: ${e?.message ?? e}`);
       return false;
     } finally {
-      this.busy = false;
+      this.busy = 0;
     }
   }
 
