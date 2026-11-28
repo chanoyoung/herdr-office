@@ -1,20 +1,20 @@
 // A pane's header in the Office layout (props from Herdr: { pane, terminal }, with the
 // layout's { role: "pane" } or without). For an agent it shows who sits there: the buddy's
 // head (its face telling the status), the desk's name as the room shows it, its status and
-// for how long, its session (model, context size, tokens used; turns for other agents) and its
-// helpers (click to peek at the most urgent one); then the folder and branch. Other panes
-// look as Herdr's own header: the program's icon, its name and the folder. Hovering shows
-// split, zoom and close; a click focuses the pane.
+// for how long, its session (model and effort, a gauge of its context, tokens used; turns for
+// other agents) and its helpers (click to peek at the most urgent one); then the folder and
+// branch. Other panes look as Herdr's own header: the program's icon, its name and the
+// folder. Hovering shows split, zoom and close; a click focuses the pane.
 
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, spaces, props, run, theme, home, layout, settings, checking, window as appWindow } from "herdr";
 import { snapshot, stamp, duration } from "./data.js";
-import { meter, formatTokens, modelName } from "./tokens.js";
+import { meter, formatTokens, modelName, contextFill } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { WORD } from "./room.js";
-import { alpha } from "./art.js";
+import { alpha, fillColor } from "./art.js";
 import { lamp } from "./tabs.js";
 import { DEMO, demoSpaces } from "./demo.js";
 
@@ -70,8 +70,10 @@ const exact = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ",");
 /** The session in full, for the usage bit's tooltip. */
 function usageTip(p) {
   return [
-    p.model ? `Model: ${p.model}` : null,
-    p.context != null ? `Context: ${exact(p.context)} tokens in its last request` : null,
+    p.model ? `Model: ${p.model}${p.effort ? `, ${p.effort} effort` : ""}` : null,
+    p.context != null ? `Context: ${exact(p.context)} tokens in its last request` +
+      (p.limit > 0 ? `, ${Math.round(contextFill(p) * 100)}% of ${exact(p.limit)}` +
+        (p.limitBy === "compact" ? " (auto-compact window in Claude Code's settings)" : " (the model's window)") : "") : null,
     p.tokens != null ? `Used: ${exact(p.tokens)} tokens in this terminal, helpers included` : null,
     `Finished: ${turns(p.turn)}`,
     p.asked ? `Last asked: “${p.asked}”` : null,
@@ -125,15 +127,22 @@ export default class Pane {
         .when(st !== "idle", (el) => el.child(lamp(t, st, 6)))
         .child(stateText(st, who.stateSince, now)),
     ];
-    // The session: its model, how big its context is and what it has used (turns for agents
-    // whose logs aren't read).
+    // The session: its model and effort, how full its context is (a gauge of the auto-compact
+    // window, else the model's) and what it has used (turns for agents whose logs aren't read).
     if (this.width >= USAGE_AT) {
       const counted = who.context != null || who.tokens != null;
+      const fill = contextFill(who);
       out.push(h_flex().id(`pane-usage-${pane}`).flex_none().gap(6).items_center().text_size(11).text_color(t.muted)
         .tooltip(usageTip(who))
-        .when(Boolean(who.model), (el) => el.child(div().flex_none().h(18).px(6).flex().items_center().rounded(5)
-          .bg(alpha(t.foreground, 0.06)).text_size(10.5).font_medium().text_color(t.muted).child(modelName(who.model))))
-        .when(who.context != null, (el) => el.child(`${formatTokens(who.context)} context`))
+        .when(Boolean(who.model), (el) => el.child(h_flex().flex_none().h(18).px(6).gap(4).items_center().rounded(5)
+          .bg(alpha(t.foreground, 0.06)).text_size(10.5).font_medium().text_color(t.muted)
+          .child(modelName(who.model))
+          .when(Boolean(who.effort), (c) => c.child(div().text_color(t.dim).child(who.effort)))))
+        .when(fill != null, (el) => el.child(div().w(40).h(4).flex_none().rounded(2).bg(alpha(t.foreground, 0.12))
+          .child(div().w(Math.max(2, Math.round(40 * fill))).h(4).rounded(2).bg(fillColor(t, fill)))))
+        .when(who.context != null, (el) => el.child(fill != null
+          ? `${formatTokens(who.context)} / ${formatTokens(who.limit)}`
+          : `${formatTokens(who.context)} context`))
         .when(who.tokens != null, (el) => el.child(div().text_color(t.dim).child(`${formatTokens(who.tokens)} used`)))
         .when(!counted, (el) => el.child(div().text_color(t.dim).child(turns(who.turn)))));
     }

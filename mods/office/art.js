@@ -18,6 +18,8 @@ export const mix = (a, b, k) => {
   const x = hexOf(a), y = hexOf(b);
   return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, "0")).join("");
 };
+/** A context gauge's color for how full it is (0..1): the accent, yellow from 70 %, red from 90 %. */
+export const fillColor = (t, f) => (f >= 0.9 ? t.blocked : f >= 0.7 ? t.ansi3 ?? "#e9b949" : t.accent);
 export const alpha = (c, a) => mix(c, c, 0) + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, "0");
 export const isLight = (c) => hexOf(c).reduce((s, v, i) => s + v * [0.299, 0.587, 0.114][i], 0) > 140;
 

@@ -63,9 +63,12 @@ export function snapshot(meter = null) {
     };
   });
   for (const p of people) {
-    if (DEMO) { p.tokens ??= null; p.model ??= null; p.context ??= null; p.asked ??= null; continue; }
+    if (DEMO) {
+      for (const k of ["tokens", "model", "effort", "context", "limit", "limitBy", "asked"]) p[k] ??= null;
+      continue;
+    }
     p.tokens = meter?.get(p) ?? null;
-    Object.assign(p, meter?.info(p) ?? { model: null, context: null, asked: null });
+    if (meter) Object.assign(p, meter.info(p));
   }
   const byAddress = new Map(people.map((p) => [p.address, p]));
 

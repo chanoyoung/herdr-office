@@ -71,9 +71,23 @@ export function modelName(id) {
   return `${family[0].toUpperCase()}${family.slice(1)}${version ? ` ${version}` : ""}`;
 }
 
+/** What each `office.tokens` entry keeps about its session now, beside the count. */
+const SESSION = ["model", "effort", "context", "limit", "limitBy", "asked"];
+
+/** A model's context window: 1M from the 4.6 models on (Haiku from 5), 200k before. */
+export function windowOf(id) {
+  if (!id) return null;
+  const parts = String(id).replace(/-\d{8}$/, "").split("-");
+  const family = parts.find((x) => /^[a-z]+$/i.test(x) && x !== "claude") ?? "";
+  const [major = 0, minor = 0] = parts.filter((x) => /^\d+$/.test(x)).map(Number);
+  const v = major + minor / 10;
+  if (/\[1m\]$/i.test(id)) return 1e6;
+  return v >= (family === "haiku" ? 5 : 4.6) ? 1e6 : 2e5;
+}
+
 export class TokenMeter {
   constructor() {
-    this.logs = {};    // log path → { length, total, ids, model, context, asked }
+    this.logs = {};    // log path → { length, total, ids, model, effort, context, asked }
     this.where = {};   // session id → log path
     this.missed = {};  // session id → when its project folders were last searched in vain
     this.seen = {};    // terminal address → { mark, at, failed } of the last read
@@ -87,10 +101,11 @@ export class TokenMeter {
     return e ? e.carry + e.total : null;
   }
 
-  /** What the person's session log says now: { model, context, asked } (each may be null). */
+  /** What the person's session says now: { model, effort, context, limit, limitBy, asked }
+   *  (each may be null; see SESSION). */
   info(p) {
     const e = p.created ? (shared(KEY) ?? {})[keyOf(p)] : null;
-    return { model: e?.model ?? null, context: e?.context ?? null, asked: e?.asked ?? null };
+    return Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null]));
   }
 
   /** Reads what may have changed; true if any count moved. */
@@ -116,6 +131,7 @@ export class TokenMeter {
       const sessions = await this.sessions(root);
       const term = new Map(terminals.map((t) => [t.address, t]));
       const changes = {};
+      const settings = new Map(); // settings file → its JSON, read once a pass
       for (const p of due) {
         // A failed lookup is tried again when the agent moves on, or after a while.
         this.seen[p.address] = { mark: mark(p), at: now, failed: true };
@@ -123,15 +139,16 @@ export class TokenMeter {
         if (!session) continue;
         const read = await this.countSession(root, session);
         if (read == null) continue;
-        const { total, model, context, asked } = read;
+        const { total, ...said } = read;
+        Object.assign(said, await this.limitOf(root, session, said.model, settings));
         this.seen[p.address] = { mark: mark(p), at: now };
         const key = keyOf(p);
         const e = (shared(KEY) ?? {})[key] ?? { session: session.sessionId, carry: 0, total: 0 };
         // A new session in the same terminal: bank the old one's count.
         const next = e.session === session.sessionId
-          ? { ...e, total, model, context, asked }
-          : { session: session.sessionId, carry: e.carry + e.total, total, model, context, asked };
-        const moved = ["total", "session", "model", "context", "asked"].some((k) => (next[k] ?? null) !== (e[k] ?? null));
+          ? { ...e, total, ...said }
+          : { session: session.sessionId, carry: e.carry + e.total, total, ...said };
+        const moved = ["total", "session", ...SESSION].some((k) => (next[k] ?? null) !== (e[k] ?? null));
         if (!(shared(KEY) ?? {})[key] || moved) changes[key] = { ...next, at: now };
       }
       // Written over what's there now (the reads above take a while), touching only what moved.
@@ -180,13 +197,35 @@ export class TokenMeter {
     return pid && sessions.has(pid) ? sessions.get(pid) : null;
   }
 
+  /** How far a session's context can fill: the auto-compact window Claude Code's settings give
+   *  its model (the user's, then the project's and its local ones, later winning), else the
+   *  model's whole window. { limit, limitBy: "compact" | "window" }, nulls without a model. */
+  async limitOf(root, session, model, cache) {
+    if (!model) return { limit: null, limitBy: null };
+    const cwd = String(session.cwd ?? "").replace(/\\/g, "/");
+    const files = [`${root}/settings.json`];
+    if (cwd) files.push(`${cwd}/.claude/settings.json`, `${cwd}/.claude/settings.local.json`);
+    let compact = null;
+    for (const f of files) {
+      if (!cache.has(f)) {
+        let s = null;
+        try { s = JSON.parse(await readTextFile(f)); } catch { s = null; }
+        cache.set(f, s);
+      }
+      const s = cache.get(f);
+      const n = Number(s?.modelSettings?.[model]?.autoCompactWindow ?? s?.autoCompactWindow);
+      if (n > 0) compact = n;
+    }
+    return compact ? { limit: compact, limitBy: "compact" } : { limit: windowOf(model), limitBy: "window" };
+  }
+
   async countSession(root, session) {
     const log = await this.locate(root, session);
     if (!log) return null;
     let total = await this.count(log);
     if (total == null) return null;
     const c = this.logs[log];
-    const main = { model: c.model, context: c.context, asked: c.asked };
+    const main = { model: c.model ?? null, effort: c.effort ?? null, context: c.context ?? null, asked: c.asked ?? null };
     // The session's sub-agents (Task tool) write their own logs beside it. One that can't
     // be read makes the whole count unknown rather than smaller.
     const dir = log.replace(/\.jsonl$/, "/subagents");
@@ -227,7 +266,7 @@ export class TokenMeter {
     let text;
     try { text = await fs.readFile(path, "utf8"); } catch { return null; }
     let c = this.logs[path];
-    if (!c || text.length < c.length) c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, context: null, asked: null };
+    if (!c || text.length < c.length) c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null };
     const end = text.lastIndexOf("\n") + 1;
     if (end <= c.length) return c.total;
     for (const line of text.slice(c.length, end).split("\n")) {
@@ -252,6 +291,10 @@ export class TokenMeter {
       if (model && !model.startsWith("<")) {
         c.model = model;
         c.context = CONTEXT_KEYS.reduce((n, k) => n + (Number(usage?.[k]) || 0), 0);
+        // Its effort is written beside it ("perTurnEffort" when it was set for the turn); the
+        // last "effort" on the line is the reply's own, after any a tool call's input carries.
+        const efforts = [...line.matchAll(/"(?:perTurnEffort|effort)":"([a-z]+)"/g)];
+        c.effort = line.match(/"perTurnEffort":"([a-z]+)"/)?.[1] ?? efforts[efforts.length - 1]?.[1] ?? c.effort ?? null;
       }
     }
     c.length = end;
@@ -268,12 +311,28 @@ export const keyOf = (p) => `${p.address}@${p.created ?? 0}`;
 
 const turns = (n) => `${n ?? 0} ${n === 1 ? "turn" : "turns"}`;
 
-/** One line about what a person's session holds, for tooltips: "Opus 5.5 · 98k context ·
- *  2.3M tokens used", or its turns when its tokens aren't counted (another agent, not read yet). */
+/** How full a person's context is, 0..1 of its limit (see `limitOf`), or null when unknown. */
+export function contextFill(p) {
+  if (p.context == null || !(p.limit > 0)) return null;
+  return Math.max(0, Math.min(1, p.context / p.limit));
+}
+
+/** "131k of 500k context (26%) before auto-compact", "131k of 1.0M context (13%)", "131k context". */
+export function contextText(p) {
+  if (p.context == null) return "";
+  const f = contextFill(p);
+  if (f == null) return `${formatTokens(p.context)} context`;
+  return `${formatTokens(p.context)} of ${formatTokens(p.limit)} context (${Math.round(f * 100)}%)` +
+    (p.limitBy === "compact" ? " before auto-compact" : "");
+}
+
+/** One line about what a person's session holds, for tooltips: "Opus 5.5 high · 98k of 500k
+ *  context (20%) before auto-compact · 2.3M tokens used", or its turns when its tokens aren't
+ *  counted (another agent, not read yet). */
 export function usageLine(p) {
   const out = [];
-  if (p.model) out.push(modelName(p.model));
-  if (p.context != null) out.push(`${formatTokens(p.context)} context`);
+  if (p.model) out.push([modelName(p.model), p.effort].filter(Boolean).join(" "));
+  if (p.context != null) out.push(contextText(p));
   out.push(p.tokens != null ? `${formatTokens(p.tokens)} tokens used` : turns(p.turn));
   return out.join(" · ");
 }

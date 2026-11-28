@@ -7,11 +7,11 @@ import { h_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import {
   painter, shape, mix, alpha, isLight, hash, WOOD, sky, clock, laptop, closedLaptop, desk, mug, bubble, prop,
-  PROPS, daylight, gradient, lookOf, whiteboard, sparkles,
+  PROPS, daylight, gradient, lookOf, whiteboard, sparkles, fillColor,
 } from "./art.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
-import { usageLine } from "./tokens.js";
+import { usageLine, contextFill } from "./tokens.js";
 import { openMenu } from "./menu.js";
 
 export const WALL_H = 78;
@@ -72,6 +72,14 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
     .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
+
+  // How full its context is (of the auto-compact window, else the model's): a thin gauge along
+  // the desk's foot, yellow from 70 %, red from 90 %.
+  const fill = intern ? null : contextFill(who);
+  if (fill != null && cast !== "doodles") {
+    el.child(P(14, 110, 76, 3).rounded(1.5 * s).bg(alpha("#000000", 0.28))
+      .child(P(0, 0, Math.max(3, 76 * fill), 3).rounded(1.5 * s).bg(fillColor(t, fill))));
+  }
 
   // How long it has been working, or waiting for you: a chip beside the laptop.
   const since = !intern && (status === "working" || status === "blocked") ? who.stateSince : null;
