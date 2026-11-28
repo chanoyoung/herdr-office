@@ -44,9 +44,10 @@ status bar names who has waited longest for you and counts today's tokens.
   none, the window's buttons.
 - **Pane headers** (30 px, `background`, a line on the terminal side): for an agent, a
   20 px head, the desk's name (medium), a status chip tinted with its color ("Working · 12m",
-  "Needs you · 3m", "Done 2m ago", "Idle"), "Stage 3" with a 36 × 4 px bar to the next stage
-  (`accent`) and the tokens or turns, "2 helpers" (red when one needs you), then the folder
-  (`~` for home) and branch in `dim`. Narrower than 460 px the stage goes, under 360 px the
+  "Needs you · 3m", "Done 2m ago", "Idle"), the model on a
+  faint pill ("Opus 5.5"), the context of its last request ("131k context", `muted`) and the
+  tokens used ("149M used", `dim`), or the finished turns when they aren't counted, "2 helpers" (red when one needs you), then the folder
+  (`~` for home) and branch in `dim`. Narrower than 460 px the model, context and tokens go, under 360 px the
   helpers. Other panes look as Herdr's own header: icon, name, folder.
 - **Status bar** (28 px, `chrome`, 11.8 px `muted`): the shown room's machine ("This
   computer") and branch; a divider; while someone needs you, a `blocked` pill "Needs you:
@@ -72,8 +73,7 @@ status bar names who has waited longest for you and counts today's tokens.
     laptop seen from behind with the agent program's icon on the lid, a wooden desk with
     a name plate (pane name, else a named tab, else the agent's own title, else its
     program; desks that would read the same get their tab's number, or their place when
-    they share a tab), a thin bar along the desk's foot showing the way to the next stage
-    (gold when fully grown), a chip beside the laptop counting how long it has been
+    they share a tab), a chip beside the laptop counting how long it has been
     working ("12m", `popover`) or waiting for you (in `blocked`), sometimes a steaming mug;
   - interns at small desks (62 %) right after their boss: terminals it started (`hc run`,
     a `parent` with no pane; named by `name`, else a title that says more than the
@@ -156,17 +156,19 @@ status bar names who has waited longest for you and counts today's tokens.
   lists its spaces).
 - The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,
   then rooms top to bottom.
-- Hovering a desk shows name, program, status with its clock, stage, tokens (or turns)
-  and the next goal; an intern shows its task and whom it helps.
+- Hovering a desk shows name, program, status with its clock, then the model, context,
+  tokens used (or turns) and helpers out, and the last thing the person typed to it
+  ("Last asked: …"); an intern shows its task and whom it helps.
 - **Tab bar:** a tab works as in Herdr's tab bar: click selects, pressing one tab and
   letting go over another moves it there (`tab.move`), double-click renames, right-click
   opens Herdr's tab menu, the wheel walks the tabs, + opens `new-menu`, Files and Changes
   show the side panel (remembered per room in the mod's `localStorage`, as Herdr's tab bar
   does). The name plate opens the room's menu (left or right click). Lamps breathe while
   working (opacity 0.35..1, 1.6 s) and blink when someone needs you (0.7 s). Hovering a tab
-  lists its agents (program, status and clock, stage and count) and helpers.
+  lists its agents (program, status and clock, model, context and tokens) and helpers.
 - **Pane header:** click focuses the pane; hover shows split right, split down, zoom and
-  close; the stage tooltip reads "Stage 3 of 7 · 1.2M of 3.0M tokens to stage 4"; clicking
+  close; the session's tooltip gives the model id, the exact context and tokens, the
+  finished turns and the last ask; clicking
   the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
 - **Status bar:** the Needs you pill goes to the longest waiting (`pane.focus`, or
   `agent.focus` for a helper), the next click to the next one; each count walks its agents
@@ -211,7 +213,11 @@ status bar names who has waited longest for you and counts today's tokens.
   (the status bar also notes today's starts then).
 - Tokens: terminal `foreground.pid` → `~/.claude/sessions/<pid>.json` (sessionId, cwd) →
   `~/.claude/projects/<cwd with non-alphanumerics as ->/<sessionId>.jsonl`; sum `usage`
-  once per message id, scanning only what was appended since the last read.
+  once per message id, scanning only what was appended since the last read. The newest
+  reply whose `model` isn't `<synthetic>` gives the model and the context (its input + cache
+  writes + cache reads); the newest user line that isn't meta, a tool result or a slash
+  command (`<…>`) is the last ask (cut to 160 characters). They sit beside the total in each
+  `office.tokens` entry (`model`, `context`, `asked`).
 
 ## Watch out
 
@@ -246,7 +252,8 @@ status bar names who has waited longest for you and counts today's tokens.
 - The window opens from the palette and lists every space as a room with its agents.
 - An agent switching working → blocked → done → idle changes pose and bubble within a
   second (try `scripts/fake-agent.sh cycle`).
-- A Claude Code agent's desk tooltip shows its tokens, and its stage matches the ladder.
+- A Claude Code agent's desk tooltip shows its model, context and tokens, and its buddy's
+  stage matches the ladder.
 - Clicking a desk focuses that agent; right-clicking opens its menu.
 - The Office layout shows the rooms in the sidebar; dragging it under 160 px shows doors.
 - A Claude Code agent running the Task tool gets an intern desk per helper while it works.
@@ -256,6 +263,6 @@ status bar names who has waited longest for you and counts today's tokens.
 - In the Office layout the tab bar shows the room's plate and a head per agent tab; a tab
   whose agent needs you is tinted red with its waiting time, and the status bar's Needs
   you pill goes to it.
-- Each agent pane's header shows its head, status chip, stage bar and helpers.
+- Each agent pane's header shows its head, status chip, model, context, tokens and helpers.
 - Files and Changes still open the side panel, and switching rooms restores each room's.
 - `herdr-app check mods/office` passes.
