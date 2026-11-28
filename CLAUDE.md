@@ -69,7 +69,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 |---|---|
 | `mods/office/mod.json` | 떠 있는 창 설정(`overlay`: window, key `office`, keep)과 명령 팔레트 항목 "Office" |
 | `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업 |
-| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩, 30초 타이머(토큰, git 체크아웃), 보이는 방으로 스크롤(`reveal`), 상태가 바뀐 시각(`stamp`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저) |
+| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 다음 에이전트), 30초 타이머(토큰, git 체크아웃), 보이는 방으로 스크롤(`reveal`), 상태가 바뀐 시각(`stamp`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저), 이름표 끌어 방 옮기기(`drag`, `space.move`) |
 | `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩), 인턴 책상과 "+N" 책상(`crowd`), 소품. 책상 이름(`deskName`, 겹치면 탭 번호) |
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`) |
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 하늘, 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드 |
@@ -115,8 +115,8 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 
 ## 남은 일과 정할 것
 
-- 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴)을 실제로 눌러 본 적이 없다. 메뉴는 창으로 띄워 모양만 봤다.
-- 기본 사이드바에 있고 아직 없는 것: 방 끌어서 순서 바꾸기(`space.move`), 워크트리 방을 본 저장소 방 아래로 묶기, 기기별 묶음과 로그인 안내, 키보드 조작.
+- 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴, 이름표 끌기)을 실제로 눌러 본 적이 없다. 끌기는 설치본에서 `this.dragging`을 고정해 모양만 봤다. 메뉴는 창으로 띄워 모양만 봤다.
+- 기본 사이드바에 있고 아직 없는 것: 워크트리 방을 본 저장소 방 아래로 묶기, 기기별 묶음과 로그인 안내, 키보드 조작.
 - 공개 전에 사용자가 정할 것: 라이선스, `cast/`(Shimnanyong 캐릭터 그림, 약 5MB)를 공개 저장소에 넣을지, 레이아웃·창 이름("Office")을 Ilhaeyong으로 바꿀지.
   공유는 GitHub 공개 저장소에 토픽 `herdr-layout`을 붙이면 herdr.dev/layouts에 한 시간 안에 올라온다.
 - Codex 등 다른 에이전트의 토큰은 세지 않는다(turn으로 자란다).

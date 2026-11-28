@@ -99,6 +99,11 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   that made it so). "⋯" opens the Cast menu (which cast sits at the desks, then Fold all rooms and Unfold
   all rooms); in the
   sidebar, "⧉" opens the office as a window.
+- Drag a name plate (a door in the rail) onto another room of the same machine and let go:
+  `space.move {id, index}` puts it there, as the spaces list's rows do. While dragging, the
+  room fades to 50 % and a 3 px `accent` line marks the side of the target it lands on
+  (left/right side by side, top/bottom in a column). The release is caught with
+  `on_window_mouse_up`; a move with no button held forgets a drag let go outside.
 - Folds are shared by every copy in `shared("office.folded")` (`{ space id: true }`).
 - The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,
   then rooms top to bottom.
@@ -152,4 +157,5 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - The Office layout shows the rooms in the sidebar; dragging it under 160 px shows doors.
 - A Claude Code agent running the Task tool gets an intern desk per helper while it works.
 - Shutting a room's door folds it in both the window and the sidebar.
+- Dragging a name plate onto another room moves the space there in every view.
 - `herdr-app check mods/office` passes.

@@ -247,10 +247,23 @@ function floorLight(s, W, H, light) {
   return [shape(s, W - 175, 0, 110, Math.min(H, 90), [[22, 0], [84, 0], [62, 100], [0, 100]], gradient(alpha(c, light === "dusk" ? 0.14 : 0.08), alpha(c, 0), 180))];
 }
 
+/** Where a dragged room will land: a line on the side of `el` it goes to (`drag` from office.js). */
+function dropMark(el, t, id, drag) {
+  if (!drag) return el;
+  return el
+    .when(drag.from === id && drag.over != null, (e) => e.opacity(0.5))
+    .when(drag.over === id, (e) => {
+      const line = div().absolute().rounded(2).bg(t.accent);
+      return e.child(drag.axis === "x"
+        ? line.top(0).h_full().w(3).when(drag.side === "after", (l) => l.right(0)).when(drag.side !== "after", (l) => l.left(0))
+        : line.left(0).right(0).h(3).when(drag.side === "after", (l) => l.bottom(0)).when(drag.side !== "after", (l) => l.top(0)));
+    });
+}
+
 /** A room (`r`: space, people, offline). `git(spaceId)`: the space's checkout, `{ kind: "main" | "linked" | null, ahead, behind }` or null
  *  (kind is asked when its menu opens; ahead/behind show on the name plate).
- *  `folded`: only its wall, the door shut. */
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false } = {}) {
+ *  `folded`: only its wall, the door shut. `drag`: a room being dragged (office.js), or null. */
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null } = {}) {
   const W = roomPx / s;
   const floorC = mix(t.surface, WOOD, 0.16);
   const P = painter(s);
@@ -260,7 +273,8 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
   const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null, folded });
 
   w.plate
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .tooltip(drag ? `${r.space.name || "~"} · click to go there, drag to move the room` : r.space.name || "~")
+    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); drag?.start(r.space); })
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .on_click(select);
   w.door
@@ -283,6 +297,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     // The floor between desks goes to the room too (a press that moves still drags a window).
     .on_click(select)
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
+    .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(r.space, ev, cx)))
     .child(w.el.child(w.door).child(w.plate));
 
   if (!folded) {
@@ -297,15 +312,15 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
         .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));
   }
-  return el.when(top === "blocked", (e) => e.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
+  return dropMark(el, t, r.space.id, drag).when(top === "blocked", (e) => e.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
     .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));
 }
 
 /** The narrow sidebar: each room as a door with its lamp and its number (as the spaces' keys go). */
-export function doorway(t, space, people, { live = true, number = null, offline = false } = {}) {
+export function doorway(t, space, people, { live = true, number = null, offline = false, drag = null } = {}) {
   const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
-  return div()
+  const el = div()
     .id(`door-${space.id}`)
     .relative()
     .w(30).h(40).flex_none()
@@ -314,9 +329,17 @@ export function doorway(t, space, people, { live = true, number = null, offline 
     .border(space.active ? 2 : 0).border_color(t.accent)
     .cursor_pointer()
     .tooltip(`${space.name} · ${people.length} ${people.length === 1 ? "agent" : "agents"}${offline ? " · offline" : ""}`)
+    .on_mouse_down("left", () => drag?.start(space))
+    .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(space, ev, cx)))
     .on_click(() => { if (live) run("space.select", { id: space.id }); })
     .child(div().absolute().left(8).top(-7).w(14).h(4).rounded(2).bg(lamp)
       .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))
     .child(div().absolute().left(21).top(19).size(4).rounded_full().bg("#e9c46a"))
     .child(div().absolute().left(0).top(6).w_full().text_center().text_size(10).font_bold().text_color("#f1dcc6").child(number != null ? String(number) : ""));
+  if (!drag) return el;
+  // A dragged door fades; the one it's over gets a line in the gap on the side it'll land.
+  return el
+    .when(drag.from === space.id && drag.over != null, (e) => e.opacity(0.5))
+    .when(drag.over === space.id, (e) => e.child(div().absolute().left(-5).w(40).h(2).rounded(1).bg(t.accent)
+      .when(drag.side === "after", (l) => l.bottom(-9)).when(drag.side !== "after", (l) => l.top(-12))));
 }

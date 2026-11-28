@@ -37,6 +37,7 @@ export default class Office {
     this.scroll = ScrollHandle.new();
     this.checkouts = new Checkouts();
     this.revealed = null;
+    this.dragging = null; // { from, machine, over }: a room being dragged by its name plate
     this.stamps = new Map();
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, token counts follow the
@@ -127,12 +128,46 @@ export default class Office {
       .when(Boolean(overlay), (e) => e.child(this.button(t, "office-close", "×", "Close", () => closeOverlay(overlay))));
   }
 
+  // Rooms move as rows in the spaces list do: press a name plate (a door in the rail), drag
+  // it over another room of the same machine and let go; a line shows where it will land.
+  drag(rooms, axis) {
+    const d = this.dragging;
+    const at = (id) => rooms.findIndex((r) => r.space.id === id);
+    const over = d && d.over !== d.from ? d.over : null;
+    return {
+      from: d?.from ?? null,
+      over,
+      side: over ? (at(d.from) < at(over) ? "after" : "before") : null,
+      axis,
+      start: (space) => { if (!DEMO) this.dragging = { from: space.id, machine: space.machine ?? null, over: space.id }; },
+      move: (space, e, cx) => {
+        const d = this.dragging;
+        if (!d) return;
+        // Let go outside the window: forget it at the next move.
+        if (e.pressed_button !== "left") { this.dragging = null; if (d.over !== d.from) cx.notify(); return; }
+        const next = (space.machine ?? null) === d.machine ? space.id : null;
+        if (next !== d.over) { d.over = next; cx.notify(); }
+      },
+    };
+  }
+
+  dragEnd(cx) {
+    const d = this.dragging;
+    if (!d) return;
+    this.dragging = null;
+    if (!d.over || d.over === d.from) return;
+    const index = spaces().findIndex((s) => s.id === d.over);
+    if (index !== -1) run("space.move", { id: d.from, index: index + 1 });
+    cx.notify();
+  }
+
   // Doors numbered as the spaces' keys go, and » to unfold the sidebar again (on macOS the
   // traffic lights cover the brand bar's toggle).
   rail(t, rooms) {
+    const drag = this.drag(rooms, "y");
     return v_flex().size_full().min_h(0)
       .child(v_flex().id("office-rail").flex_1().min_h(0).items_center().pt(18).pb(10).gap(16).overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline }))))
+        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline, drag }))))
       .child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("office-unfold").px(6).rounded(6).text_size(13).text_color(t.dim).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -225,7 +260,8 @@ export default class Office {
     }
 
     const root = v_flex().id("root").size_full().min_h(0).bg(this.sidebar ? t.chrome : t.canvas)
-      .on_size_change((size, cx) => this.measure(size, cx));
+      .on_size_change((size, cx) => this.measure(size, cx))
+      .on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
 
     if (this.sidebar && this.width < RAIL) {
       this.reveal(rooms, "rail");
@@ -247,10 +283,11 @@ export default class Office {
 
     this.reveal(rooms, "floor");
     const folded = foldedRooms();
+    const drag = this.drag(rooms, cols > 1 ? "x" : "y");
     return root
       .child(this.header(t, awake))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]) }))));
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]), drag }))));
   }
 }
