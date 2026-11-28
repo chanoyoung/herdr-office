@@ -76,7 +76,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67)))
     .children(desk(t, s, label ?? (intern ? who.title : deskName(who)), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
-    .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s)))
+    .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
     .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
 
   // How far to the next stage: a thin bar along the desk's foot.
@@ -209,7 +209,7 @@ function wall(t, s, space, people, W, now, folded) {
   const doorLamp = P(W - 51, 8, 22, 5).rounded(3 * s).bg(lamp)
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
-  const plateMax = W - (showBoard ? 340 : showClock ? 230 : 170);
+  const plateMax = W - (showBoard ? 344 : showClock ? 230 : 170);
   const plate = h_flex()
     .id(`plate-${space.id}`)
     .absolute().left(14 * s).top(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
@@ -276,7 +276,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .bg(floorC)
     // The floor between desks goes to the room too (a press that moves still drags a window).
     .on_click(select)
-    .on_mouse_down("right", (_e, cx) => { if (live) roomMenu(); })
+    .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .child(w.el.child(w.door).child(w.plate));
 
   if (!folded) {
