@@ -231,9 +231,12 @@ const TODAY = "office.today";
 const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
 /** Notes a start for counts new today: 0 for a terminal started today (all of it is today's),
- *  else its count now (what it used earlier today is unknown). Written only when the day
+ *  else its count once this meter has read it today (what it used earlier today is unknown;
+ *  a count from before today may be missing the night's use, which its next read would add).
+ *  Not while a read is going on (the book is about to change). Written only when the day
  *  turns or the book's terminals change; call it from a timer, not from render. */
 export function markToday(now = Date.now()) {
+  if (one?.busy && now - one.busy < BUSY_FOR) return;
   const book = shared(KEY) ?? {};
   const day = dayOf(now);
   const was = shared(TODAY);
@@ -242,8 +245,14 @@ export function markToday(now = Date.now()) {
   let changed = was?.day !== day;
   for (const [k, e] of Object.entries(book)) {
     if (k in base) continue;
-    const created = Number(k.slice(k.lastIndexOf("@") + 1)) || 0;
-    base[k] = created >= midnight ? 0 : (e.carry ?? 0) + (e.total ?? 0);
+    const at = k.lastIndexOf("@");
+    const created = Number(k.slice(at + 1)) || 0;
+    if (created >= midnight) base[k] = 0;
+    else {
+      const read = one?.seen?.[k.slice(0, at)];
+      if (!read || read.failed || read.at < midnight) continue;
+      base[k] = (e.carry ?? 0) + (e.total ?? 0);
+    }
     changed = true;
   }
   for (const k of Object.keys(base)) if (!(k in book)) { delete base[k]; changed = true; }

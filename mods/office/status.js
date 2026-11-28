@@ -7,7 +7,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { spaces, theme, run, window as appWindow, keys, checking, setWindowTitle, setBadge } from "herdr";
+import { spaces, terminals, theme, run, window as appWindow, keys, checking, setWindowTitle, setBadge } from "herdr";
 import { snapshot, stamp, targets, nextTarget, visit, sinceOf, duration } from "./data.js";
 import { meter, formatTokens, markToday, today } from "./tokens.js";
 import { lamp } from "./tabs.js";
@@ -40,12 +40,22 @@ function tell(n) {
 export default class Status {
   init(_p, cx) {
     if (checking() || DEMO) return;
-    // Waiting times move by the minute and today's count starts when the day turns.
-    markToday();
+    // Waiting times move by the minute and today's count follows the agents' logs. The office
+    // in the sidebar reads them too: the meter is shared, so a log is read once between them,
+    // and the bar keeps counting when the sidebar never showed.
+    this.count(cx);
     cx.timer.every(30000, (cx) => {
       if (appWindow()?.visible === false) return;
-      markToday();
+      this.count(cx);
       cx.notify();
+    });
+  }
+
+  count(cx) {
+    cx.spawn(async (cx) => {
+      const moved = await meter().refresh(snapshot(meter()).people, terminals());
+      markToday();
+      if (moved) cx.notify();
     });
   }
 
