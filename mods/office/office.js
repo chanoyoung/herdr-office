@@ -1,0 +1,130 @@
+// The office itself, in two shapes:
+//   window   (props {} or none: opened with mod.open) rooms side by side in a floating window
+//   sidebar  (props { view: "sidebar" }: the Office layout) rooms stacked down the sidebar;
+//            narrower than 160 px it becomes a rail of doors
+
+import { div, svg } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, window as appWindow } from "herdr";
+import { snapshot, topStatus, RANK } from "./data.js";
+import { room, doorway, WORD } from "./room.js";
+import { castOf } from "./menu.js";
+import { DEMO } from "./demo.js";
+
+/** The narrowest a room is drawn at full size, in office units; narrower rooms shrink. */
+const ROOM_UNITS = 360;
+const GAP = 14;
+const RAIL = 160;
+const ORDER = ["blocked", "done", "working", "idle"];
+
+export default class Office {
+  init(p, cx) {
+    this.p = props() ?? p ?? {};
+    this.sidebar = this.p.view === "sidebar";
+    this.width = this.sidebar ? 300 : 760;
+    // Durations and the wall clocks move once a minute or so; nothing else needs a timer.
+    cx.timer.every(30000, (cx) => {
+      if (appWindow()?.visible !== false) cx.notify();
+    });
+  }
+
+  measure(size, cx) {
+    const w = size.width / (Number(settings()?.zoom) || 1);
+    if (Math.abs(w - this.width) < 1) return;
+    this.width = w;
+    cx.notify();
+  }
+
+  options(at) {
+    openOverlay({ mod: "office", kind: "popup", width: 230, height: 14 + 22 + 31 * 3, props: { role: "menu", menu: "options", window: !this.sidebar } });
+  }
+
+  // Status counts; clicking one goes to the first agent in that state.
+  chips(t, people, small) {
+    const counts = {};
+    for (const p of people) counts[p.status] = (counts[p.status] ?? 0) + 1;
+    return ORDER.filter((k) => counts[k]).map((k) => h_flex()
+      .id(`chip-${k}`)
+      .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
+      .text_size(small ? 10.5 : 11.5).text_color(t.muted)
+      .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(`Go to an agent: ${WORD[k].toLowerCase()}`)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => {
+        const p = people.find((x) => x.status === k);
+        if (p && !DEMO) run("pane.focus", { pane: p.pane });
+      })
+      .child(div().size(7).flex_none().rounded_full().bg(t[k] ?? t.dim))
+      .child(small ? String(counts[k]) : `${WORD[k]} ${counts[k]}`));
+  }
+
+  button(t, id, label, tip, act) {
+    return div().id(id).h(24).min_w(24).px(6).rounded(6).flex().items_center().justify_center()
+      .text_size(13).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(act)
+      .child(label);
+  }
+
+  header(t, people) {
+    const overlay = props()?.overlay;
+    const newRoom = () => { if (!DEMO) run("space.new", {}); };
+    if (this.sidebar) {
+      return h_flex().px(12).h(41).pt(10).flex_none().gap(6).items_center()
+        .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Office"))
+        .children(this.chips(t, people, true))
+        .child(div().flex_1())
+        .child(this.button(t, "office-new", "+", "New room (space)", newRoom))
+        .child(this.button(t, "office-options", "⋯", "Office options", () => this.options()));
+    }
+    return h_flex().h(42).px(14).flex_none().gap(8).items_center()
+      .border_b(1).border_color(t.border).bg(t.chrome)
+      .child(div().text_size(13).font_semibold().text_color(t.foreground).mr(4).child("Office"))
+      .children(this.chips(t, people, false))
+      .child(div().flex_1())
+      .child(this.button(t, "office-new", "+ Room", "New room (space)", newRoom))
+      .child(this.button(t, "office-options", "⋯", "Office options", () => this.options()))
+      .when(Boolean(overlay), (e) => e.child(this.button(t, "office-close", "×", "Close", () => closeOverlay(overlay))));
+  }
+
+  rail(t, rooms) {
+    return v_flex().id("office-rail").size_full().min_h(0).items_center().pt(18).gap(16).overflow_y_scrollbar()
+      .children(rooms.map((r) => doorway(t, r.space, r.people, { live: !DEMO })));
+  }
+
+  render(_cx) {
+    const t = theme();
+    const { rooms, people } = snapshot();
+    const cast = castOf();
+    const now = new Date();
+
+    if (this.sidebar && !DEMO) {
+      // alt-up/down and agent.select follow the office's order when it replaces the agents list.
+      setAgentOrder(rooms.flatMap((r) => r.people.map((p) => p.address)));
+    }
+
+    const root = v_flex().id("root").size_full().min_h(0).bg(this.sidebar ? t.chrome : t.canvas)
+      .on_size_change((size, cx) => this.measure(size, cx));
+
+    if (this.sidebar && this.width < RAIL) return root.child(this.rail(t, rooms));
+
+    const pad = this.sidebar ? 10 : 14;
+    const avail = Math.max(120, this.width - pad * 2 - 8);
+    const cols = this.sidebar ? 1 : Math.max(1, Math.floor((avail + GAP) / (ROOM_UNITS + GAP)));
+    const roomPx = Math.floor((avail - (cols - 1) * GAP) / cols);
+    const s = Math.max(0.5, Math.min(1, roomPx / ROOM_UNITS));
+
+    const body = rooms.length
+      ? div().flex().flex_wrap().items_start().gap(GAP).p(pad)
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now })))
+      : v_flex().p(24).gap(10).items_center().text_color(t.dim).text_size(12.5)
+        .child("No rooms yet.")
+        .child(this.button(t, "office-first", "+ New room", "New room (space)", () => run("space.new", {})));
+
+    return root
+      .child(this.header(t, people))
+      .child(v_flex().id("office-floor").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+  }
+}

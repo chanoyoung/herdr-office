@@ -1,0 +1,121 @@
+// The office's popups, opened with props { role: "menu", menu, ... }:
+//   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague
+//   intern  a helper (sub-agent): show, peek, give it a desk of its own
+//   room    a space: go there, hire, new tab, rename, close
+//   hire    start an installed agent in a room (knownAgents)
+//   options which cast sits at the desks, open the office as a window
+
+import { div, svg, image } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay } from "herdr";
+import { CASTS } from "./buddies.js";
+
+const CHECK = "mods/workspace-chrome/check.svg";
+
+export const castOf = () => (CASTS.some((c) => c.id === shared("office.cast")) ? shared("office.cast") : CASTS[0].id);
+
+function icon(p, size, color) {
+  if (!p?.icon) return div().size(size).flex_none();
+  return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
+}
+
+export default class Menu {
+  init(p, cx) {
+    this.p = props() ?? p ?? {};
+    if (this.p.menu === "hire") {
+      this.known = null;
+      cx.spawn(async (cx) => {
+        try {
+          this.known = await knownAgents({ on: this.p.machine ?? null });
+        } catch (e) {
+          this.error = String(e?.message ?? e);
+          this.known = [];
+        }
+        cx.notify();
+      });
+    }
+  }
+
+  close() {
+    closeOverlay(this.p.overlay ?? props()?.overlay);
+  }
+
+  // [label, action, { checked, dim, icon, danger }]
+  items() {
+    const p = this.p;
+    switch (p.menu) {
+      case "seat":
+        return [
+          ["Go to agent", () => run("pane.focus", { pane: p.pane })],
+          ["Peek", () => run("terminal.peek", { terminal: p.terminal })],
+          [p.pinned ? "Unpin" : "Pin to the top", () => run("terminal.pin", { terminal: p.terminal, pinned: !p.pinned })],
+          ["Rename desk…", () => run("pane.rename", { pane: p.pane })],
+          ["Hire a colleague…", () => this.hire(p.space, p.machine)],
+        ];
+      case "intern":
+        return [
+          ["Show helper", () => run("agent.focus", { terminal: p.terminal })],
+          ["Peek", () => run("terminal.peek", { terminal: p.terminal })],
+          ["Give it a desk", () => run("terminal.keep", { terminal: p.terminal })],
+        ];
+      case "room":
+        return [
+          ["Go to room", () => run("space.select", { id: p.space })],
+          ["Hire an agent…", () => this.hire(p.space, p.machine)],
+          ["New tab", () => run("tab.new", { space: p.space })],
+          ["Rename room…", () => run("space.rename", { id: p.space })],
+          ["Close room…", () => run("space.close", { id: p.space }), { danger: true }],
+        ];
+      case "options":
+        return [
+          ...CASTS.map((c) => [c.label, () => setShared("office.cast", c.id), { checked: castOf() === c.id }]),
+          ...(p.window ? [] : [["Open as a window", () => run("mod.open", { name: "office" })]]),
+        ];
+      case "hire": {
+        if (this.known === null) return [["Looking for agents…", null, { dim: true }]];
+        if (this.error) return [[`Couldn't list agents: ${this.error}`, null, { dim: true }]];
+        const list = this.known.filter((a) => a.installed);
+        if (!list.length) return [["No agents installed here", null, { dim: true }]];
+        return list.slice(0, 7).map((a) => [a.name, () => run("tab.new", { space: p.space, argv: a.run }), { icon: a }]);
+      }
+      default:
+        return [];
+    }
+  }
+
+  hire(space, machine) {
+    // This popup closes first; the hire list opens where the pointer is.
+    setTimeoutless(() => openOverlay({ mod: "office", kind: "popup", width: 230, height: 14 + 31 * 7, props: { role: "menu", menu: "hire", space, machine } }));
+  }
+
+  render() {
+    const t = theme();
+    const title = { hire: "Hire an agent", options: "Office" }[this.p.menu];
+    return v_flex()
+      .w_full()
+      .p(5)
+      .bg(t.popover)
+      .text_size(12.8)
+      .when(Boolean(title), (e) => e.child(div().px(8).pt(4).pb(6).text_size(11).text_color(t.dim).child(title)))
+      .children(this.items().map(([label, act, o = {}], i) => h_flex()
+        .id(`item-${i}`)
+        .h(31)
+        .px(8)
+        .gap(9)
+        .rounded(7)
+        .items_center()
+        .text_color(o.dim ? t.dim : o.danger ? t.blocked : t.foreground)
+        .when(Boolean(act), (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => {
+          this.close();
+          act();
+        }))
+        .when(Boolean(o.icon), (e) => e.child(icon(o.icon, 15, t.foreground)))
+        .child(div().flex_1().truncate().child(label))
+        .when(Boolean(o.checked), (e) => e.child(svg(CHECK).size(14).flex_none().text_color(t.foreground)))));
+  }
+}
+
+// Runs `fn` after the current click finishes (the closing popup has let go of the pointer).
+function setTimeoutless(fn) {
+  Promise.resolve().then(fn);
+}

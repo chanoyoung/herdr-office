@@ -1,24 +1,40 @@
-// 화면 확인용 가짜 데이터. DEMO를 true로 바꾸면 실제 스페이스 대신 이 방들을 보여 준다.
+// Pretend data for checking the drawing: set DEMO to true and every view shows
+// these rooms instead of the real spaces (clicks do nothing then).
 export const DEMO = false;
 
-const ag = (address, space, space_name, status, name, focused = false) => ({
-  address, pane: `p-${address}`, space, space_name, tab: `${space}-tab`, tab_index: 1, tab_name: name,
-  status, app: "claude-code", program: { key: "claude", name: "Claude Code" }, title: name, pane_name: null,
-  seq: 0, pinned: false, focused,
+const now = Date.now();
+const ag = (address, space, status, name, extra = {}) => ({
+  address, pane: `p-${address}`, space, space_name: space, tab: `${address}-tab`, tab_index: 1, tab_name: name,
+  status, app: "claude-code", program: { key: "claude", name: "Claude Code", icon: null, tint: false }, title: name,
+  pane_name: null, seq: 0, pinned: false, focused: false, ...extra,
 });
+const tab = (id, working) => ({ id, index: 1, name: id, named: true, active: false, status: null, panes: 1, zoomed: false, settled: false, settled_at: null, changed_at: null, working_since: working ? now - working * 60000 : null });
 
 export const demoSpaces = () => [
-  { id: "s1", name: "Shimnanyong", branch: "main", active: true, status: "blocked" },
-  { id: "s2", name: "herdr-office", branch: "feat/rooms", active: false, status: "working" },
-  { id: "s3", name: "blog", branch: null, active: false, status: "done" },
-  { id: "s4", name: "~", branch: null, active: false, status: null },
+  { id: "s1", name: "Shimnanyong", named: true, folder: "", machine: null, branch: "main", active: true, status: "blocked", tabs: [tab("t1-tab", 12), tab("t2-tab"), tab("t3-tab")] },
+  { id: "s2", name: "herdr-office", named: true, folder: "", machine: null, branch: "feat/rooms", active: false, status: "working", tabs: [tab("t4-tab", 3), tab("t5-tab", 95)] },
+  { id: "s3", name: "blog", named: true, folder: "", machine: "vps", branch: null, active: false, status: "done", tabs: [tab("t6-tab"), tab("t7-tab")] },
+  { id: "s4", name: "~", named: false, folder: "", machine: null, branch: null, active: false, status: null, tabs: [] },
 ];
 
 export const demoAgents = () => [
-  ag("t1", "s1", "Shimnanyong", "working", "drowsy faces", true),
-  ag("t2", "s1", "Shimnanyong", "blocked", "egg lids"),
-  ag("t3", "s1", "Shimnanyong", "idle", "3"),
-  ag("t4", "s2", "herdr-office", "working", "room layout"),
-  ag("t5", "s2", "herdr-office", "working", "seat art"),
-  ag("t6", "s3", "blog", "done", "november post"),
+  ag("t1", "s1", "working", "drowsy faces", { focused: true }),
+  ag("t2", "s1", "blocked", "egg lids"),
+  ag("t3", "s1", "idle", "3"),
+  ag("t4", "s2", "working", "room layout"),
+  ag("t5", "s2", "working", "seat art", { pinned: true }),
+  ag("t6", "s3", "done", "november post"),
+  ag("t7", "s3", "working", "fresh start"),
+];
+
+export const demoTerminals = () => [
+  { address: "t1", state: "live", turn: 30 },
+  { address: "t2", state: "live", turn: 5 },
+  { address: "t3", state: "live", turn: 2 },
+  { address: "t4", state: "live", turn: 12 },
+  { address: "t5", state: "live", turn: 8 },
+  { address: "t6", state: "live", turn: 17 },
+  { address: "t7", state: "live", turn: 0 },
+  { address: "t1a", state: "live", parent: "t1", status: "working", name: "tests", turn: 1 },
+  { address: "t4a", state: "live", parent: "t4", status: "blocked", name: "lint", turn: 3 },
 ];
