@@ -1,0 +1,251 @@
+// The Office layout's tab bar (props { role: "tabs" }): the shown room's desks.
+// It starts with the room's name plate (its lamp, name and branch; click for the room's
+// menu). Each tab shows who sits there: the buddy of its most urgent agent, its face telling
+// the status, the desk's name as the room shows it, a lamp (breathing while working, blinking
+// while it needs you, with how long) and how many helpers are out. A tab that needs you is
+// tinted. Otherwise it works as Herdr's own tab bar: click, drag onto another tab to move it,
+// double-click to rename, right-click for the tab menu, the wheel walks the tabs, + starts
+// something, Files and Changes open the side panel (remembered per room), and on Windows and
+// Linux the window's buttons.
+
+import { div, svg, image } from "gpui-kit";
+import { h_flex, ScrollHandle } from "gpui-base";
+import { spaces, panes, run, openOverlay, theme, window as appWindow, shared, layout, settings, checking } from "herdr";
+import { snapshot, stamp, topStatus, duration, foldedRooms } from "./data.js";
+import { meter, formatTokens } from "./tokens.js";
+import { growth, portrait } from "./buddies.js";
+import { castOf, openMenu } from "./menu.js";
+import { checkouts } from "./git.js";
+import { WORD } from "./room.js";
+import { alpha } from "./art.js";
+import { DEMO } from "./demo.js";
+
+export function find(node, id) {
+  if (node?.id === id) return node;
+  for (const child of node?.children ?? []) {
+    const found = find(child, id);
+    if (found) return found;
+  }
+  return null;
+}
+
+// As Herdr's tab bar: drops a status glyph, keeps a leading bracket or quote.
+const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
+
+// A tab without agents is called as Herdr's tab bar calls it: its name, else its program.
+function plainLabel(tab, lead) {
+  const prog = lead?.program?.name;
+  const base = tab.named ? tab.name : prog ?? "Terminal";
+  if (!lead?.program?.agent) return base;
+  const live = clean(lead.title);
+  const path = /^[~/]|^[A-Za-z]:\\/.test((lead.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+  const telling = live && live !== lead.terminal && live !== prog && !path && !live.includes("@") && live.toLowerCase() !== lead.program.key;
+  return (tab.name === prog || !tab.named) && telling ? live : base;
+}
+
+function icon(program, size, color) {
+  if (!program?.icon) return null;
+  return program.tint ? svg(program.icon).size(size).flex_none().text_color(color) : image(program.icon).size(size).flex_none();
+}
+
+/** A status lamp: breathing while working, blinking while it needs you, steady when done. */
+export function lamp(t, status, size = 7) {
+  const dot = div().size(size).flex_none().rounded_full().bg(t[status] ?? alpha(t.dim, 0.5));
+  if (status === "working") return dot.loop("opacity", { from: 0.35, to: 1, period: 1600 });
+  if (status === "blocked") return dot.loop("opacity", { from: 0.3, to: 1, period: 700 });
+  return dot;
+}
+
+/** One line about an agent for a tooltip: "Claude Code · Needs you for 3m · stage 3, 1.2M tokens". */
+export function about(p, now = Date.now()) {
+  const g = growth(p);
+  const since = p.stateSince ? now - p.stateSince : null;
+  const word = WORD[p.status] ?? p.status;
+  const state = since == null ? word : p.status === "done" ? `${word} ${duration(since)} ago` : `${word} for ${duration(since)}`;
+  const grown = g.stage === 0 ? "an egg" : `stage ${g.stage}`;
+  const count = g.byTokens ? `${formatTokens(p.tokens)} tokens` : `${p.turn} ${p.turn === 1 ? "turn" : "turns"}`;
+  return [p.program?.name, state, `${grown}, ${count}`].filter(Boolean).join(" · ");
+}
+
+export default class Tabs {
+  init(_p, cx) {
+    this.pressed = null;
+    this.scroll = ScrollHandle.new();
+    try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
+    if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
+    this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+    this.waiting = false;
+    if (checking()) return;
+    // Waiting times move by the minute; nothing else here needs a timer.
+    cx.timer.every(30000, (cx) => {
+      if (appWindow()?.visible === false) return;
+      if (this.waiting) cx.notify();
+    });
+  }
+
+  // One tab per wheel notch; a touchpad swipe a tab per stretch, at most one every 100 ms.
+  wheel(e) {
+    if (e.delta_lines) {
+      if (e.delta_lines.y) run(e.delta_lines.y > 0 ? "tab.prev" : "tab.next");
+      return;
+    }
+    const s = this.swipe, now = Date.now();
+    if (e.touch_phase === "started" || now - s.at > 250 || e.delta.y * s.acc < 0) Object.assign(s, { acc: 0, steps: 0 });
+    s.at = now;
+    s.acc += e.delta.y;
+    const need = s.steps ? 60 : 20;
+    if (Math.abs(s.acc) < need || now - s.last < 100) return;
+    s.acc -= Math.sign(s.acc) * need;
+    s.steps++;
+    s.last = now;
+    run(e.delta.y > 0 ? "tab.prev" : "tab.next");
+  }
+
+  // The side panel is remembered per room, as Herdr's tab bar does: switching shows that
+  // room's choice (closed if it never had one), and opening or closing it records it.
+  syncPanel(space, panel, body, enabled) {
+    if (!space || !panel) return;
+    const now = panel.hidden ? null : body?.active ?? null;
+    if (space.id !== this.space) {
+      const first = this.space === undefined;
+      this.space = space.id; this.pending = null;
+      if (!(first && !(space.id in this.panels))) {
+        const stored = this.panels[space.id] ?? null, want = enabled.includes(stored) ? stored : null;
+        if (want !== now) {
+          this.pending = { want, until: Date.now() + 1000 };
+          if (want) { run("layout.select", { stack: "panel-body", child: want }); run("layout.show", { id: "panel" }); }
+          else run("layout.hide", { id: "panel" });
+          return;
+        }
+      }
+    }
+    // Until the restore lands (or something else won), the old state isn't a choice.
+    if (this.pending) {
+      if (this.pending.want !== now && Date.now() < this.pending.until) return;
+      this.pending = null;
+    }
+    if (this.panels[space.id] === now) return;
+    this.panels[space.id] = now;
+    localStorage.setItem("panels", JSON.stringify(this.panels));
+  }
+
+  // The room's name plate: its lamp, its name and branch; click for the room's menu.
+  plate(t, space, people) {
+    const top = topStatus(people);
+    const git = checkouts().info(space.id);
+    const roomMenu = () => {
+      if (DEMO) return;
+      openMenu({ menu: "room", space: space.id, machine: space.machine ?? null, name: space.name, git: git?.kind ?? null, folded: Boolean(foldedRooms()[space.id]) });
+    };
+    return h_flex().id("tabs-plate").h(27).px(9).gap(7).mr(6).flex_none().items_center().rounded(7)
+      .bg(t.raised).border(1).border_color(t.border).cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(`${space.name || "~"}${git?.kind === "linked" ? " · a worktree" : ""} · the room's menu`)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(roomMenu)
+      .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); roomMenu(); })
+      .child(lamp(t, top))
+      .child(div().max_w(150).truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(space.name || "~"))
+      .when(Boolean(space.branch), (e) => e.child(div().max_w(110).truncate().text_size(11).text_color(t.dim).child(space.branch)));
+  }
+
+  render() {
+    const t = theme();
+    const cast = castOf();
+    const now = Date.now();
+    const snap = snapshot(meter());
+    stamp(snap.people, now);
+    const space = spaces().find((p) => p.active);
+    const shown = space?.tabs ?? [];
+    const active = shown.findIndex((tab) => tab.active);
+    const selected = shown[active]?.id;
+    if (selected !== this.selected || active !== this.selectedIndex) {
+      this.selected = selected;
+      this.selectedIndex = active;
+      if (active >= 0) this.scroll.scroll_to_item(active);
+    }
+    const roomPeople = DEMO ? [] : snap.people.filter((p) => p.space === space?.id);
+    this.waiting = roomPeople.some((p) => p.urgent === "blocked");
+    const stop = (_e, cx) => cx.stop_propagation();
+    const button = (id, label, tip, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim)
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .when(Boolean(tip), (e) => e.tooltip(tip))
+      .on_mouse_down("left", stop).on_click(action).child(label);
+
+    const item = (c, i) => {
+      const people = roomPeople.filter((p) => p.tab === c.id);
+      // Who the tab shows: its most urgent agent, the one in focus among equals.
+      const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
+      const lead = [...people].sort((a, b) => (rank[b.urgent] ?? 0) - (rank[a.urgent] ?? 0) || Number(b.focused) - Number(a.focused))[0];
+      const pane = panes().find((p) => p.tab === c.id && p.program?.agent) ?? panes().find((p) => p.tab === c.id);
+      const status = lead ? lead.urgent : c.status;
+      const name = c.named ? c.name : lead ? lead.label : plainLabel(c, pane);
+      const helpers = people.flatMap((p) => p.interns);
+      const waited = status === "blocked" && lead?.status === "blocked" && lead.stateSince ? duration(now - lead.stateSince) : null;
+      const tip = lead
+        ? [people.length > 1 ? `${people.length} agents` : null, ...people.map((p) => `${p.label}: ${about(p, now)}`),
+          helpers.length ? `${helpers.length} ${helpers.length === 1 ? "helper" : "helpers"}: ${helpers.map((h) => `${h.title} (${(WORD[h.status] ?? h.status).toLowerCase()})`).join(", ")}` : null]
+          .filter(Boolean).join("\n")
+        : null;
+      const needs = status === "blocked";
+      return h_flex().id(`tab-${c.id}`).h(29).pl(lead ? 6 : 10).pr(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
+        // A rename or a lamp on this or an earlier tab can push the active one out.
+        .when(i <= active, (el) => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
+        .border(1)
+        .border_color(needs ? alpha(t.blocked, c.active ? 0.8 : 0.45) : c.active ? t.border : t.chrome)
+        .bg(needs ? alpha(t.blocked, c.active ? 0.2 : 0.1) : c.active ? t.raised : t.chrome)
+        .text_color(c.active ? t.foreground : t.muted)
+        .hover((s) => s.bg(t.hover))
+        .when(Boolean(tip), (el) => el.tooltip(tip))
+        .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) run("tab.rename", { id: c.id }); })
+        .on_mouse_up("left", () => {
+          const from = this.pressed; this.pressed = null;
+          if (from !== null && from !== i) run("tab.move", { id: shown[from].id, index: space.tabs.findIndex((x) => x.id === c.id) + 1 });
+          else run("tab.select", { id: c.id });
+        })
+        .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
+        .child(lead ? portrait(cast, t, 21, lead) : icon(pane?.program, 14, t.muted) ?? div())
+        .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
+        .when(people.length > 1, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(`×${people.length}`)))
+        .when(helpers.length > 0, (el) => el.child(div().px(4).h(15).flex().items_center().rounded(4).bg(alpha(t.foreground, 0.08)).text_size(10).text_color(t.muted).child(`+${helpers.length}`)))
+        .when(status && status !== "idle", (el) => el.child(lamp(t, status)))
+        .when(Boolean(waited), (el) => el.child(div().text_size(11).font_medium().text_color(t.blocked).child(waited)))
+        .when(c.active, (el) => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop)
+          .on_click((_e, cx) => { cx.stop_propagation(); run("tab.close", { id: c.id }); }).child(svg("mods/pane/close.svg").size(12))));
+    };
+
+    const root = layout(), sidebar = find(root, "sidebar"), w = appWindow();
+    // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
+    const lightsPadding = w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && root?.traffic_lights
+      ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
+      : 10;
+    const panel = find(root, "panel"), body = find(root, "panel-body");
+    const enabled = shared("workspace.panels") ?? ["files", "changes"];
+    this.syncPanel(space, panel, body, enabled);
+    const panelButton = (id, label, iconPath) => {
+      const on = panel && !panel.hidden && body?.active === id;
+      return h_flex().id(`panel-${id}`).h(26).px(8).gap(5).flex_none().items_center().rounded(6)
+        .text_size(12).bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.muted)
+        .hover((s) => s.bg(t.hover)).on_mouse_down("left", stop)
+        .on_click(() => {
+          if (on) run("layout.hide", { id: "panel" });
+          else { run("layout.select", { stack: "panel-body", child: id }); run("layout.show", { id: "panel" }); }
+        }).child(svg(iconPath).size(14)).child(label);
+    };
+    const win = w?.platform === "windows";
+    return h_flex().id("office-tabs").size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
+      .on_mouse_up("left", () => { this.pressed = null; })
+      .on_scroll_wheel((e) => this.wheel(e))
+      .when(Boolean(space), (el) => el.child(this.plate(t, space, roomPeople)))
+      .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
+        .on_size_change((_size, cx) => { if (active >= 0) { this.scroll.scroll_to_item(active); cx.notify(); } })
+        .children(shown.map(item)))
+      .child(button("tab-new", "+", "New tab or agent", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
+      .when(enabled.includes("files"), (el) => el.child(panelButton("files", "Files", "mods/files/file.svg")))
+      .when(enabled.includes("changes"), (el) => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
+      .when(Boolean(w?.buttons), (el) => el
+        .child(button("minimize", win ? svg("mods/tabs/win-min.svg").size(16) : "−", null, () => run("window.minimize")))
+        .child(button("maximize", win ? svg(`mods/tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", null, () => run("window.maximize")))
+        .child(button("close-window", win ? svg("mods/tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), null, () => run("window.close"))));
+  }
+}

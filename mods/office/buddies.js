@@ -173,3 +173,36 @@ export const CASTS = [
 export function buddy(cast, t, s, who) {
   return cast === "doodles" ? doodles(t, s, who) : ilhaeyong(t, s, who);
 }
+
+// A face for each status, held still: small heads in a row shouldn't all be moving.
+const FACE = {
+  working: { eyes: "open", mouth: "smile" },
+  blocked: { eyes: "sad", mouth: "oh" },
+  done: { eyes: "happy", mouth: "happy" },
+  idle: { eyes: "shut", mouth: "small" },
+};
+
+/** A buddy's head in a px × px box, for small places (a tab, a pane's header): the same
+ *  character at the same stage as at its desk, its face telling its status. */
+export function portrait(cast, t, px, who) {
+  const box = div().relative().size(px).flex_none().overflow_hidden();
+  if (cast === "doodles") {
+    const s = px / 46;
+    return box.child(head(s, lookOf(who.address), who.status, 1, 1));
+  }
+  const c = characterOf(who.address);
+  const st = growth(who).stage;
+  const f = st >= 1 ? SHAPES[c * 7 + st - 1] : null;
+  // From the top of the head to a little below the desk's edge, as wide as the head; an egg
+  // whole (its picture spans 98 art units above the edge to 44 below, 114 wide).
+  const top = f ? EDGE + f[9] * K : EDGE - 100 * K;
+  const bottom = f ? EDGE + 6 : EDGE + 46 * K;
+  const half = f ? Math.max(f[8], f[10]) * K : 58 * K;
+  const s = px / Math.max(bottom - top, half * 2 + 4);
+  const p = peek(s, c, st, FACE[who.status] ?? FACE.working);
+  return box.child(div().absolute()
+    .left(px / 2 - MID * s)
+    .top((px - (bottom - top) * s) / 2 - top * s)
+    .w(SEAT_W * s).h(SEAT_H * s)
+    .child(p.el));
+}
