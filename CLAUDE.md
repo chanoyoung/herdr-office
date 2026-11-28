@@ -36,7 +36,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 
 ### 시험 데이터
 
-- **가짜 방:** 설치본의 `demo.js`에서 `DEMO`를 true로 바꾸면 고정된 방 네 개(모든 상태, 인턴, Claude Code 서브에이전트 인턴, 다른 기기)를 그린다.
+- **가짜 방:** 설치본의 `demo.js`에서 `DEMO`를 true로 바꾸면 고정된 방 네 개(모든 상태, 인턴, Claude Code 서브에이전트 인턴, 다른 기기, 이름표의 ↑↓)를 그린다.
   저장소의 `demo.js`는 항상 `false`로 커밋한다. 설치본에서만 `sed`로 켜고 확인 뒤 끈다(`cp` 저장소 → 설치본으로 되돌리면 확실하다).
 - **가짜 에이전트:** `scripts/fake-agent.sh`가 OSC 7501로 상태를 보고한다. 처음 보는 스페이스 id를 라벨로 주면 Herdr가 새 스페이스를 만든다.
   ```bash
