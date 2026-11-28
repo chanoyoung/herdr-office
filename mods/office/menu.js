@@ -24,8 +24,9 @@ function worktree(space, action) {
   openOverlay({ mod: "worktree", kind: "dialog", ...(action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: { space, action } });
 }
 
-/** Where a room is now, so what starts there starts in its folder, not the focused terminal's. */
-const folderOf = (space) => places(spaces()).get(space) || null;
+/** Where a room is now, so what starts there starts in its folder, not the focused terminal's
+ *  (as `tab.new` args: none when unknown, so it falls back as Herdr does). */
+const inFolder = (space) => { const f = places(spaces()).get(space); return f ? { folder: f } : {}; };
 
 function icon(p, size, color) {
   if (!p?.icon) return div().size(size).flex_none();
@@ -74,7 +75,7 @@ export default class Menu {
         return [
           ["Go to room", () => run("space.select", { id: p.space })],
           ["Hire an agent…", () => this.hire(p.space, p.machine)],
-          ["New tab", () => run("tab.new", { space: p.space, folder: folderOf(p.space) })],
+          ["New tab", () => run("tab.new", { space: p.space, ...inFolder(p.space) })],
           // A git room can branch off into a worktree room of its own (Herdr's worktree dialog).
           ...(p.git ? [
             ["New worktree…", () => worktree(p.space, "new")],
@@ -97,7 +98,7 @@ export default class Menu {
         if (this.error) return [[`Couldn't list agents: ${this.error}`, null, { dim: true }]];
         const list = this.known.filter((a) => a.installed);
         if (!list.length) return [["No agents installed here", null, { dim: true }]];
-        return list.map((a) => [a.name, () => run("tab.new", { space: p.space, folder: folderOf(p.space), argv: a.run }), { icon: a }]);
+        return list.map((a) => [a.name, () => run("tab.new", { space: p.space, ...inFolder(p.space), argv: a.run }), { icon: a }]);
       }
       default:
         return [];
