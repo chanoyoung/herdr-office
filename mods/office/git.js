@@ -3,7 +3,7 @@
 // how far each is ahead of and behind its upstream, for the name plate, and where a
 // room is, for starting agents there.
 
-import { exec, panes } from "herdr";
+import { exec, panes, machines } from "herdr";
 
 /** How often a checkout's ahead/behind is asked again (from the 30 s timer). */
 const SYNC_EVERY = 60000;
@@ -49,8 +49,11 @@ export class Checkouts {
 
   update(spaces, cx) {
     const where = places(spaces);
+    // A machine that can't be reached would leave git hanging until its timeout.
+    const down = new Set((machines() ?? []).filter((m) => m.layout === "unavailable").map((m) => m.name));
     const now = Date.now();
     for (const s of spaces) {
+      if (s.machine && down.has(s.machine)) continue;
       const here = where.get(s.id);
       const was = this.known.get(s.id);
       const moved = !was || was.where !== here;
