@@ -19,12 +19,15 @@ export function places(spaces) {
   return new Map(spaces.map((s) => [s.id, found.get(s.id) || s.folder || ""]));
 }
 
-/** A folder's checkout: "main" (a repo's own), "linked" (a worktree), or null. */
+/** A folder's checkout: `{ kind: "main" | "linked", repo }` (a repo's own checkout or one of
+ *  its worktrees; `repo` is the shared git folder), or null outside git. A worktree's git
+ *  folder lies apart from the shared one; a submodule's is the same, so it counts as main. */
 export async function checkout(folder, on) {
-  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: folder, on });
-  const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: folder, on });
-  if (top.code !== 0 || common.code !== 0) return null;
-  return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
+  const r = await exec("git", ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], { cwd: folder, on });
+  if (r.code !== 0) return null;
+  const [own, repo] = r.stdout.trim().split(/\r?\n/).map((l) => l.trim());
+  if (!own || !repo) return null;
+  return { kind: own === repo ? "main" : "linked", repo };
 }
 
 /** Commits ahead of and behind the branch's upstream, or null without one. */
@@ -39,10 +42,10 @@ export async function sync(folder, on) {
  *  ahead/behind (asked again at most once a minute). Called from a timer: it runs git. */
 export class Checkouts {
   constructor() {
-    this.known = new Map(); // space id → { where, kind, ahead, behind, at }
+    this.known = new Map(); // space id → { where, kind, repo, ahead, behind, at }
   }
 
-  /** { kind, ahead, behind } for a space, or null. */
+  /** { kind, repo, ahead, behind } for a space, or null. */
   info(id) {
     return this.known.get(id) ?? null;
   }
@@ -58,18 +61,24 @@ export class Checkouts {
       const was = this.known.get(s.id);
       const moved = !was || was.where !== here;
       if (!moved && (!was.kind || was.busy || now - was.at < SYNC_EVERY)) continue;
-      this.known.set(s.id, { ...(moved ? { kind: was?.kind ?? null } : was), where: here, busy: true, at: now });
-      if (!here) { this.known.set(s.id, { where: here, kind: null, at: now }); continue; }
+      this.known.set(s.id, { ...(moved ? { kind: was?.kind ?? null, repo: was?.repo ?? null } : was), where: here, busy: true, at: now });
+      if (!here) { this.known.set(s.id, { where: here, kind: null, repo: null, at: now }); continue; }
       cx.spawn(async (cx) => {
         const on = s.machine ?? null;
-        const kind = moved ? await checkout(here, on).catch(() => null) : this.known.get(s.id)?.kind ?? null;
+        const was = this.known.get(s.id);
+        const found = moved ? await checkout(here, on).catch(() => null) : { kind: was?.kind ?? null, repo: was?.repo ?? null };
+        const kind = found?.kind ?? null;
         const counts = kind ? await sync(here, on).catch(() => null) : null;
         const before = this.known.get(s.id);
         if (before?.where !== here) return;
-        const next = { where: here, kind, ahead: counts?.ahead ?? 0, behind: counts?.behind ?? 0, at: Date.now() };
+        const next = { where: here, kind, repo: found?.repo ?? null, ahead: counts?.ahead ?? 0, behind: counts?.behind ?? 0, at: Date.now() };
         this.known.set(s.id, next);
-        if (before.kind !== next.kind || before.ahead !== next.ahead || before.behind !== next.behind) cx.notify();
+        if (before.kind !== next.kind || before.repo !== next.repo || before.ahead !== next.ahead || before.behind !== next.behind) cx.notify();
       });
     }
   }
 }
+
+let one = null;
+/** The one record every copy of the office shares (window and sidebar ask git once). */
+export const checkouts = () => (one ??= new Checkouts());
