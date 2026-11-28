@@ -175,11 +175,12 @@ function rowsOf(widths, inner) {
 }
 
 /** The back wall. A folded room is only this, its door shut and a dot per person on its plate. */
-function wall(t, s, space, people, W, now, folded, vcs = null) {
+function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) {
   const P = painter(s);
   const wallC = mix(t.surface, t.foreground, 0.05);
   const frame = mix(wallC, isLight(wallC) ? "#000000" : "#ffffff", 0.25);
-  const top = topStatus(people);
+  // An unreachable machine's room keeps its last news but its lamp goes dark.
+  const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   const light = daylight(now);
   const showClock = W >= 400;
@@ -225,7 +226,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null) {
     .when(Boolean(vcs?.ahead || vcs?.behind), (e) => e.child(h_flex().flex_none().gap(3 * s).text_size(Math.max(9, 11 * s))
       .when(vcs?.ahead > 0, (d) => d.child(div().text_color(t.ansi2).child(`↑${vcs.ahead}`)))
       .when(vcs?.behind > 0, (d) => d.child(div().text_color(t.ansi1).child(`↓${vcs.behind}`)))))
-    .when(Boolean(space.machine), (e) => e.child(div().flex_none().px(5 * s).rounded(4 * s).bg(alpha(t.accent, 0.15)).text_size(Math.max(8, 10 * s)).text_color(t.accent).child(space.machine)))
+    .when(Boolean(space.machine), (e) => e.child(div().flex_none().px(5 * s).rounded(4 * s).bg(alpha(offline ? t.dim : t.accent, 0.15)).text_size(Math.max(8, 10 * s)).text_color(offline ? t.dim : t.accent).child(offline ? `${space.machine} · offline` : space.machine)))
     .when(folded && people.length > 0, (e) => e.child(h_flex().flex_none().gap(3 * s).items_center()
       .children(people.slice(0, FOLDED_DOTS).map((p) => div().size(7 * s).flex_none().rounded_full().bg(t[p.urgent] ?? alpha(t.dim, 0.6))
         .when(p.urgent === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 }))))
@@ -246,15 +247,15 @@ function floorLight(s, W, H, light) {
   return [shape(s, W - 175, 0, 110, Math.min(H, 90), [[22, 0], [84, 0], [62, 100], [0, 100]], gradient(alpha(c, light === "dusk" ? 0.14 : 0.08), alpha(c, 0), 180))];
 }
 
-/** A room. `git(spaceId)`: the space's checkout, `{ kind: "main" | "linked" | null, ahead, behind }` or null
+/** A room (`r`: space, people, offline). `git(spaceId)`: the space's checkout, `{ kind: "main" | "linked" | null, ahead, behind }` or null
  *  (kind is asked when its menu opens; ahead/behind show on the name plate).
  *  `folded`: only its wall, the door shut. */
 export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false } = {}) {
   const W = roomPx / s;
   const floorC = mix(t.surface, WOOD, 0.16);
   const P = painter(s);
-  const w = wall(t, s, r.space, r.people, W, now, folded, git?.(r.space.id) ?? null);
-  const top = topStatus(r.people);
+  const w = wall(t, s, r.space, r.people, W, now, folded, git?.(r.space.id) ?? null, r.offline);
+  const top = r.offline ? null : topStatus(r.people);
   const select = () => { if (live) run("space.select", { id: r.space.id }); };
   const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null, folded });
 
@@ -290,7 +291,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     const rows = rowsOf(items.map((i) => i.w), inner);
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     const plank = alpha(mix(floorC, "#000000", 0.3), 0.35);
-    el.child(div().relative().w_full().h(floorH * s)
+    el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
       .children(Array.from({ length: Math.floor(floorH / 26) }, (_, i) => P(0, 25 + i * 26, W, 1).bg(plank)))
       .children(floorLight(s, W, floorH, daylight(now)))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
@@ -301,8 +302,8 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
 }
 
 /** The narrow sidebar: each room as a door with its lamp and its number (as the spaces' keys go). */
-export function doorway(t, space, people, { live = true, number = null } = {}) {
-  const top = topStatus(people);
+export function doorway(t, space, people, { live = true, number = null, offline = false } = {}) {
+  const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   return div()
     .id(`door-${space.id}`)
@@ -312,7 +313,7 @@ export function doorway(t, space, people, { live = true, number = null } = {}) {
     .bg(space.active ? mix(WOOD, "#ffffff", 0.12) : mix(WOOD, "#000000", 0.15))
     .border(space.active ? 2 : 0).border_color(t.accent)
     .cursor_pointer()
-    .tooltip(`${space.name} · ${people.length} ${people.length === 1 ? "agent" : "agents"}`)
+    .tooltip(`${space.name} · ${people.length} ${people.length === 1 ? "agent" : "agents"}${offline ? " · offline" : ""}`)
     .on_click(() => { if (live) run("space.select", { id: space.id }); })
     .child(div().absolute().left(8).top(-7).w(14).h(4).rounded(2).bg(lamp)
       .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))

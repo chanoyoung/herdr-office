@@ -132,7 +132,7 @@ export default class Office {
   rail(t, rooms) {
     return v_flex().size_full().min_h(0)
       .child(v_flex().id("office-rail").flex_1().min_h(0).items_center().pt(18).pb(10).gap(16).overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1 }))))
+        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline }))))
       .child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("office-unfold").px(6).rounded(6).text_size(13).text_color(t.dim).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground))

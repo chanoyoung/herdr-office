@@ -51,6 +51,9 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
     and a "+N" desk with a light per remaining helper;
   - one prop in a free spot on the last row: plant, bookshelf, water cooler or floor lamp.
   - A room with no agents has an empty desk labelled "Hire…".
+  - A room on a machine this connection can't reach (`machines()` layout `unavailable`)
+    keeps its last news with its lamp dark, its floor at 45 % opacity and "· offline" on
+    its machine tag.
   - **Folded** (its door shut): only the wall, with a 7-unit dot per person (up to six,
     then "+N") at the end of the name plate.
 - **Buddies** (default cast "Ilhaeyong", 5 characters × 8 stages from the

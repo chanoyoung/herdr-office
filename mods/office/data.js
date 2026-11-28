@@ -4,7 +4,7 @@
 // the agent started (`hc run`) or helpers it runs inside itself (Claude Code's Task
 // tool), which its terminal lists in `records` while they work.
 
-import { agents, spaces, terminals, shared, setShared } from "herdr";
+import { agents, spaces, terminals, machines, shared, setShared } from "herdr";
 import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
 
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
@@ -101,7 +101,12 @@ export function snapshot(meter = null) {
 
   // Pinned agents sit at the front of their room.
   const pinnedFirst = (list) => [...list.filter((p) => p.pinned), ...list.filter((p) => !p.pinned)];
-  return { rooms: sp.map((s) => ({ space: s, people: pinnedFirst(people.filter((p) => p.space === s.id)) })), people };
+  // A room on a machine this connection can't reach shows what it last knew: its lights go off.
+  const down = new Set((DEMO ? [] : machines() ?? []).filter((m) => m.layout === "unavailable").map((m) => m.name));
+  return {
+    rooms: sp.map((s) => ({ space: s, people: pinnedFirst(people.filter((p) => p.space === s.id)), offline: s.machine != null && down.has(s.machine) })),
+    people,
+  };
 }
 
 export function duration(ms) {
