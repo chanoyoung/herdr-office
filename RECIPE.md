@@ -162,7 +162,7 @@ status bar names who has waited longest for you and counts today's tokens.
 - The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,
   then rooms top to bottom.
 - Hovering a desk shows name, program, status with its clock, then the model and
-  effort, the context ("460k of 500k context (92%) before auto-compact"), tokens used (or
+  effort, the context ("460k of 500k context (92%)"), tokens used (or
   turns) and helpers out, and the last thing the person typed to it
   ("Last asked: …"); an intern shows its task and whom it helps.
 - **Tab bar:** a tab works as in Herdr's tab bar: click selects, pressing one tab and
@@ -174,7 +174,7 @@ status bar names who has waited longest for you and counts today's tokens.
   lists its agents (program, status and clock, model and effort, context and tokens) and helpers.
 - **Pane header:** click focuses the pane; hover shows split right, split down, zoom and
   close; the session's tooltip gives the model id and effort, the exact context with its share of
-  the limit and where the limit comes from, the exact tokens, the finished turns and the
+  the limit, the exact tokens, the finished turns and the
   last ask; clicking the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
 - **Status bar:** the Needs you pill goes to the longest waiting (`pane.focus`, or
   `agent.focus` for a helper), the next click to the next one; each count walks its agents

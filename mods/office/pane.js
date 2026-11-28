@@ -72,8 +72,7 @@ function usageTip(p) {
   return [
     p.model ? `Model: ${p.model}${p.effort ? `, ${p.effort} effort` : ""}` : null,
     p.context != null ? `Context: ${exact(p.context)} tokens in its last request` +
-      (p.limit > 0 ? `, ${Math.round(contextFill(p) * 100)}% of ${exact(p.limit)}` +
-        (p.limitBy === "compact" ? " (auto-compact window in Claude Code's settings)" : " (the model's window)") : "") : null,
+      (p.limit > 0 ? `, ${Math.round(contextFill(p) * 100)}% of ${exact(p.limit)}` : "") : null,
     p.tokens != null ? `Used: ${exact(p.tokens)} tokens in this terminal, helpers included` : null,
     `Finished: ${turns(p.turn)}`,
     p.asked ? `Last asked: “${p.asked}”` : null,

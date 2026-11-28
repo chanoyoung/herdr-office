@@ -317,18 +317,17 @@ export function contextFill(p) {
   return Math.max(0, Math.min(1, p.context / p.limit));
 }
 
-/** "131k of 500k context (26%) before auto-compact", "131k of 1.0M context (13%)", "131k context". */
+/** "131k of 500k context (26%)", "131k of 1.0M context (13%)", "131k context". */
 export function contextText(p) {
   if (p.context == null) return "";
   const f = contextFill(p);
   if (f == null) return `${formatTokens(p.context)} context`;
-  return `${formatTokens(p.context)} of ${formatTokens(p.limit)} context (${Math.round(f * 100)}%)` +
-    (p.limitBy === "compact" ? " before auto-compact" : "");
+  return `${formatTokens(p.context)} of ${formatTokens(p.limit)} context (${Math.round(f * 100)}%)`;
 }
 
 /** One line about what a person's session holds, for tooltips: "Opus 5.5 high · 98k of 500k
- *  context (20%) before auto-compact · 2.3M tokens used", or its turns when its tokens aren't
- *  counted (another agent, not read yet). */
+ *  context (20%) · 2.3M tokens used", or its turns when its tokens aren't counted (another
+ *  agent, not read yet). */
 export function usageLine(p) {
   const out = [];
   if (p.model) out.push([modelName(p.model), p.effort].filter(Boolean).join(" "));
