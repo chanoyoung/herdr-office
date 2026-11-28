@@ -16,9 +16,18 @@ export const EDGE = 76;
 const MID = 52;
 const DIR = "mods/office/cast/";
 
-/** Turns an agent has finished → stage: 0 is an egg that hatches after the first turn. */
+/** How a buddy grows: by the tokens its agent has used (Claude Code), else by finished turns.
+ *  Stage 0 is an egg that hatches with the first reply. */
+const STAGE_TOKENS = [1, 200e3, 1e6, 3e6, 8e6, 20e6, 50e6];
 const STAGE_TURNS = [1, 2, 4, 7, 11, 16, 24];
-export const stageOf = (turn) => STAGE_TURNS.filter((n) => (Number(turn) || 0) >= n).length;
+export function growth(who) {
+  const byTokens = who.tokens != null;
+  const ladder = byTokens ? STAGE_TOKENS : STAGE_TURNS;
+  const v = Number(byTokens ? who.tokens : who.turn) || 0;
+  const stage = ladder.filter((n) => v >= n).length;
+  const lo = stage ? ladder[stage - 1] : 0, hi = ladder[stage];
+  return { stage, progress: hi == null ? 1 : Math.max(0, Math.min(1, (v - lo) / (hi - lo))), next: hi ?? null, byTokens };
+}
 export const characterOf = (address) => hash(address) % CHARACTERS;
 
 // Face sheet columns (Shimnanyong's FACE_*): eyes and mouth are picked separately.
@@ -95,7 +104,7 @@ function alternate(s, a, b, st) {
 
 function shimnanyong(t, s, who) {
   const c = characterOf(who.address);
-  const st = stageOf(who.turn);
+  const st = growth(who).stage;
   const status = who.status;
   const back = [], front = [];
   let top = 20, laptop = true;

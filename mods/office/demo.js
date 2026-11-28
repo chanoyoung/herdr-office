@@ -18,12 +18,12 @@ export const demoSpaces = () => [
 ];
 
 export const demoAgents = () => [
-  ag("t1", "s1", "working", "drowsy faces", { focused: true }),
-  ag("t2", "s1", "blocked", "egg lids"),
+  ag("t1", "s1", "working", "drowsy faces", { focused: true, tokens: 52e6 }),
+  ag("t2", "s1", "blocked", "egg lids", { tokens: 2.4e6 }),
   ag("t3", "s1", "idle", "3"),
-  ag("t4", "s2", "working", "room layout"),
+  ag("t4", "s2", "working", "room layout", { tokens: 9.5e6 }),
   ag("t5", "s2", "working", "seat art", { pinned: true }),
-  ag("t6", "s3", "done", "november post"),
+  ag("t6", "s3", "done", "november post", { tokens: 21e6 }),
   ag("t7", "s3", "working", "fresh start"),
 ];
 

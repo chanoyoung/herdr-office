@@ -5,7 +5,8 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, window as appWindow } from "herdr";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, agents, terminals, checking, window as appWindow } from "herdr";
+import { TokenMeter } from "./tokens.js";
 import { snapshot, topStatus, RANK } from "./data.js";
 import { room, doorway, WORD } from "./room.js";
 import { castOf } from "./menu.js";
@@ -22,9 +23,21 @@ export default class Office {
     this.p = props() ?? p ?? {};
     this.sidebar = this.p.view === "sidebar";
     this.width = this.sidebar ? 300 : 760;
-    // Durations and the wall clocks move once a minute or so; nothing else needs a timer.
+    this.meter = new TokenMeter();
+    if (checking() || DEMO) return;
+    // Durations and the wall clocks move once a minute or so, and token counts follow
+    // the agents' logs; nothing else needs a timer.
+    this.count(cx);
     cx.timer.every(30000, (cx) => {
-      if (appWindow()?.visible !== false) cx.notify();
+      if (appWindow()?.visible === false) return;
+      this.count(cx);
+      cx.notify();
+    });
+  }
+
+  count(cx) {
+    cx.spawn(async (cx) => {
+      if (await this.meter.refresh(agents(), terminals())) cx.notify();
     });
   }
 
@@ -96,7 +109,7 @@ export default class Office {
 
   render(_cx) {
     const t = theme();
-    const { rooms, people } = snapshot();
+    const { rooms, people } = snapshot(this.meter);
     const cast = castOf();
     const now = new Date();
 

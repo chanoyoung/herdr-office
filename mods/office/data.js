@@ -13,7 +13,7 @@ const internStatus = (s) => (s === "error" ? "blocked" : s === "done" || !s ? "i
 /** The most urgent status among people (blocked > done > working > idle), or null. */
 export const topStatus = (people) => people.reduce((m, p) => ((RANK[p.status] ?? 0) > (RANK[m] ?? 0) ? p.status : m), null);
 
-export function snapshot() {
+export function snapshot(meter = null) {
   const sp = DEMO ? demoSpaces() : spaces();
   const ag = DEMO ? demoAgents() : agents();
   const terms = DEMO ? demoTerminals() : terminals();
@@ -25,6 +25,7 @@ export function snapshot() {
     return {
       ...a,
       turn: term.get(a.address)?.turn ?? 0,
+      tokens: DEMO ? a.tokens ?? null : meter?.get(a.address) ?? null,
       // A tab's clock is a fair guess for its only agent; with several it would mislead.
       since: a.status === "working" && ag.filter((b) => b.tab === a.tab).length === 1 ? tab?.working_since ?? null : null,
       interns: [],

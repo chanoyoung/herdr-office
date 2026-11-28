@@ -9,8 +9,9 @@ import {
   painter, shape, mix, alpha, isLight, hash, WOOD, sky, clock, laptop, closedLaptop, desk, mug, bubble, prop,
   PROPS, daylight, gradient, lookOf,
 } from "./art.js";
-import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
+import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration } from "./data.js";
+import { formatTokens } from "./tokens.js";
 
 export const WALL_H = 78;
 export const SEAT_GAP = 6;
@@ -70,6 +71,13 @@ export function seat(t, s, cast, who, { live = true, intern = false, now = Date.
     .children(b.front)
     .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
 
+  // How far to the next stage: a thin bar along the desk's foot.
+  const grow = growth(who);
+  if (cast !== "doodles" && !intern) {
+    el.child(P(14, 110, 76, 3).rounded(1.5 * s).bg(alpha("#000000", 0.28))
+      .child(P(0, 0, 76 * grow.progress, 3).rounded(1.5 * s).bg(grow.next == null ? "#f6d06b" : alpha(t.accent, 0.9))));
+  }
+
   if (who.since && !intern) {
     el.child(P(4, 62, 28, 12).rounded(6 * s).bg(alpha(t.popover, 0.9)).border(1).border_color(t.border)
       .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(t.muted)
@@ -78,7 +86,9 @@ export function seat(t, s, cast, who, { live = true, intern = false, now = Date.
 
   const tip = intern
     ? `${who.title} · helping · ${WORD[status] ?? status}`
-    : `${deskName(who)} · ${who.program?.name ?? ""} · ${WORD[status] ?? status}${who.turn ? ` · ${who.turn} turns` : ""}`;
+    : `${deskName(who)} · ${who.program?.name ?? ""} · ${WORD[status] ?? status}\n` +
+      `Stage ${grow.stage}/7 · ${grow.byTokens ? `${formatTokens(who.tokens)} tokens` : `${who.turn ?? 0} turns`}` +
+      (grow.next == null ? " · fully grown" : ` · next at ${grow.byTokens ? formatTokens(grow.next) : `${grow.next} turns`}`);
   return el
     .cursor_pointer()
     .tooltip(tip)
