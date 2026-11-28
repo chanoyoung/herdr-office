@@ -71,7 +71,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | 파일 | 역할 |
 |---|---|
 | `mods/office/mod.json` | 떠 있는 창 설정(`overlay`: window, key `office`, keep)과 명령 팔레트 항목 "Office" |
-| `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업, `{role:"tabs"}`·`{role:"status"}`·`{role:"pane"}`(또는 role 없이 `pane`이 있는 props)은 레이아웃의 탭 바·상태 표시줄·패인 머리. `herdr-app check`는 props 없이 사무실만 그리므로 check 중에는 세 역할도 render 안에서 한 번 그려 오류가 check에 걸리게 한다(빈 데이터로 닿는 길만: 패인 머리 본문, 탭, Needs you는 앱에서 봐야 한다). `close`를 역할에 넘긴다 |
+| `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업, `{role:"tabs"}`·`{role:"status"}`·`{role:"pane"}`(또는 role 없이 `pane`이 있는 props)은 레이아웃의 탭 바·상태 표시줄·패인 머리. `herdr-app check`는 props 없이 사무실만 그리므로 check 중에는 세 역할도 render 안에서 한 번 그려 오류가 check에 걸리게 한다(빈 데이터로 닿는 길만: 패인 머리 본문, 탭, Needs you는 앱에서 봐야 한다). `close`를 역할에 넘긴다(그래서 `menu.js`의 팝업 닫기는 `dismiss`다). 사무실·탭 바·상태 표시줄 사본 수를 세어 마지막이 닫히면 `forgetStamps`(그사이 일은 못 보니까) |
 | `mods/office/tabs.js` | 탭 바(Herdr `tabs`를 옮겨 왔다: 클릭, 끌어 옮기기, 두 번 눌러 이름 바꾸기, 우클릭 메뉴, 휠, +, Files/Changes와 방별 패널 기억(모드의 `localStorage`), 창 버튼, macOS 신호등 여백). 앞에 방 이름표(누르면 방 메뉴), 탭마다 가장 급한 에이전트의 얼굴(`portrait`)·책상 이름·인턴 수·상태 등(`lamp`)·기다린 시간, 기다리는 탭은 붉게. `lamp`, `about`(툴팁 한 줄)을 내보낸다 |
 | `mods/office/status.js` | 상태 표시줄(Herdr `workspace-status`를 옮겨 왔다): 기기·브랜치, 가장 오래 기다린 에이전트(누르면 그리로, 다시 누르면 다음), 끝남·일함·쉼 수(누르면 차례로), 오늘 토큰(`today`), 팔레트 키. 30초 타이머에서 계량기(`meter().refresh`)와 `markToday`. 기다리는 수를 창 제목과 macOS Dock 배지에 바뀔 때만 적고(`tell`), 닫힐 때 되돌린다 |
 | `mods/office/pane.js` | 패인 머리(Herdr `pane`을 옮겨 왔다: 누르면 focus, 올리면 나누기·확대·닫기). 에이전트면 얼굴, 책상 이름, 상태 칩과 시간, 단계와 다음 단계까지 막대, 인턴 수(누르면 가장 급한 인턴 peek), 폴더·브랜치. 460px 미만이면 단계, 360px 미만이면 인턴을 뺀다 |
@@ -120,7 +120,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 - 성장 알림(`celebrate`): 처음 보는 에이전트, turn에서 토큰 기준으로 바뀔 때는 알리지 않는다. 단계가 내려가면(읽기가 잠깐 실패) 기억하지 않아 되돌아와도 알리지 않는다. 알림은 shared `office.stages`로 창과 사이드바가 한 번만 띄운다.
 - 계량기는 모듈에 하나(`meter()`)라 창과 사이드바가 같은 계산을 쓴다. 쓸 때는 지금의 `office.tokens` 위에 바뀐 항목만 얹는다. 하위 에이전트 기록을 못 읽으면 그 회차는 건너뛴다(줄지 않게).
 - Claude Code 서브에이전트 인턴은 기록이 따로 없으니 늘 1단계(갓 깬 모습)다(`growth`의 `stage`).
-- 오늘 토큰(`markToday`, `today`): 날이 바뀌거나 `office.tokens`에 새 터미널이 생기면 기준점을 적는다. 오늘 시작한 터미널은 0부터, 그 전 것은 계량기가 오늘 처음 읽은 값부터 센다(그 전 사용량은 모른다. 어제 읽은 값은 밤사이 사용이 빠져 있어 쓰지 않는다). 계량기가 읽는 중(`busy`)에는 적지 않는다. 닫힌 터미널도 그날은 계속 센다. 상태 표시줄도 30초 타이머에서 같은 계량기를 돌린다(사이드바가 한 번도 안 보여도 센다).
+- 오늘 토큰(`markToday`, `today`): 날이 바뀌거나 `office.tokens`에 새 터미널이 생기면 기준점을 적는다. 오늘 시작한 터미널은 0부터, 그 전 것은 계량기가 오늘 처음 읽은 값부터 센다(그 전 사용량은 모른다. 어제 읽은 값은 밤사이 사용이 빠져 있어 쓰지 않는다. 다만 그 뒤로 쉬고 있었으면(상태·turn이 그대로, 그때 working이 아님) 그 값을 바로 쓴다). 계량기가 읽는 중(`busy`)에는 적지 않는다. 닫힌 터미널도 그날은 계속 센다. 상태 표시줄도 30초 타이머에서 같은 계량기를 돌린다(사이드바가 한 번도 안 보여도 센다).
 
 ## 남은 일과 정할 것
 
