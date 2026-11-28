@@ -22,6 +22,35 @@ const GAP = 14;
 const RAIL = 160;
 const ORDER = ["blocked", "done", "working", "idle"];
 
+/** How long a machine list stays fresh: a little under the timer's 30 s, so whichever copy
+ *  (window, sidebar) ticks first asks and the others use its answer. */
+const MACHINES_FRESH = 25000;
+/** A listing still marked running after this was cut off (its copy closed). */
+const MACHINES_BUSY = 60000;
+
+// Remote machines (`hc machine ls`), to tell which need a login: one list for every copy.
+const remotes = { list: [], at: 0, busy: 0 }; // list: [{ name, state }]
+
+/** Asks for the machine list unless a fresh one is in or on its way; true if it changed. */
+async function listMachines() {
+  const now = Date.now();
+  if (now - remotes.at < MACHINES_FRESH || (remotes.busy && now - remotes.busy < MACHINES_BUSY)) return false;
+  remotes.busy = now;
+  try {
+    const r = await hc(["machine", "ls", "--json"]);
+    if (r.code !== 0) return false;
+    const list = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary).map((m) => ({ name: m.name, state: m.state }));
+    if (JSON.stringify(list) === JSON.stringify(remotes.list)) return false;
+    remotes.list = list;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    remotes.busy = 0;
+    remotes.at = Date.now();
+  }
+}
+
 /** Back to the width the sidebar had before the brand bar's toggle folded it (as that toggle does). */
 function unfoldSidebar() {
   setShared("sidebar.collapsed", false);
@@ -40,7 +69,6 @@ export default class Office {
     this.revealed = null;
     this.dragging = null; // { from, machine, over }: a room being dragged by its name plate
     this.stamps = new Map();
-    this.remotes = []; // [{ name, state }] from hc machine ls
     this.copied = null;
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, token counts follow the
@@ -64,17 +92,11 @@ export default class Office {
     });
   }
 
-  // Remote machines (`hc machine ls`), to tell which need a login. Asked from the timer.
+  // Remote machines, to tell which need a login. Asked from the timer; copies share the list
+  // (a copy that didn't ask sees a change at its own next tick).
   listMachines(cx) {
     cx.spawn(async (cx) => {
-      try {
-        const r = await hc(["machine", "ls", "--json"]);
-        if (r.code !== 0) return;
-        const list = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary).map((m) => ({ name: m.name, state: m.state }));
-        if (JSON.stringify(list) === JSON.stringify(this.remotes)) return;
-        this.remotes = list;
-        cx.notify();
-      } catch {}
+      if (await listMachines()) cx.notify();
     });
   }
 
@@ -83,7 +105,7 @@ export default class Office {
   notes(t, pad) {
     const loading = new Set((DEMO ? [] : machines() ?? []).filter((m) => m.layout === "loading").map((m) => m.name));
     const rows = [];
-    for (const m of this.remotes) {
+    for (const m of remotes.list) {
       if (m.state === "needs_login") {
         const login = `hc machine login ${m.name}`;
         rows.push(h_flex().id(`office-login-${m.name}`).gap(6).items_center().text_size(11)
