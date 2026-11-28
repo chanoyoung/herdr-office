@@ -223,6 +223,26 @@ export function duration(ms) {
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`;
 }
 
+/** Who waits on you, in the order to see them: who needs you, then who is done, each the
+ *  longest waiting first (targets, so a stuck helper stands for itself). Each carries the
+ *  `status` it waits in. */
+export function queue(people) {
+  const by = (a, b) => (sinceOf(a) ?? Infinity) - (sinceOf(b) ?? Infinity);
+  return ["blocked", "done"].flatMap((k) => targets(people, k).sort(by).map((x) => ({ ...x, status: k })));
+}
+
+// Which desks the office shows, shared by the window and the sidebar: everyone, pinned
+// agents only, or only who waits on you (needs you or done, helpers counted).
+const FILTER = "office.filter";
+export const FILTERS = ["all", "pinned", "waiting"];
+export const officeFilter = () => (FILTERS.includes(shared(FILTER)) ? shared(FILTER) : "all");
+export function setOfficeFilter(f) {
+  if (f !== officeFilter()) setShared(FILTER, f);
+}
+/** Whether a person keeps their desk under a filter. */
+export const shownBy = (filter, p) =>
+  filter === "pinned" ? Boolean(p.pinned) : filter === "waiting" ? p.urgent === "blocked" || p.urgent === "done" : true;
+
 // Folded rooms (their door shut), shared by the window and the sidebar: { space id: true }.
 const FOLDED = "office.folded";
 export const foldedRooms = () => shared(FOLDED) ?? {};

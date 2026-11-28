@@ -274,12 +274,16 @@ function dropMark(el, t, id, drag) {
  *  (asked when the room appears or its place moves; `repo` is the shared git folder). Here
  *  kind picks the menu's worktree items and the plate's tooltip; ahead/behind show on the plate.
  *  `folded`: only its wall, the door shut. `drag`: a room being dragged (office.js), or null.
- *  `floorSelects`: whether clicking the bare floor goes to the space. */
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, floorSelects = true } = {}) {
+ *  `floorSelects`: whether clicking the bare floor goes to the space.
+ *  `shown`: the people whose desks are on the floor (the office's filter), all by default; the
+ *  wall still tells about everyone. `screened`: the filter leaves no desk here; the room is
+ *  only its wall, faded, and its door shows everyone again (`unscreen`). */
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, floorSelects = true, shown = null, screened = false, unscreen = null } = {}) {
   const W = roomPx / s;
   const floorC = mix(t.surface, WOOD, 0.16);
   const P = painter(s);
-  const w = wall(t, s, r.space, r.people, W, now, folded, git?.(r.space.id) ?? null, r.offline);
+  const shut = folded || screened;
+  const w = wall(t, s, r.space, r.people, W, now, shut, git?.(r.space.id) ?? null, r.offline);
   const top = r.offline ? null : topStatus(r.people);
   const select = () => { if (live) run("space.select", { id: r.space.id }); };
   const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null, folded });
@@ -290,9 +294,9 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .on_click(select);
   w.door
-    .tooltip(folded ? "Open the door: unfold the room" : "Shut the door: fold the room")
+    .tooltip(screened ? "Nobody here fits the filter: show every desk" : folded ? "Open the door: unfold the room" : "Shut the door: fold the room")
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .on_click(() => toggleFold(r.space.id));
+    .on_click(() => { if (screened) unscreen?.(); else toggleFold(r.space.id); });
 
   const el = div()
     .id(`room-${r.space.id}`)
@@ -312,11 +316,12 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .when(floorSelects, (e) => e.on_click(select))
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(r.space, ev, cx)))
+    .when(screened, (e) => e.opacity(0.6))
     .child(w.el.child(w.door).child(w.plate));
 
-  if (!folded) {
+  if (!shut) {
     const inner = W - FLOOR_PAD * 2;
-    const items = floorItems(t, s, cast, r, { live, now: now.getTime() }, inner);
+    const items = floorItems(t, s, cast, shown ? { ...r, people: shown } : r, { live, now: now.getTime() }, inner);
     const rows = rowsOf(items.map((i) => i.w), inner);
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
