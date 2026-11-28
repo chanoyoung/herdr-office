@@ -12,7 +12,7 @@ import { CASTS } from "./buddies.js";
 
 const CHECK = "mods/workspace-chrome/check.svg";
 
-// "shimnanyong" was the cast's first name; it is 일해용 (ilhaeyong) now.
+// "shimnanyong" was the cast's first name; it is Ilhaeyong now.
 export const castOf = () => {
   const id = shared("office.cast") === "shimnanyong" ? "ilhaeyong" : shared("office.cast");
   return CASTS.some((c) => c.id === id) ? id : CASTS[0].id;

@@ -1,5 +1,5 @@
 // The people at the desks. Two casts:
-//   ilhaeyong    일해용 (Ilhaeyong): the buddies of the Shimnanyong watch face (cast/*.png), growing with their agents
+//   ilhaeyong    Ilhaeyong: the buddies of the Shimnanyong watch face (cast/*.png), growing with their agents
 //   doodles      round critters drawn from boxes (art.js), for when the pictures aren't wanted
 //
 // A seat is 104 × 118 office units; the desk's top edge is at y = 76 and its
@@ -96,8 +96,8 @@ function alternate(s, a, b, st) {
   const period = 1100;
   return {
     el: div().absolute().left(0).top(0).w(SEAT_W * s).h(SEAT_H * s)
-      .child(div().absolute().left(0).top(0).size_full().loop("opacity", { from: 12, to: -11, period, easing: "linear" }).child(one.el))
-      .child(div().absolute().left(0).top(0).size_full().loop("opacity", { from: -11, to: 12, period, easing: "linear" }).child(two.el)),
+      .child(div().absolute().left(0).top(0).size_full().loop("opacity", { from: 41, to: -40, period, easing: "linear" }).child(one.el))
+      .child(div().absolute().left(0).top(0).size_full().loop("opacity", { from: -40, to: 41, period, easing: "linear" }).child(two.el)),
     top: Math.min(one.top, two.top),
   };
 }
@@ -164,7 +164,7 @@ function doodles(t, s, who) {
 }
 
 export const CASTS = [
-  { id: "ilhaeyong", label: "일해용" },
+  { id: "ilhaeyong", label: "Ilhaeyong" },
   { id: "doodles", label: "Doodles" },
 ];
 

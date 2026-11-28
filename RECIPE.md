@@ -37,7 +37,7 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   - interns (sub-agents without a pane) at small desks (62 %) right after their boss;
   - one prop in a free spot on the last row: plant, bookshelf, water cooler or floor lamp.
   - A room with no agents has an empty desk labelled "Hire…".
-- **Buddies** (default cast "일해용" (Ilhaeyong), 5 characters × 8 stages from the
+- **Buddies** (default cast "Ilhaeyong", 5 characters × 8 stages from the
   Shimnanyong watch face, picked by the terminal address). Drawn at 0.55 office units
   per art unit; the desk's top edge stands where the watch face's card edge was.
 
