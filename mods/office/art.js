@@ -153,11 +153,15 @@ export function head(s, look, status, x, y, still = false) {
 
 /** A thought bubble above the head saying what the agent is up to. */
 export function bubble(t, s, status, x, y) {
-  const base = painter(s)(x, y, 26, 20).rounded(9 * s).flex().items_center().justify_center().text_size(Math.max(9, 11 * s)).font_bold();
-  if (status === "working") return base.bg(t.popover).border(1).border_color(t.border).text_color(t.muted).frames(["·  ", "·· ", "···"], 360);
-  if (status === "blocked") return base.bg(t.blocked).text_color("#ffffff").child("!").loop("opacity", { from: 0.45, to: 1, period: 700 });
-  if (status === "done") return base.bg(t.done).text_color("#ffffff").child("✓");
-  return base.text_color(t.dim).italic().frames(["z", "zz", "zzz"], 700);
+  const P = painter(s);
+  const base = P(x, y, 26, 20).rounded(9 * s).flex().items_center().justify_center().text_size(Math.max(9, 11 * s)).font_bold();
+  // A thought bubble trails two puffs toward the head; a call for help or a cheer has a tail.
+  const puffs = (bg, line) => [P(x + 1, y + 18, 6, 6), P(x - 3, y + 24, 3.5, 3.5)].map((e) => e.rounded_full().bg(bg).when(Boolean(line), (d) => d.border(1).border_color(line)));
+  const tail = (bg) => [shape(s, x + 3, y + 15, 8, 8, [[0, 0], [100, 0], [0, 100]], bg)];
+  if (status === "working") return [...puffs(t.popover, t.border), base.bg(t.popover).border(1).border_color(t.border).text_color(t.muted).frames(["·  ", "·· ", "···"], 360)];
+  if (status === "blocked") return [...tail(t.blocked).map((e) => e.loop("opacity", { from: 0.45, to: 1, period: 700 })), base.bg(t.blocked).text_color("#ffffff").child("!").loop("opacity", { from: 0.45, to: 1, period: 700 })];
+  if (status === "done") return [...tail(t.done), base.bg(t.done).text_color("#ffffff").child("✓")];
+  return [base.text_color(t.dim).italic().frames(["z", "zz", "zzz"], 700)];
 }
 
 /** Paper bits falling around someone who finished. */

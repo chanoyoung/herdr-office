@@ -65,12 +65,14 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   const look = lookOf(who.address);
   el.child(pic(s, "chair", 27, 38, 48, 46))
     .children(b.back)
+    // The open screen lights the face of whoever works at it.
+    .when(status === "working" && b.laptop, (e) => e.child(P(30, 52, 44, 20).rounded_full().bg(alpha("#bfe3ff", 0.1))))
     .child(b.laptop ? laptop(t, s, who.program, status, 34, 59) : closedLaptop(s, 58, 72))
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
     .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
-    .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
+    .children(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
 
   // How full its context is (of the auto-compact window, else the model's): a thin gauge along
   // the desk's foot, yellow from 70 %, red from 90 %.
@@ -304,6 +306,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .border(r.space.active ? 2 : 1)
     .border_color(r.space.active ? t.accent : t.border)
     .bg(floorC)
+    .shadow_md()
     // The floor between desks goes to the room too, in the sidebar: in a window a press there
     // drags the window, and letting go would count as a click.
     .when(floorSelects, (e) => e.on_click(select))
@@ -334,9 +337,9 @@ export function doorway(t, space, people, { live = true, number = null, offline 
     .id(`door-${space.id}`)
     .relative()
     .w(30).h(40).flex_none()
-    .rounded_t(4)
-    .bg(space.active ? mix(WOOD, "#ffffff", 0.12) : mix(WOOD, "#000000", 0.15))
-    .border(space.active ? 2 : 0).border_color(t.accent)
+    .child(pic(1, "door-shut", 0, 0, 30, 40))
+    .when(Boolean(space.active), (e) => e.child(div().absolute().left(-2).top(-2).w(34).h(42).rounded_t(4).border(2).border_color(t.accent)))
+    .hover((e) => e.opacity(0.85))
     .cursor_pointer()
     .tooltip(`${space.name} · ${people.length} ${people.length === 1 ? "agent" : "agents"}${offline ? " · offline" : ""}`)
     .on_mouse_down("left", () => drag?.start(space, offline))
@@ -344,8 +347,7 @@ export function doorway(t, space, people, { live = true, number = null, offline 
     .on_click(() => { if (live) run("space.select", { id: space.id }); })
     .child(div().absolute().left(8).top(-7).w(14).h(4).rounded(2).bg(lamp)
       .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))
-    .child(div().absolute().left(21).top(19).size(4).rounded_full().bg("#e9c46a"))
-    .child(div().absolute().left(0).top(6).w_full().text_center().text_size(10).font_bold().text_color("#f1dcc6").child(number != null ? String(number) : ""));
+    .child(div().absolute().left(0).top(6).w_full().h(13).flex().items_center().justify_center().text_size(10).font_bold().text_color("#fff3e4").child(number != null ? String(number) : ""));
   if (!drag) return el;
   // A dragged door fades; the one it's over gets a line in the gap on the side it'll land.
   return el

@@ -21,8 +21,8 @@ status bar names who has waited longest for you and counts today's tokens.
   two columns), and narrower space scales the whole room down (to half at most).
 - **Sidebar** (Office layout): the rooms stacked in one column, 10 px padding, under a
   41 px header ("Office" in 11.5 px `dim`, compact count chips, "+", "⧉", "⋯"). Below 160 px
-  the sidebar is a rail of doors: one 30 × 40 wooden door per room with its lamp and its
-  space's number (as Alt+1…9 go), and "»" at the bottom to unfold the sidebar again
+  the sidebar is a rail of doors: one 30 × 40 wooden door per room (the shut door's picture, an
+  `accent` outline on the shown space's) with its lamp and its space's number on its upper panel (as Alt+1…9 go), and "»" at the bottom to unfold the sidebar again
   (back to `shared("sidebar.width")`, as the brand bar's toggle does).
 - Under the header, a line per remote machine whose rooms can't show: "gpu-box needs a
   login: hc machine login gpu-box" (`blocked`, with a Copy button; from `hc machine ls
@@ -57,7 +57,8 @@ status bar names who has waited longest for you and counts today's tokens.
   today" and the command palette's key.
 - Rooms (and doors) are the scroll area's direct children, and the shown space's room is
   scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
-- **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space):
+- **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space, a medium
+  shadow):
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`, shaded under the ceiling)
     with wood panelling below a rail (the wall mixed 20 % toward the wood, recessed panels
     about 58 units wide) and a skirting board; on it a name plate
@@ -109,11 +110,11 @@ status bar names who has waited longest for you and counts today's tokens.
 ## How it behaves
 
 - **Working:** the peek pose (body behind the desk, eyes and mouth laid on it from a face
-  sheet), nodding 2.5 units every 900 ms, blinking every 4.2 s; laptop logo pulsing;
-  a "···" thought bubble.
-- **Blocked:** waving, two poses taking turns every 550 ms; a red "!" bubble pulsing; the
+  sheet), nodding 2.5 units every 900 ms, blinking every 4.2 s; laptop logo pulsing and
+  its screen lighting the face faintly; a "···" thought bubble trailing two puffs.
+- **Blocked:** waving, two poses taking turns every 550 ms; a red "!" speech bubble (with a tail) pulsing; the
   room's door lamp pulses and a red border breathes around the room.
-- **Done:** the cheering pose hopping, confetti falling, a "✓" bubble in `done`.
+- **Done:** the cheering pose hopping, confetti falling, a "✓" speech bubble in `done`.
 - **Idle:** lying on the desk asleep (one of two sleeping poses), laptop shut, "zzz".
 - **Egg:** before an agent's first reply. It rocks while working, shakes when blocked,
   hops when done.
