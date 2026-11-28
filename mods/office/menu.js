@@ -58,7 +58,6 @@ export default class Menu {
         ];
       case "intern":
         return [
-          ["Show helper", () => run("agent.focus", { terminal: p.terminal })],
           ["Peek", () => run("terminal.peek", { terminal: p.terminal })],
           ["Give it a desk", () => run("terminal.keep", { terminal: p.terminal })],
         ];
@@ -73,7 +72,7 @@ export default class Menu {
       case "options":
         return [
           ...CASTS.map((c) => [c.label, () => setShared("office.cast", c.id), { checked: castOf() === c.id }]),
-          ...(p.window ? [] : [["Open as a window", () => run("mod.open", { name: "office" })]]),
+          ...(p.window ? [] : [["Open as a window", openWindow]]),
         ];
       case "hire": {
         if (this.known === null) return [["Looking for agents…", null, { dim: true }]];
@@ -89,14 +88,14 @@ export default class Menu {
 
   hire(space, machine) {
     // This popup closes first; the hire list opens where the pointer is.
-    setTimeoutless(() => openOverlay({ mod: "office", kind: "popup", width: 230, height: 14 + 31 * 7, props: { role: "menu", menu: "hire", space, machine } }));
+    openMenu({ menu: "hire", space, machine });
   }
 
   render() {
     const t = theme();
     const title = { hire: "Hire an agent", options: "Office" }[this.p.menu];
     return v_flex()
-      .w_full()
+      .size_full()
       .p(5)
       .bg(t.popover)
       .text_size(12.8)
@@ -119,7 +118,17 @@ export default class Menu {
   }
 }
 
-// Runs `fn` after the current click finishes (the closing popup has let go of the pointer).
-function setTimeoutless(fn) {
-  Promise.resolve().then(fn);
+// Each popup's rows and whether it has a title row; its height follows.
+const ROWS = { seat: 5, intern: 2, room: 5, hire: 7, options: 3 };
+const TITLED = new Set(["hire", "options"]);
+
+/** Opens one of the office's popups at the pointer. */
+export function openMenu(p) {
+  const height = 10 + (TITLED.has(p.menu) ? 24 : 0) + 31 * (ROWS[p.menu] ?? 5);
+  return openOverlay({ mod: "office", kind: "popup", width: 230, height, props: { role: "menu", ...p } });
+}
+
+/** The office as a floating window; opening it again replaces it where it is. */
+export function openWindow() {
+  return openOverlay({ mod: "office", kind: "window", key: "office", keep: true, width: 760, height: 560 });
 }

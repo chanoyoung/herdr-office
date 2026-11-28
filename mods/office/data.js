@@ -25,12 +25,13 @@ export function snapshot(meter = null) {
     return {
       ...a,
       turn: term.get(a.address)?.turn ?? 0,
-      tokens: DEMO ? a.tokens ?? null : meter?.get(a.address) ?? null,
+      created: term.get(a.address)?.created_ms ?? 0,
       // A tab's clock is a fair guess for its only agent; with several it would mislead.
       since: a.status === "working" && ag.filter((b) => b.tab === a.tab).length === 1 ? tab?.working_since ?? null : null,
       interns: [],
     };
   });
+  for (const p of people) p.tokens = DEMO ? p.tokens ?? null : meter?.get(p) ?? null;
   const byAddress = new Map(people.map((p) => [p.address, p]));
 
   for (const t of terms) {

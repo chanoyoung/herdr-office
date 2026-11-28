@@ -10,7 +10,7 @@ import { TokenMeter, formatTokens } from "./tokens.js";
 import { growth } from "./buddies.js";
 import { snapshot, topStatus, RANK } from "./data.js";
 import { room, doorway, deskName, WORD } from "./room.js";
-import { castOf } from "./menu.js";
+import { castOf, openMenu } from "./menu.js";
 import { DEMO } from "./demo.js";
 
 /** The narrowest a room is drawn at full size, in office units; narrower rooms shrink. */
@@ -38,7 +38,7 @@ export default class Office {
 
   count(cx) {
     cx.spawn(async (cx) => {
-      if (await this.meter.refresh(agents(), terminals())) cx.notify();
+      if (await this.meter.refresh(snapshot(this.meter).people, terminals())) cx.notify();
     });
   }
 
@@ -50,7 +50,7 @@ export default class Office {
   }
 
   options(at) {
-    openOverlay({ mod: "office", kind: "popup", width: 230, height: 14 + 22 + 31 * 3, props: { role: "menu", menu: "options", window: !this.sidebar } });
+    openMenu({ menu: "options", window: !this.sidebar });
   }
 
   // Status counts; clicking one goes to the first agent in that state.

@@ -12,6 +12,7 @@ import {
 import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration } from "./data.js";
 import { formatTokens } from "./tokens.js";
+import { openMenu } from "./menu.js";
 
 export const WALL_H = 78;
 export const SEAT_GAP = 6;
@@ -31,9 +32,7 @@ export function deskName(p) {
   return telling ? title : p.program?.name || p.address;
 }
 
-// A popup menu (menu.js), sized for its rows.
-const ROWS = { seat: 5, intern: 3, room: 5, hire: 7 };
-const menu = (props) => openOverlay({ mod: "office", kind: "popup", width: 230, height: 14 + 31 * (ROWS[props.menu] ?? 5), props: { role: "menu", ...props } });
+const menu = openMenu;
 
 /** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk. */
 export function seat(t, s, cast, who, { live = true, intern = false, now = Date.now(), space = null } = {}) {
@@ -100,7 +99,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, now = Date.
     })
     .on_click(() => {
       if (!live) return;
-      if (intern) run("agent.focus", { terminal: who.address });
+      if (intern) run("terminal.peek", { terminal: who.address });
       else run("pane.focus", { pane: who.pane });
     });
 }
