@@ -12,7 +12,7 @@ import { growth } from "./buddies.js";
 import { snapshot, foldedRooms, deskName } from "./data.js";
 import { room, doorway, WORD } from "./room.js";
 import { castOf, openMenu, openWindow } from "./menu.js";
-import { DEMO } from "./demo.js";
+import { DEMO, demoCheckouts } from "./demo.js";
 
 /** The narrowest a room is drawn at full size, in office units; narrower rooms shrink. */
 const ROOM_UNITS = 360;
@@ -379,6 +379,6 @@ export default class Office {
       .when(Boolean(notes), (e) => e.child(notes))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]), drag, floorSelects: this.sidebar }))));
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: DEMO ? (id) => demoCheckouts().get(id) ?? null : (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]), drag, floorSelects: this.sidebar }))));
   }
 }

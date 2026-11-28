@@ -27,6 +27,12 @@ export const demoAgents = () => [
   ag("t7", "s3", "working", "fresh start"),
 ];
 
+// What git would say about the rooms (git.js asks the real ones): name plates show ahead/behind.
+export const demoCheckouts = () => new Map([
+  ["s1", { kind: "main", ahead: 2, behind: 0 }],
+  ["s2", { kind: "linked", ahead: 1, behind: 3 }],
+]);
+
 export const demoTerminals = () => [
   { address: "t1", state: "live", turn: 30 },
   { address: "t2", state: "live", turn: 5 },
