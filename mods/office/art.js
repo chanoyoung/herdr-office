@@ -276,3 +276,18 @@ export function clock(t, s, x, y, now = new Date()) {
     .flex().items_center().justify_center().text_size(Math.max(9, 10.5 * s)).font_bold().text_color("#7df0a8")
     .child(div().child(hh)).child(div().child(":").loop("opacity", { from: 0.2, to: 1, period: 1000 })).child(div().child(mm));
 }
+
+/** A whiteboard with a little kanban: a sticky note per agent working, blocked or done. */
+export function whiteboard(t, s, x, y, counts) {
+  const P = painter(s);
+  const cols = [["working", "#ffe08a", "DOING"], ["blocked", "#ffb3b3", "HELP"], ["done", "#b8ecc0", "DONE"]];
+  const board = P(x, y, 104, 50).rounded(3 * s).bg("#f4f6f8").border(2 * s).border_color("#9aa3ad");
+  cols.forEach(([key, color, word], i) => {
+    const cx = 4 + i * 33;
+    board.child(P(cx, 3, 30, 8).text_size(Math.max(6, 6.5 * s)).font_bold().text_color("#7b8794").child(word));
+    if (i) board.child(P(cx - 2, 4, 1, 40).bg("#d5dbe1"));
+    const n = Math.min(4, counts[key] ?? 0);
+    for (let k = 0; k < n; k++) board.child(P(cx + (k % 2) * 13, 13 + Math.floor(k / 2) * 14, 11, 11).rounded(1 * s).bg(color));
+  });
+  return [board, P(x + 70, y + 49, 24, 3).rounded(1.5 * s).bg("#9aa3ad"), P(x + 74, y + 47, 8, 3).rounded(1 * s).bg("#e76f51")];
+}

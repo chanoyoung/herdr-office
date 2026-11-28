@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import {
   painter, shape, mix, alpha, isLight, hash, WOOD, sky, clock, laptop, closedLaptop, desk, mug, bubble, prop,
-  PROPS, daylight, gradient, lookOf,
+  PROPS, daylight, gradient, lookOf, whiteboard,
 } from "./art.js";
 import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration } from "./data.js";
@@ -138,6 +138,9 @@ function wall(t, s, space, people, W, now) {
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   const light = daylight(now);
   const showClock = W >= 400;
+  const showBoard = W >= 520;
+  const counts = {};
+  for (const p of people) counts[p.status] = (counts[p.status] ?? 0) + 1;
 
   const windowEl = P(W - 150, 14, 68, 46).rounded(4 * s).border(3 * s).border_color(frame).overflow_hidden()
     .children(sky(s, 62, 40, light))
@@ -150,7 +153,7 @@ function wall(t, s, space, people, W, now) {
   const doorLamp = P(W - 51, 8, 22, 5).rounded(3 * s).bg(lamp)
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
-  const plateMax = W - (showClock ? 230 : 170);
+  const plateMax = W - (showBoard ? 340 : showClock ? 230 : 170);
   const plate = h_flex()
     .id(`plate-${space.id}`)
     .absolute().left(14 * s).top(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
@@ -167,6 +170,7 @@ function wall(t, s, space, people, W, now) {
   return { plate, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
     .child(windowEl)
     .when(showClock, (e) => e.child(clock(t, s, W - 210, 28, now)))
+    .when(showBoard, (e) => e.children(whiteboard(t, s, W - 330, 14, counts)))
     .child(door)
     .child(doorLamp)
     .child(P(0, WALL_H - 5, W, 5).bg(mix(wallC, "#000000", 0.25))) };
