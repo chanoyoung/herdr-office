@@ -87,7 +87,8 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   (`{space, action}`); each copy learns which rooms are checkouts with `git rev-parse`
   in the room's place (its first terminal's live folder), again only when that moves.
 - Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, argv}`.
-- A status chip goes to the first agent in that state (or `agent.focus` on the intern
+- A status chip goes to the next agent in that state after the focused one, so clicking
+  again walks through them (or `agent.focus` on the intern
   that made it so). "⋯" opens the Theme menu (which cast sits at the desks); in the
   sidebar, "⧉" opens the office as a window.
 - Folds are shared by every copy in `shared("office.folded")` (`{ space id: true }`).

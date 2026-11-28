@@ -69,8 +69,9 @@ export default class Office {
     openMenu({ menu: "theme" });
   }
 
-  // Status counts (a person counts as their most urgent intern); clicking one goes to
-  // the first agent in that state, or to the helper that made it so.
+  // Status counts (a person counts as their most urgent intern). Clicking one goes to the
+  // next agent in that state after the one in focus, so clicking again walks through them;
+  // when it's a helper that made it so, to that helper.
   chips(t, people, small) {
     const counts = {};
     for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
@@ -79,11 +80,13 @@ export default class Office {
       .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
       .text_size(small ? 10.5 : 11.5).text_color(t.muted)
       .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(`Go to an agent: ${WORD[k].toLowerCase()}`)
+      .tooltip(counts[k] > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => {
-        const p = people.find((x) => x.urgent === k);
-        if (!p || DEMO) return;
+        if (DEMO) return;
+        const list = people.filter((x) => x.urgent === k);
+        const p = list[(list.findIndex((x) => x.focused) + 1) % list.length];
+        if (!p) return;
         const helper = p.status === k ? null : p.interns.find((i) => i.status === k && i.terminal);
         if (helper) run("agent.focus", { terminal: helper.address });
         else run("pane.focus", { pane: p.pane });
