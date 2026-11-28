@@ -135,32 +135,41 @@ export default class Office {
   }
 
   // Status counts (a person counts as their most urgent intern). Clicking one goes to the
-  // next agent in that state after the one in focus, so clicking again walks through them;
-  // when it's a helper that made it so, to that helper.
+  // next place in that state after the one in focus, so clicking again walks through them:
+  // an agent in that state itself, else each helper with a terminal that made it so (one
+  // inside its boss has no terminal to show: then the boss).
   chips(t, people, small) {
     const counts = {};
     for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
-    return ORDER.filter((k) => counts[k]).map((k) => h_flex()
-      .id(`chip-${k}`)
-      .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
-      .text_size(small ? 10.5 : 11.5).text_color(t.muted)
-      .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(counts[k] > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => {
-        if (DEMO) return;
-        const list = people.filter((x) => x.urgent === k);
-        // Where focus is now: an agent, or a helper of one (agent.focus on a helper shows it).
-        const f = focused();
-        const here = (x) => x.focused || x.interns.some((i) => i.terminal && [f?.terminal, f?.shown, f?.agent].includes(i.address));
-        const p = list[(list.findIndex(here) + 1) % list.length];
-        if (!p) return;
-        const helper = p.status === k ? null : p.interns.find((i) => i.status === k && i.terminal);
-        if (helper) run("agent.focus", { terminal: helper.address });
-        else run("pane.focus", { pane: p.pane });
-      })
-      .child(div().size(7).flex_none().rounded_full().bg(t[k] ?? t.dim))
-      .child(small ? String(counts[k]) : `${WORD[k]} ${counts[k]}`));
+    const targets = (k) => people.filter((p) => p.urgent === k).flatMap((p) => {
+      if (p.status === k) return [{ person: p }];
+      const helpers = p.interns.filter((i) => i.status === k && i.terminal);
+      return helpers.length ? helpers.map((i) => ({ person: p, helper: i })) : [{ person: p }];
+    });
+    return ORDER.filter((k) => counts[k]).map((k) => {
+      const list = targets(k);
+      return h_flex()
+        .id(`chip-${k}`)
+        .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
+        .text_size(small ? 10.5 : 11.5).text_color(t.muted)
+        .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip(list.length > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => {
+          if (DEMO || !list.length) return;
+          // Where focus is now: a helper shown (agent.focus on a helper shows it), else an agent.
+          // Focus on an agent whose helpers are listed comes just before its first one.
+          const f = focused();
+          const on = [f?.terminal, f?.shown, f?.agent].filter(Boolean);
+          let at = list.findIndex((x) => x.helper && on.includes(x.helper.address));
+          if (at < 0) at = list.findIndex((x) => !x.helper && x.person.focused);
+          const next = at >= 0 ? list[(at + 1) % list.length] : list.find((x) => x.person.focused) ?? list[0];
+          if (next.helper) run("agent.focus", { terminal: next.helper.address });
+          else run("pane.focus", { pane: next.person.pane });
+        })
+        .child(div().size(7).flex_none().rounded_full().bg(t[k] ?? t.dim))
+        .child(small ? String(counts[k]) : `${WORD[k]} ${counts[k]}`);
+    });
   }
 
   button(t, id, label, tip, act) {
