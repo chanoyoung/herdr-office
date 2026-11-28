@@ -239,6 +239,15 @@ export default class Office {
     };
   }
 
+  // The release is heard anywhere in the window, so leaving the rooms (for a terminal, the
+  // header) forgets the target: letting go there moves nothing. Back over a room picks one again.
+  dragOut(hovered, cx) {
+    const d = this.dragging;
+    if (hovered || !d || d.over == null) return;
+    d.over = null;
+    cx.notify();
+  }
+
   dragEnd(cx) {
     const d = this.dragging;
     if (!d) return;
@@ -255,6 +264,7 @@ export default class Office {
     const drag = this.drag(rooms, "y");
     return v_flex().size_full().min_h(0)
       .child(v_flex().id("office-rail").flex_1().min_h(0).items_center().pt(18).pb(10).gap(16).overflow_y_scrollbar().track_scroll(this.scroll)
+        .on_hover((hovered, cx) => this.dragOut(hovered, cx))
         .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline, drag }))))
       .child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("office-unfold").px(6).rounded(6).text_size(13).text_color(t.dim).cursor_pointer()
@@ -391,6 +401,7 @@ export default class Office {
       .when(Boolean(notes), (e) => e.child(notes))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
+        .on_hover((hovered, cx) => this.dragOut(hovered, cx))
         .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: DEMO ? (id) => demoCheckouts().get(id) ?? null : (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]), drag, floorSelects: this.sidebar }))));
   }
 }
