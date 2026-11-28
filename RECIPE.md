@@ -35,7 +35,8 @@ status bar names who has waited longest for you and counts today's tokens.
   with agents starts with a 21 px head of its most urgent agent's buddy (the same
   character and stage as at its desk, face by status: open eyes and a smile working, sad
   with an open mouth when it needs you, happy when done, eyes shut idle; an egg whole),
-  then the desk's name as the room shows it (a named tab keeps its name), `×N` with
+  then the desk's name as the room shows it (a named tab keeps its name, unless it is only
+  its program's, as + names the agents it starts), `×N` with
   several agents, `+N` on a pill for helpers, a 7 px lamp (none when idle) and, while it
   needs you, how long in `blocked` (`3m`). A tab that needs you is tinted `blocked` (10 %,
   20 % when shown, with a `blocked` border). Tabs without agents show their program's icon
@@ -175,7 +176,10 @@ status bar names who has waited longest for you and counts today's tokens.
   the status bar closes) and the macOS Dock badge shows the count (`setBadge`).
   Today's tokens: where each counted terminal stood when the day began for it is kept in
   `shared("office.today")` (`{ day, base: { terminal key: tokens } }`): 0 for a terminal
-  started today, else its count when first seen today; closed terminals still count.
+  started today, else its count the first time the meter reads it today (not while a read
+  is going on: a night's use read in the morning isn't today's); closed terminals still
+  count. The status bar runs the shared meter from its own timer too, so the count goes on
+  when the sidebar never showed.
 
 ## Built from
 
@@ -227,7 +231,9 @@ status bar names who has waited longest for you and counts today's tokens.
   here, and read each ancestor's parent against that ancestor.
 - `herdr-app check` renders the mod with no props, so only the office: `main.js` also
   draws the tab bar, status bar and header once while `checking()`, inside `render` (a
-  callback made outside a render is an error), so their mistakes fail the check.
+  callback made outside a render is an error), so an import mistake or a crash on the paths
+  check's (empty) data reaches fails the check. A header with no pane, tabs without a shown
+  space and the Needs you pill aren't reached there: look at them in the app.
 - The tab bar's per-room panel memory starts empty: it is the mod's own `localStorage`,
   not Herdr's tab bar's.
 - A popup opens at the pointer only from a pointer event; to look at a menu from a

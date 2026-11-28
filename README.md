@@ -64,7 +64,8 @@ For Claude Code agents the office reads Claude Code's own files under `~/.claude
 (`sessions/<pid>.json` and the session's `.jsonl` log) to add up the tokens each agent
 has used: input, cache writes, cache reads and output. Nothing leaves your machine.
 Other agents grow with finished turns instead. The status bar's "tokens today" counts
-from midnight for agents started today, and from when it first saw them for older ones.
+from midnight for agents started today, and from the first time it reads them today for
+older ones.
 
 ## The cast
 

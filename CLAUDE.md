@@ -71,9 +71,9 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | 파일 | 역할 |
 |---|---|
 | `mods/office/mod.json` | 떠 있는 창 설정(`overlay`: window, key `office`, keep)과 명령 팔레트 항목 "Office" |
-| `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업, `{role:"tabs"}`·`{role:"status"}`·`{role:"pane"}`(또는 role 없이 `pane`이 있는 props)은 레이아웃의 탭 바·상태 표시줄·패인 머리. `herdr-app check`는 props 없이 사무실만 그리므로 check 중에는 세 역할도 render 안에서 한 번 그려 오류가 check에 걸리게 한다 |
+| `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업, `{role:"tabs"}`·`{role:"status"}`·`{role:"pane"}`(또는 role 없이 `pane`이 있는 props)은 레이아웃의 탭 바·상태 표시줄·패인 머리. `herdr-app check`는 props 없이 사무실만 그리므로 check 중에는 세 역할도 render 안에서 한 번 그려 오류가 check에 걸리게 한다(빈 데이터로 닿는 길만: 패인 머리 본문, 탭, Needs you는 앱에서 봐야 한다). `close`를 역할에 넘긴다 |
 | `mods/office/tabs.js` | 탭 바(Herdr `tabs`를 옮겨 왔다: 클릭, 끌어 옮기기, 두 번 눌러 이름 바꾸기, 우클릭 메뉴, 휠, +, Files/Changes와 방별 패널 기억(모드의 `localStorage`), 창 버튼, macOS 신호등 여백). 앞에 방 이름표(누르면 방 메뉴), 탭마다 가장 급한 에이전트의 얼굴(`portrait`)·책상 이름·인턴 수·상태 등(`lamp`)·기다린 시간, 기다리는 탭은 붉게. `lamp`, `about`(툴팁 한 줄)을 내보낸다 |
-| `mods/office/status.js` | 상태 표시줄(Herdr `workspace-status`를 옮겨 왔다): 기기·브랜치, 가장 오래 기다린 에이전트(누르면 그리로, 다시 누르면 다음), 끝남·일함·쉼 수(누르면 차례로), 오늘 토큰(`today`), 팔레트 키. 30초 타이머에서 `markToday`. 기다리는 수를 창 제목과 macOS Dock 배지에 바뀔 때만 적고(`tell`), 닫힐 때 되돌린다(`main.js`가 `close`를 역할에 넘긴다) |
+| `mods/office/status.js` | 상태 표시줄(Herdr `workspace-status`를 옮겨 왔다): 기기·브랜치, 가장 오래 기다린 에이전트(누르면 그리로, 다시 누르면 다음), 끝남·일함·쉼 수(누르면 차례로), 오늘 토큰(`today`), 팔레트 키. 30초 타이머에서 계량기(`meter().refresh`)와 `markToday`. 기다리는 수를 창 제목과 macOS Dock 배지에 바뀔 때만 적고(`tell`), 닫힐 때 되돌린다 |
 | `mods/office/pane.js` | 패인 머리(Herdr `pane`을 옮겨 왔다: 누르면 focus, 올리면 나누기·확대·닫기). 에이전트면 얼굴, 책상 이름, 상태 칩과 시간, 단계와 다음 단계까지 막대, 인턴 수(누르면 가장 급한 인턴 peek), 폴더·브랜치. 460px 미만이면 단계, 360px 미만이면 인턴을 뺀다 |
 | `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
 | `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩), 인턴 책상과 "+N" 책상(`crowd`), 소품, 드롭 표시(`dropMark`) |
@@ -81,7 +81,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 하늘, 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드 |
 | `mods/office/menu.js` | 팝업(책상, 인턴, 방(워크트리, 접기 포함), 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf`. 새 탭·고용은 방의 폴더(`folder`)에서 시작한다 |
 | `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`checkouts()`: 사본들이 함께 쓰는 기록. main/linked와 저장소, 방이 생기거나 옮겨질 때만 다시 묻는다), upstream 대비 ahead/behind(1분에 한 번, 이름표에 ↑↓). 사이드바 사본은 이것으로 워크트리 방을 본 방 아래로 옮긴다(`arrange`: 끄는 중이 아니고 옮길 방의 기기가 모두 `ready`일 때만) |
-| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널(부모의 맨 id는 그 터미널의 기기에서 먼저 찾는다)과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 상태가 바뀐 시각(`stamp`: 모듈에 하나라 모든 사본이 같은 "5m"을 말한다. 늘 `snapshot().people` 전체를 넘긴다), 한 상태의 에이전트·인턴을 차례로 가기(`targets`, `nextTarget`, `visit`). 방 접기(`office.folded`) |
+| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널(부모의 맨 id는 그 터미널의 기기에서 먼저 찾는다)과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 상태가 바뀐 시각(`stamp`: 모듈에 하나라 모든 사본이 같은 "5m"을 말한다. 늘 `snapshot().people` 전체를 넘긴다. 기록이 사본보다 오래 살아서, 같은 상태라도 탭의 시계가 더 새로우면 그것을 따른다(done→idle은 빼고)), 한 상태의 에이전트·인턴을 차례로 가기(`targets`, `nextTarget`, `visit`). 방 접기(`office.folded`) |
 | `mods/office/tokens.js` | 토큰 계량기(`TokenMeter`, 사본들이 `meter()` 하나를 함께 쓴다), `formatTokens`, 터미널 식별자 `keyOf` |
 | `mods/office/demo.js` | 가짜 데이터와 `DEMO` 스위치 |
 | `mods/office/cast.js`, `cast/*.png` | `scripts/import-shimnanyong.ps1`이 만든다. 직접 고치지 않는다 |
@@ -120,7 +120,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 - 성장 알림(`celebrate`): 처음 보는 에이전트, turn에서 토큰 기준으로 바뀔 때는 알리지 않는다. 단계가 내려가면(읽기가 잠깐 실패) 기억하지 않아 되돌아와도 알리지 않는다. 알림은 shared `office.stages`로 창과 사이드바가 한 번만 띄운다.
 - 계량기는 모듈에 하나(`meter()`)라 창과 사이드바가 같은 계산을 쓴다. 쓸 때는 지금의 `office.tokens` 위에 바뀐 항목만 얹는다. 하위 에이전트 기록을 못 읽으면 그 회차는 건너뛴다(줄지 않게).
 - Claude Code 서브에이전트 인턴은 기록이 따로 없으니 늘 1단계(갓 깬 모습)다(`growth`의 `stage`).
-- 오늘 토큰(`markToday`, `today`): 날이 바뀌거나 `office.tokens`에 새 터미널이 생기면 기준점을 적는다. 오늘 시작한 터미널은 0부터, 그 전 것은 처음 본 때의 값부터 센다(그 전 사용량은 모른다). 닫힌 터미널도 그날은 계속 센다.
+- 오늘 토큰(`markToday`, `today`): 날이 바뀌거나 `office.tokens`에 새 터미널이 생기면 기준점을 적는다. 오늘 시작한 터미널은 0부터, 그 전 것은 계량기가 오늘 처음 읽은 값부터 센다(그 전 사용량은 모른다. 어제 읽은 값은 밤사이 사용이 빠져 있어 쓰지 않는다). 계량기가 읽는 중(`busy`)에는 적지 않는다. 닫힌 터미널도 그날은 계속 센다. 상태 표시줄도 30초 타이머에서 같은 계량기를 돌린다(사이드바가 한 번도 안 보여도 센다).
 
 ## 남은 일과 정할 것
 
