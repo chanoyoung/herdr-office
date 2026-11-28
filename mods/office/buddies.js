@@ -21,6 +21,8 @@ const DIR = "mods/office/cast/";
 const STAGE_TOKENS = [1, 200e3, 1e6, 3e6, 8e6, 20e6, 50e6];
 const STAGE_TURNS = [1, 2, 4, 7, 11, 16, 24];
 export function growth(who) {
+  // A helper an agent runs inside itself has no count of its own: always a hatchling.
+  if (who.stage != null) return { stage: who.stage, progress: 0, next: null, byTokens: false };
   const byTokens = who.tokens != null;
   const ladder = byTokens ? STAGE_TOKENS : STAGE_TURNS;
   const v = Number(byTokens ? who.tokens : who.turn) || 0;

@@ -53,10 +53,11 @@ export default class Office {
     openMenu({ menu: "theme" });
   }
 
-  // Status counts; clicking one goes to the first agent in that state.
+  // Status counts (a person counts as their most urgent intern); clicking one goes to
+  // the first agent in that state, or to the helper that made it so.
   chips(t, people, small) {
     const counts = {};
-    for (const p of people) counts[p.status] = (counts[p.status] ?? 0) + 1;
+    for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
     return ORDER.filter((k) => counts[k]).map((k) => h_flex()
       .id(`chip-${k}`)
       .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
@@ -65,8 +66,11 @@ export default class Office {
       .tooltip(`Go to an agent: ${WORD[k].toLowerCase()}`)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => {
-        const p = people.find((x) => x.status === k);
-        if (p && !DEMO) run("pane.focus", { pane: p.pane });
+        const p = people.find((x) => x.urgent === k);
+        if (!p || DEMO) return;
+        const helper = p.status === k ? null : p.interns.find((i) => i.status === k && i.terminal);
+        if (helper) run("agent.focus", { terminal: helper.address });
+        else run("pane.focus", { pane: p.pane });
       })
       .child(div().size(7).flex_none().rounded_full().bg(t[k] ?? t.dim))
       .child(small ? String(counts[k]) : `${WORD[k]} ${counts[k]}`));

@@ -10,7 +10,7 @@ import {
   PROPS, daylight, gradient, lookOf, whiteboard, sparkles,
 } from "./art.js";
 import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
-import { topStatus, duration } from "./data.js";
+import { topStatus, duration, clean } from "./data.js";
 import { formatTokens } from "./tokens.js";
 import { openMenu } from "./menu.js";
 
@@ -22,8 +22,7 @@ const PROP_W = 44;
 
 export const WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 
-// Desk name: the pane's name, a tab someone named, what the agent says it's doing, its program.
-const clean = (s) => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
+/** Desk name: the pane's name, a tab someone named, what the agent says it's doing, its program. */
 export function deskName(p) {
   if (p.pane_name) return p.pane_name;
   if (p.tab_name && !/^\d+$/.test(p.tab_name)) return p.tab_name;
@@ -34,8 +33,8 @@ export function deskName(p) {
 
 const menu = openMenu;
 
-/** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk. */
-export function seat(t, s, cast, who, { live = true, intern = false, now = Date.now(), space = null } = {}) {
+/** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent. */
+export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null } = {}) {
   const P = painter(s);
   const status = who?.status;
   const chair = mix(t.surface, "#6b7a99", 0.3);
@@ -84,8 +83,10 @@ export function seat(t, s, cast, who, { live = true, intern = false, now = Date.
       .child(duration(now - who.since)));
   }
 
+  // A helper with a terminal of its own can be peeked at; one inside its boss shows in the boss's pane.
+  const seatMenu = (p) => ({ menu: "seat", terminal: p.address, pane: p.pane, pinned: p.pinned, space: space?.id, machine: space?.machine ?? null });
   const tip = intern
-    ? `${who.title} · helping · ${WORD[status] ?? status}`
+    ? `${who.title}\nHelping ${boss ? deskName(boss) : "its boss"} · ${WORD[status] ?? status}`
     : `${deskName(who)} · ${who.program?.name ?? ""} · ${WORD[status] ?? status}\n` +
       `Stage ${grow.stage}/7 · ${grow.byTokens ? `${formatTokens(who.tokens)} tokens` : `${who.turn ?? 0} turns`}` +
       (grow.next == null ? " · fully grown" : ` · next at ${grow.byTokens ? formatTokens(grow.next) : `${grow.next} turns`}`);
@@ -95,12 +96,16 @@ export function seat(t, s, cast, who, { live = true, intern = false, now = Date.
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
-      if (live) menu(intern ? { menu: "intern", terminal: who.address } : { menu: "seat", terminal: who.address, pane: who.pane, pinned: who.pinned, space: space?.id, machine: space?.machine ?? null });
+      if (!live) return;
+      if (!intern) menu(seatMenu(who));
+      else if (who.terminal) menu({ menu: "intern", terminal: who.address });
+      else if (boss) menu(seatMenu(boss));
     })
     .on_click(() => {
       if (!live) return;
-      if (intern) run("terminal.peek", { terminal: who.address });
-      else run("pane.focus", { pane: who.pane });
+      if (!intern) run("pane.focus", { pane: who.pane });
+      else if (who.terminal) run("terminal.peek", { terminal: who.address });
+      else if (boss) run("pane.focus", { pane: boss.pane });
     });
 }
 
@@ -109,7 +114,7 @@ function floorItems(t, s, cast, room, opts, inner) {
   const items = [];
   for (const p of room.people) {
     items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space }) });
-    for (const k of p.interns) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true }) });
+    for (const k of p.interns) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true, boss: p, space: room.space }) });
   }
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
   // A prop only where the last row has room for it: it never makes the room taller.
@@ -140,7 +145,7 @@ function wall(t, s, space, people, W, now) {
   const showClock = W >= 400;
   const showBoard = W >= 520;
   const counts = {};
-  for (const p of people) counts[p.status] = (counts[p.status] ?? 0) + 1;
+  for (const p of people) counts[p.urgent ?? p.status] = (counts[p.urgent ?? p.status] ?? 0) + 1;
 
   const windowEl = P(W - 150, 14, 68, 46).rounded(4 * s).border(3 * s).border_color(frame).overflow_hidden()
     .children(sky(s, 62, 40, light))

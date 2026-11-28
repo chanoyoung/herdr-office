@@ -31,7 +31,7 @@ export const demoTerminals = () => [
   { address: "t1", state: "live", turn: 30 },
   { address: "t2", state: "live", turn: 5 },
   { address: "t3", state: "live", turn: 2 },
-  { address: "t4", state: "live", turn: 12 },
+  { address: "t4", state: "live", turn: 12, records: { a1: { app: "claude-code", state: "working", title: "Explore seat math" } } },
   { address: "t5", state: "live", turn: 8 },
   { address: "t6", state: "live", turn: 17 },
   { address: "t7", state: "live", turn: 0 },

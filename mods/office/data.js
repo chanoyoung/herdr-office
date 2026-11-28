@@ -1,6 +1,8 @@
 // What the office shows, read from Herdr's live data in one pass:
 // rooms (spaces) with their people (agents), each person with the turns they've
-// finished and their interns (sub-agents with no pane of their own).
+// finished and their interns: sub-agents with no pane of their own, either terminals
+// the agent started (`hc run`) or helpers it runs inside itself (Claude Code's Task
+// tool), which its terminal lists in `records` while they work.
 
 import { agents, spaces, terminals } from "herdr";
 import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
@@ -10,8 +12,22 @@ export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 // A sub-agent's raw word: error counts as blocked; its done is news for its parent, not the person.
 const internStatus = (s) => (s === "error" ? "blocked" : s === "done" || !s ? "idle" : s);
 
-/** The most urgent status among people (blocked > done > working > idle), or null. */
-export const topStatus = (people) => people.reduce((m, p) => ((RANK[p.status] ?? 0) > (RANK[m] ?? 0) ? p.status : m), null);
+/** The most urgent of some statuses (blocked > done > working > idle), or null. */
+export const topOf = (statuses) => statuses.reduce((m, s) => ((RANK[s] ?? 0) > (RANK[m] ?? 0) ? s : m), null);
+
+/** The most urgent status among people, their interns counted (see `urgent`), or null. */
+export const topStatus = (people) => topOf(people.map((p) => p.urgent ?? p.status));
+
+/** A title without the status marks agents put in front of it (spinners, ✋, "[ ! ]"). */
+export const clean = (s) => (s ?? "").replace(/^(?:\[ [!.] \] |[✋⏳]️?(?=\s)|(?!(?:\p{Emoji}️|[#*]⃣))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u, "").trim();
+
+/** What a sub-agent terminal is called: its name, else a title that says more than its program. */
+function internTitle(t) {
+  if (t.name) return t.name;
+  const title = clean(t.title);
+  if (title && title !== t.address && title !== t.program?.name && title.toLowerCase() !== t.program?.key) return title;
+  return t.template || t.program?.name || t.address;
+}
 
 export function snapshot(meter = null) {
   const sp = DEMO ? demoSpaces() : spaces();
@@ -22,12 +38,14 @@ export function snapshot(meter = null) {
 
   const people = ag.map((a) => {
     const tab = tabs.get(a.tab);
+    const alone = ag.filter((b) => b.tab === a.tab).length === 1;
     return {
       ...a,
       turn: term.get(a.address)?.turn ?? 0,
       created: term.get(a.address)?.created_ms ?? 0,
-      // A tab's clock is a fair guess for its only agent; with several it would mislead.
-      since: a.status === "working" && ag.filter((b) => b.tab === a.tab).length === 1 ? tab?.working_since ?? null : null,
+      // A tab's clocks are a fair guess for its only agent; with several they would mislead.
+      since: a.status === "working" && alone ? tab?.working_since ?? null : null,
+      changed: alone ? tab?.changed_at ?? null : null,
       interns: [],
     };
   });
@@ -44,12 +62,35 @@ export function snapshot(meter = null) {
     boss.interns.push({
       address: t.address,
       status: internStatus(t.status),
-      title: t.name || t.template || t.program?.name || t.address,
+      title: internTitle(t),
       turn: t.turn ?? 0,
       program: t.program ?? null,
       boss: boss.address,
+      terminal: true,
     });
   }
+
+  // Helpers an agent runs inside itself, listed on its terminal while they work.
+  for (const p of people) {
+    const records = term.get(p.address)?.records;
+    if (!records || typeof records !== "object") continue;
+    for (const [id, r] of Object.entries(records)) {
+      if (!r || typeof r !== "object") continue;
+      p.interns.push({
+        address: `${p.address}~${id}`,
+        status: internStatus(r.state),
+        title: clean(r.title) || "Helper",
+        turn: 0,
+        stage: 1,
+        program: p.program,
+        boss: p.address,
+        terminal: false,
+      });
+    }
+  }
+
+  // A person is as urgent as their most urgent intern: a helper stuck on a question needs you too.
+  for (const p of people) p.urgent = topOf([p.status, ...p.interns.map((k) => k.status)]);
 
   return { rooms: sp.map((s) => ({ space: s, people: people.filter((p) => p.space === s.id) })), people };
 }
