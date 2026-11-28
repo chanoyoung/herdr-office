@@ -120,7 +120,8 @@ export function snapshot(meter = null) {
 /** Desk name: the pane's name, a tab someone named, what the agent says it's doing, its program. */
 export function deskName(p) {
   if (p.pane_name) return p.pane_name;
-  if (p.tab_name && !/^\d+$/.test(p.tab_name)) return p.tab_name;
+  // A tab named after its program (as "+" names the agents it starts) says no more than the program.
+  if (p.tab_name && !/^\d+$/.test(p.tab_name) && p.tab_name !== p.program?.name) return p.tab_name;
   const title = clean(p.title);
   const telling = title && title !== p.address && title !== p.program?.name && title.toLowerCase() !== p.program?.key;
   return telling ? title : p.program?.name || p.address;
@@ -153,9 +154,13 @@ export function stamp(people, now = Date.now()) {
     here.add(p.address);
     const w = word(p.status);
     const was = stamps.get(p.address);
-    // Seen late (no copy drawn for a while), a change dates from the tab's.
+    // Seen late (no copy drawn for a while), a change dates from the tab's. The record outlives
+    // its copies (a layout switch, a closed window): a tab clock newer than it means changes
+    // went by unseen, even when the word is the same again.
     const late = (p.status === "working" ? p.since : p.changed) ?? null;
-    const at = !was ? late : was.word === w ? was.at : late != null && late > (was.at ?? 0) && late <= now ? late : now;
+    const newer = late != null && late > (was?.at ?? 0) && late <= now;
+    // Done turning idle once seen moves the tab's clock too: that isn't news for "Done 3m ago".
+    const at = !was ? late : was.word !== w ? (newer ? late : now) : newer && w !== "idle" ? late : was.at;
     stamps.set(p.address, { word: w, at });
     p.stateSince = at;
   }
@@ -163,13 +168,13 @@ export function stamp(people, now = Date.now()) {
 }
 
 /** Where to go for a status: every agent in that state itself, else each helper with a
- *  terminal that made its boss so (one inside its boss has no terminal: then the boss).
- *  People count as their most urgent intern (`urgent`). */
+ *  terminal that made its boss so (one inside its boss has no terminal: then the boss, marked
+ *  `inside`). People count as their most urgent intern (`urgent`). */
 export function targets(people, status) {
   return people.filter((p) => p.urgent === status).flatMap((p) => {
     if (p.status === status) return [{ person: p }];
     const helpers = p.interns.filter((i) => i.status === status && i.terminal);
-    return helpers.length ? helpers.map((i) => ({ person: p, helper: i })) : [{ person: p }];
+    return helpers.length ? helpers.map((i) => ({ person: p, helper: i })) : [{ person: p, inside: true }];
   });
 }
 
@@ -192,8 +197,9 @@ export function nextTarget(list) {
   return at >= 0 ? list[(at + 1) % list.length] : list.find((x) => x.person.focused) ?? list[0];
 }
 
-/** How long a target has been in its state, when known (a helper's own clock isn't). */
-export const sinceOf = (x) => (x.helper ? null : x.person.stateSince ?? null);
+/** How long a target has been in its state, when known (a helper's own clock isn't, and its
+ *  boss's says how long the boss has been in its own). */
+export const sinceOf = (x) => (x.helper || x.inside ? null : x.person.stateSince ?? null);
 
 export function duration(ms) {
   const m = Math.floor(ms / 60000);

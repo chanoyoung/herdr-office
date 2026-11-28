@@ -176,12 +176,16 @@ export default class Tabs {
 
     const item = (c, i) => {
       const people = roomPeople.filter((p) => p.tab === c.id);
-      // Who the tab shows: its most urgent agent, the one in focus among equals.
+      // Who the tab shows: its most urgent agent (helpers counted), then the one in that state
+      // itself, then the one in focus.
       const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
-      const lead = [...people].sort((a, b) => (rank[b.urgent] ?? 0) - (rank[a.urgent] ?? 0) || Number(b.focused) - Number(a.focused))[0];
+      const lead = [...people].sort((a, b) => (rank[b.urgent] ?? 0) - (rank[a.urgent] ?? 0)
+        || (rank[b.status] ?? 0) - (rank[a.status] ?? 0) || Number(b.focused) - Number(a.focused))[0];
       const pane = panes().find((p) => p.tab === c.id && p.program?.agent) ?? panes().find((p) => p.tab === c.id);
       const status = lead ? lead.urgent : c.status;
-      const name = c.named ? c.name : lead ? lead.label : plainLabel(c, pane);
+      // A tab named after its program (as "+" names the agents it starts) goes by its desk.
+      const named = c.named && !(lead && c.name === lead.program?.name);
+      const name = named ? c.name : lead ? lead.label : plainLabel(c, pane);
       const helpers = people.flatMap((p) => p.interns);
       const waited = status === "blocked" && lead?.status === "blocked" && lead.stateSince ? duration(now - lead.stateSince) : null;
       const tip = lead
