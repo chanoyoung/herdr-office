@@ -69,13 +69,13 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 |---|---|
 | `mods/office/mod.json` | 떠 있는 창 설정(`overlay`: window, key `office`, keep)과 명령 팔레트 항목 "Office" |
 | `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업 |
-| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 다음 에이전트), 30초 타이머(토큰, git 체크아웃), 보이는 방으로 스크롤(`reveal`), 상태가 바뀐 시각(`stamp`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저), 이름표 끌어 방 옮기기(`drag`, `space.move`) |
+| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 상태가 바뀐 시각(`stamp`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
 | `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩), 인턴 책상과 "+N" 책상(`crowd`), 소품, 드롭 표시(`dropMark`) |
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`) |
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 하늘, 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드 |
 | `mods/office/menu.js` | 팝업(책상, 인턴, 방(워크트리, 접기 포함), 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf`. 새 탭·고용은 방의 폴더(`folder`)에서 시작한다 |
-| `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`checkouts()`: 사본들이 함께 쓰는 기록. main/linked와 저장소, 방이 생기거나 옮겨질 때만 다시 묻는다), upstream 대비 ahead/behind(1분에 한 번, 이름표에 ↑↓). 사이드바 사본은 이것으로 워크트리 방을 본 방 아래로 옮긴다(`arrange`) |
-| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 방 접기(`office.folded`) |
+| `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`checkouts()`: 사본들이 함께 쓰는 기록. main/linked와 저장소, 방이 생기거나 옮겨질 때만 다시 묻는다), upstream 대비 ahead/behind(1분에 한 번, 이름표에 ↑↓). 사이드바 사본은 이것으로 워크트리 방을 본 방 아래로 옮긴다(`arrange`: 끄는 중이 아니고 옮길 방의 기기가 모두 `ready`일 때만) |
+| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널(부모의 맨 id는 그 터미널의 기기에서 먼저 찾는다)과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 방 접기(`office.folded`) |
 | `mods/office/tokens.js` | 토큰 계량기(`TokenMeter`, 사본들이 `meter()` 하나를 함께 쓴다), `formatTokens`, 터미널 식별자 `keyOf` |
 | `mods/office/demo.js` | 가짜 데이터와 `DEMO` 스위치 |
 | `mods/office/cast.js`, `cast/*.png` | `scripts/import-shimnanyong.ps1`이 만든다. 직접 고치지 않는다 |
@@ -90,9 +90,11 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
   방은 360 단위보다 좁아지면 통째로 작아진다(`ROOM_UNITS`, 최소 0.5배). 창에서는 방을 한 열 더 넣으려고 0.85배까지 줄인다(`SNUG`). 인턴 책상은 0.62배.
 - **캐릭터 그림 좌표는 Shimnanyong과 같다.** 그림 단위 1 = 1px(원본의 절반), 몸 그림은 폭 240이고 카드(여기서는 책상) 가장자리가 y=140.
   오피스 단위로는 `K = 0.55`를 곱한다. 서 있는 자세는 `STAND_SINK`만큼 책상 뒤로 내리고, 누운 자세는 책상 위에 올린다. 눈·입은 얼굴 시트(8열 × 왼눈/오른눈/입)에서 잘라 `SHAPES` 자리에 얹는다.
-- **움직임은 앱이 직접 돌리는 애니메이션만 쓴다:** `loop`(top/left/opacity/width/height), `frames`(글자 바꾸기), `transition`. 화면을 다시 그리려고 타이머를 쓰지 않는다(창 전체를 다시 그려 배터리를 쓴다). 타이머는 30초 하나(시계, 일한·기다린 시간, 토큰, git 체크아웃).
+- **움직임은 앱이 직접 돌리는 애니메이션만 쓴다:** `loop`(top/left/opacity/width/height), `frames`(글자 바꾸기), `transition`. 화면을 다시 그리려고 타이머를 쓰지 않는다(창 전체를 다시 그려 배터리를 쓴다). 타이머는 사본마다 30초 하나(시계, 일한·기다린 시간, 토큰, git 체크아웃, `hc machine ls`의 기기 목록).
 - **두 그림을 번갈아 보이기**(손 흔들기, 눈 깜빡임)는 opacity loop를 0..1 밖까지 크게 흔들어(`from: -40, to: 41`, linear) 잘린 값으로 빠르게 바뀌게 한다. 범위가 좁으면 바뀌는 순간 두 그림이 겹쳐 보인다.
-- **render는 가볍게 한다.** 라이브 데이터가 바뀔 때마다 모든 사본이 다시 그린다. 파일 읽기, `exec`, `hc`는 render에서 하지 않는다(git 조회도 30초 타이머에서). render에서 `setShared`는 값이 바뀔 때만 부른다(다시 그리기가 돈다).
+- **render는 가볍게 한다.** 라이브 데이터가 바뀔 때마다 모든 사본이 다시 그린다. 파일 읽기, `exec`, `hc`는 30초 타이머에서 한다. 예외는 git 조회 하나로, 방이 생기거나 없어질 때(정렬한 스페이스 id가 바뀔 때. 순서만 바뀐 것은 아니다) render가 `checkouts.update`로 시작한다.
+  사본들이 함께 쓰는 계량기·체크아웃 기록·기기 목록은 모듈에 하나씩 두어 같은 조회가 두 번 나가지 않게 한다.
+  render에서 `setShared`는 값이 바뀔 때만 부른다(다시 그리기가 돈다). 사이드바 사본의 `arrange`도 render에서 `space.move`를 보내니 순서가 어긋났을 때만, 같은 이동은 (기기 상태가 그대로면) 5초에 한 번만 보낸다.
 - **스크롤 영역의 직속 자식은 방(또는 문)이다.** `ScrollHandle.scroll_to_item(i)`가 직속 자식만 보여 주므로 방을 다른 div로 감싸지 않는다.
 - **팝업 높이는 `menu.js`의 `ROWS`·`TITLED`에서 계산한다.** 메뉴 항목을 더하면 거기도 고친다.
 - **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 알림용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`).
