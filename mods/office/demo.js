@@ -8,12 +8,12 @@ const ag = (address, space, status, name, extra = {}) => ({
   status, app: "claude-code", program: { key: "claude", name: "Claude Code", icon: null, tint: false }, title: name,
   pane_name: null, seq: 0, pinned: false, focused: false, ...extra,
 });
-const tab = (id, working) => ({ id, index: 1, name: id, named: true, active: false, status: null, panes: 1, zoomed: false, settled: false, settled_at: null, changed_at: null, working_since: working ? now - working * 60000 : null });
+const tab = (id, working, changed) => ({ id, index: 1, name: id, named: true, active: false, status: null, panes: 1, zoomed: false, settled: false, settled_at: null, changed_at: changed ? now - changed * 60000 : null, working_since: working ? now - working * 60000 : null });
 
 export const demoSpaces = () => [
-  { id: "s1", name: "Shimnanyong", named: true, folder: "", machine: null, branch: "main", active: true, status: "blocked", tabs: [tab("t1-tab", 12), tab("t2-tab"), tab("t3-tab")] },
+  { id: "s1", name: "Shimnanyong", named: true, folder: "", machine: null, branch: "main", active: true, status: "blocked", tabs: [tab("t1-tab", 12), tab("t2-tab", 0, 4), tab("t3-tab")] },
   { id: "s2", name: "herdr-office", named: true, folder: "", machine: null, branch: "feat/rooms", active: false, status: "working", tabs: [tab("t4-tab", 3), tab("t5-tab", 95)] },
-  { id: "s3", name: "blog", named: true, folder: "", machine: "vps", branch: null, active: false, status: "done", tabs: [tab("t6-tab"), tab("t7-tab")] },
+  { id: "s3", name: "blog", named: true, folder: "", machine: "vps", branch: null, active: false, status: "done", tabs: [tab("t6-tab", 0, 7), tab("t7-tab")] },
   { id: "s4", name: "~", named: false, folder: "", machine: null, branch: null, active: false, status: null, tabs: [] },
 ];
 

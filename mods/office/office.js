@@ -29,6 +29,7 @@ export default class Office {
     this.scroll = ScrollHandle.new();
     this.checkouts = new Checkouts();
     this.revealed = null;
+    this.stamps = new Map();
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, and token counts follow
     // the agents' logs; nothing else needs a timer.
@@ -128,6 +129,22 @@ export default class Office {
     if (at >= 0) this.scroll.scroll_to_item(at);
   }
 
+  // When each agent took on its status, for "Needs you for 5m" (done and idle count as
+  // one: done turns idle once seen). A copy notes the changes it sees; an agent it has
+  // never seen takes its tab's clocks when it's alone there, else stays unknown.
+  stamp(people, now) {
+    const word = (s) => (s === "done" ? "idle" : s);
+    const next = new Map();
+    for (const p of people) {
+      const w = word(p.status);
+      const was = this.stamps.get(p.address);
+      const at = !was ? (p.status === "working" ? p.since : p.changed) ?? null : was.word === w ? was.at : now;
+      next.set(p.address, { word: w, at });
+      p.stateSince = at;
+    }
+    this.stamps = next;
+  }
+
   // When a buddy grows a stage: one toast (copies share what they've seen through
   // shared state, so a window and a sidebar don't both tell) and sparkles on its desk.
   // A buddy seen for the first time, or switching from turns to tokens once its log is
@@ -167,6 +184,7 @@ export default class Office {
     const { rooms, people } = snapshot(this.meter);
     const cast = castOf();
     const now = new Date();
+    this.stamp(people, now.getTime());
     this.celebrate(people);
     if (!DEMO && !checking()) this.checkouts.update(rooms.map((r) => r.space), cx);
 

@@ -22,6 +22,13 @@ const PROP_W = 44;
 
 export const WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 
+/** "Needs you for 5m", "Done 3m ago": a status and how long it has held, when known. */
+function stateText(status, ms) {
+  const word = WORD[status] ?? status ?? "";
+  if (ms == null) return word;
+  return status === "done" ? `${word} ${duration(ms)} ago` : `${word} for ${duration(ms)}`;
+}
+
 /** Desk name: the pane's name, a tab someone named, what the agent says it's doing, its program. */
 export function deskName(p) {
   if (p.pane_name) return p.pane_name;
@@ -77,17 +84,21 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       .child(P(0, 0, 76 * grow.progress, 3).rounded(1.5 * s).bg(grow.next == null ? "#f6d06b" : alpha(t.accent, 0.9))));
   }
 
-  if (who.since && !intern) {
-    el.child(P(4, 62, 28, 12).rounded(6 * s).bg(alpha(t.popover, 0.9)).border(1).border_color(t.border)
-      .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(t.muted)
-      .child(duration(now - who.since)));
+  // How long it has been working, or waiting for you: a chip beside the laptop.
+  const since = !intern && (status === "working" || status === "blocked") ? who.stateSince : null;
+  if (since) {
+    const waiting = status === "blocked";
+    el.child(P(4, 62, 28, 12).rounded(6 * s).border(1)
+      .bg(waiting ? t.blocked : alpha(t.popover, 0.9)).border_color(waiting ? t.blocked : t.border)
+      .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(waiting ? "#ffffff" : t.muted)
+      .child(duration(now - since)));
   }
 
   // A helper with a terminal of its own can be peeked at; one inside its boss shows in the boss's pane.
   const seatMenu = (p) => ({ menu: "seat", terminal: p.address, pane: p.pane, pinned: p.pinned, space: space?.id, machine: space?.machine ?? null });
   const tip = intern
     ? `${who.title}\nHelping ${boss ? deskName(boss) : "its boss"} · ${WORD[status] ?? status}`
-    : `${deskName(who)} · ${who.program?.name ?? ""} · ${WORD[status] ?? status}\n` +
+    : `${deskName(who)} · ${who.program?.name ?? ""} · ${stateText(status, who.stateSince ? now - who.stateSince : null)}\n` +
       `Stage ${grow.stage}/7 · ${grow.byTokens ? `${formatTokens(who.tokens)} tokens` : `${who.turn ?? 0} turns`}` +
       (grow.next == null ? " · fully grown" : ` · next at ${grow.byTokens ? formatTokens(grow.next) : `${grow.next} turns`}`);
   return el
