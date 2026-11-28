@@ -159,12 +159,19 @@ export function stamp(people, now = Date.now()) {
     // went by unseen, even when the word is the same again.
     const late = (p.status === "working" ? p.since : p.changed) ?? null;
     const newer = late != null && late > (was?.at ?? 0) && late <= now;
-    // Done turning idle once seen moves the tab's clock too: that isn't news for "Done 3m ago".
-    const at = !was ? late : was.word !== w ? (newer ? late : now) : newer && w !== "idle" ? late : was.at;
+    // Done turning idle once seen moves the tab's clock too: that isn't news for "Done 3m ago"
+    // (a newer clock on a done is: a new done).
+    const at = !was ? late : was.word !== w ? (newer ? late : now) : newer && p.status !== "idle" ? late : was.at;
     stamps.set(p.address, { word: w, at });
     p.stateSince = at;
   }
   for (const a of [...stamps.keys()]) if (!here.has(a)) stamps.delete(a);
+}
+
+/** Drops the record when no copy is left to keep it current (the Office layout and window are
+ *  gone): an agent sharing a tab has no tab clock to tell it changed meanwhile. */
+export function forgetStamps() {
+  stamps.clear();
 }
 
 /** Where to go for a status: every agent in that state itself, else each helper with a

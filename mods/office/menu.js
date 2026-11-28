@@ -50,7 +50,8 @@ export default class Menu {
     }
   }
 
-  close() {
+  // Not `close`: that name is the view's goodbye, which main.js passes on to its role.
+  dismiss() {
     closeOverlay(this.p.overlay ?? props()?.overlay);
   }
 
@@ -130,7 +131,7 @@ export default class Menu {
         .items_center()
         .text_color(o.dim ? t.dim : o.danger ? t.blocked : t.foreground)
         .when(Boolean(act), (e) => e.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => {
-          this.close();
+          this.dismiss();
           act();
         }))
         .when(Boolean(o.rule), (e) => e.relative().child(div().absolute().top(0).left(0).w_full().h(1).bg(t.border)))

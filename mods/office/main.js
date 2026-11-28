@@ -14,8 +14,14 @@ import Menu from "./menu.js";
 import Tabs from "./tabs.js";
 import Status from "./status.js";
 import Pane from "./pane.js";
+import { forgetStamps } from "./data.js";
 
 const ROLES = { menu: Menu, tabs: Tabs, status: Status, pane: Pane };
+
+// Copies that keep the status record current while they're up: the office, the tab bar and
+// the status bar (each goes with its layout slot or window and says goodbye then). When the
+// last goes, the record is dropped: what happens meanwhile goes unseen.
+let watching = 0;
 
 export default class Main extends View {
   init(p, cx) {
@@ -24,6 +30,8 @@ export default class Main extends View {
     const role = pr.role ?? (pr.pane ? "pane" : null);
     this.role = new (ROLES[role] ?? Office)();
     this.role.init(pr, cx);
+    this.watches = !checking() && (role == null || role === "tabs" || role === "status");
+    if (this.watches) watching++;
     // `herdr-app check` draws only the office: the bars are drawn once too, so their mistakes show there.
     this.extra = checking() ? [Tabs, Status, Pane].map((R) => { const r = new R(); r.init({}, cx); return r; }) : [];
   }
@@ -34,6 +42,10 @@ export default class Main extends View {
   }
 
   async close(cx) {
+    if (this.watches) {
+      this.watches = false;
+      if (--watching <= 0) { watching = 0; forgetStamps(); }
+    }
     await this.role.close?.(cx);
   }
 }
