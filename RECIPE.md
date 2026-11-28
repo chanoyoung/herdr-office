@@ -21,6 +21,9 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   the sidebar is a rail of doors: one 30 × 40 wooden door per room with its lamp and its
   space's number (as Alt+1…9 go), and "»" at the bottom to unfold the sidebar again
   (back to `shared("sidebar.width")`, as the brand bar's toggle does).
+- Under the header, a line per remote machine whose rooms can't show: "gpu-box needs a
+  login: hc machine login gpu-box" (`blocked`, with a Copy button; from `hc machine ls
+  --json`, asked by the 30 s timer) or "Connecting to vps…" (`machines()` layout `loading`).
 - Rooms (and doors) are the scroll area's direct children, and the shown space's room is
   scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
 - **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space):

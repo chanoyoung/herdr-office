@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, checking, shared, setShared, notify, window as appWindow } from "herdr";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, notify, window as appWindow } from "herdr";
 import { meter, formatTokens, keyOf } from "./tokens.js";
 import { Checkouts } from "./git.js";
 import { growth } from "./buddies.js";
@@ -39,16 +39,20 @@ export default class Office {
     this.revealed = null;
     this.dragging = null; // { from, machine, over }: a room being dragged by its name plate
     this.stamps = new Map();
+    this.remotes = []; // [{ name, state }] from hc machine ls
+    this.copied = null;
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, token counts follow the
-    // agents' logs, and rooms that moved are asked which git checkout they are; nothing
-    // else needs a timer.
+    // agents' logs, rooms that moved are asked which git checkout they are, and remote
+    // machines whether they need a login. Nothing else needs a timer.
     this.count(cx);
     this.checkouts.update(spaces(), cx);
+    this.listMachines(cx);
     cx.timer.every(30000, (cx) => {
       if (appWindow()?.visible === false) return;
       this.count(cx);
       this.checkouts.update(spaces(), cx);
+      this.listMachines(cx);
       cx.notify();
     });
   }
@@ -57,6 +61,43 @@ export default class Office {
     cx.spawn(async (cx) => {
       if (await this.meter.refresh(snapshot(this.meter).people, terminals())) cx.notify();
     });
+  }
+
+  // Remote machines (`hc machine ls`), to tell which need a login. Asked from the timer.
+  listMachines(cx) {
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["machine", "ls", "--json"]);
+        if (r.code !== 0) return;
+        const list = (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary).map((m) => ({ name: m.name, state: m.state }));
+        if (JSON.stringify(list) === JSON.stringify(this.remotes)) return;
+        this.remotes = list;
+        cx.notify();
+      } catch {}
+    });
+  }
+
+  // A line under the header for each machine whose rooms can't show yet: one that needs a
+  // login (with the command to copy) or one still loading.
+  notes(t, pad) {
+    const loading = new Set((DEMO ? [] : machines() ?? []).filter((m) => m.layout === "loading").map((m) => m.name));
+    const rows = [];
+    for (const m of this.remotes) {
+      if (m.state === "needs_login") {
+        const login = `hc machine login ${m.name}`;
+        rows.push(h_flex().id(`office-login-${m.name}`).gap(6).items_center().text_size(11)
+          .child(div().flex_none().text_color(t.blocked).child(`${m.name} needs a login:`))
+          .child(div().id(`office-login-cmd-${m.name}`).flex_1().min_w(0).truncate().text_color(t.muted).tooltip(login).child(login))
+          .child(div().id(`office-login-copy-${m.name}`).flex_none().px(5).py(1).rounded(4).bg(t.raised).text_color(t.foreground)
+            .cursor_pointer().hover((s) => s.bg(t.hover))
+            .on_click((_e, cx) => { cx.write_to_clipboard(login); this.copied = login; cx.notify(); })
+            .child(this.copied === login ? "Copied" : "Copy")));
+      } else if (loading.has(m.name)) {
+        rows.push(div().text_size(11).text_color(t.dim).child(`Connecting to ${m.name}…`));
+      }
+    }
+    // Lined up with the rooms, which leave room for the scrollbar on the right.
+    return rows.length ? v_flex().flex_none().pl(pad + 4).pr(pad + 8).pt(8).gap(4).children(rows) : null;
   }
 
   measure(size, cx) {
@@ -275,8 +316,10 @@ export default class Office {
     const roomPx = Math.floor((avail - (cols - 1) * GAP) / cols);
     const s = Math.max(0.5, Math.min(1, roomPx / ROOM_UNITS));
 
+    const notes = this.notes(t, pad);
     if (!rooms.length) {
-      return root.child(this.header(t, awake)).child(v_flex().p(24).gap(10).items_center().text_color(t.dim).text_size(12.5)
+      return root.child(this.header(t, awake)).when(Boolean(notes), (e) => e.child(notes))
+        .child(v_flex().p(24).gap(10).items_center().text_color(t.dim).text_size(12.5)
         .child("No rooms yet.")
         .child(this.button(t, "office-first", "+ New room", "New room (space)", () => { if (!DEMO) run("space.new", {}); })));
     }
@@ -286,6 +329,7 @@ export default class Office {
     const drag = this.drag(rooms, cols > 1 ? "x" : "y");
     return root
       .child(this.header(t, awake))
+      .when(Boolean(notes), (e) => e.child(notes))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
         .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]), drag }))));

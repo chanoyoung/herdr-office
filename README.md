@@ -19,7 +19,8 @@ glance who is busy, who is waiting for you and who is done.
 - **Drag a room by its name plate** (or a door in the narrow rail) to reorder spaces.
 - **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
   agents sit at the front.
-- Name plates show the branch and commits not pushed (↑) or pulled (↓) yet.
+- Name plates show the branch and commits not pushed (↑) or pulled (↓) yet. Rooms on a
+  machine that dropped off go dark, and a machine that needs a login says how.
 - Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent into a room from its empty desk or menu. A git room's menu also
