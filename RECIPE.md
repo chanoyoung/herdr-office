@@ -24,6 +24,22 @@ status bar names who has waited longest for you and counts today's tokens.
   the sidebar is a rail of doors: one 30 × 40 wooden door per room (the shut door's picture, an
   `accent` outline on the shown space's) with its lamp and its space's number on its upper panel (as Alt+1…9 go), and "»" at the bottom to unfold the sidebar again
   (back to `shared("sidebar.width")`, as the brand bar's toggle does).
+- Under the header, the desk filter: a 24 px segmented control (`foreground` at 6 %, the
+  chosen one on `raised`) with "All", "Pinned 1", "Waiting 3" (the count `blocked`). In the
+  window it sits in the header before "+ Room"; in the sidebar it takes its own row,
+  stretched across. Pinned keeps pinned agents' desks; Waiting keeps people whose most
+  urgent status (helpers counted) is needs you or done, and none in an offline room. A
+  room with no desk left is only its wall, door shut, at 60 % opacity, with its plate's
+  dots; its door sets the filter back to All. With no desk left anywhere a dim line says
+  "No pinned agents. Pin one from its desk's menu." or "Nobody is waiting on you." The
+  choice is shared by every copy in `shared("office.filter")` (`all`, `pinned`, `waiting`).
+- Under the machine lines (next), the waiting line (only while someone waits; 34 px, scrolls sideways): who
+  needs you, then who is done, each the longest waiting first (`queue`: the chips'
+  targets, so a stuck helper stands for itself). Each is a 26 px pill tinted with its
+  status (`blocked` 14 %, `done` 7 %), a 20 px still head (`portrait`), the name (a
+  helper's own), a 6 px lamp and how long ("4m", `blocked` text when it needs you). The
+  tooltip names the room, the state with its clock and the last thing asked; a click goes
+  there (`pane.focus`, or `agent.focus` for a helper). Not in the rail.
 - Under the header, a line per remote machine whose rooms can't show: "gpu-box needs a
   login: hc machine login gpu-box" (`blocked`, with a Copy button; from `hc machine ls
   --json`, asked by the 30 s timer: one module-level list with the time it was read, so

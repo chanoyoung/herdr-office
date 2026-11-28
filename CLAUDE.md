@@ -75,14 +75,14 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | `mods/office/tabs.js` | 탭 바(Herdr `tabs`를 옮겨 왔다: 클릭, 끌어 옮기기, 두 번 눌러 이름 바꾸기, 우클릭 메뉴, 휠, +, Files/Changes와 방별 패널 기억(모드의 `localStorage`), 창 버튼, macOS 신호등 여백). 앞에 방 이름표(누르면 방 메뉴), 탭마다 가장 급한 에이전트의 얼굴(`portrait`)·책상 이름·인턴 수·상태 등(`lamp`)·기다린 시간, 기다리는 탭은 붉게. `lamp`, `about`(툴팁 한 줄)을 내보낸다 |
 | `mods/office/status.js` | 상태 표시줄(Herdr `workspace-status`를 옮겨 왔다): 기기·브랜치, 가장 오래 기다린 에이전트(누르면 그리로, 다시 누르면 다음), 끝남·일함·쉼 수(누르면 차례로), 오늘 토큰(`today`), 팔레트 키. 30초 타이머에서 계량기(`meter().refresh`)와 `markToday`. 기다리는 수를 창 제목과 macOS Dock 배지에 바뀔 때만 적고(`tell`), 닫힐 때 되돌린다 |
 | `mods/office/pane.js` | 패인 머리(Herdr `pane`을 옮겨 왔다: 누르면 focus, 올리면 나누기·확대·닫기). 에이전트면 얼굴, 책상 이름, 상태 칩과 시간, 모델과 effort, 컨텍스트 게이지와 "460k / 500k", 쓴 토큰(못 세면 turn. 툴팁에 정확한 값, 한도 대비 %, 마지막 요청), 인턴 수(누르면 가장 급한 인턴 peek), 폴더·브랜치. 460px 미만이면 이 세션 정보, 360px 미만이면 인턴을 뺀다 |
-| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
-| `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩, 발치의 컨텍스트 게이지), 인턴 책상과 "+N" 책상(`crowd`), 소품, 드롭 표시(`dropMark`) |
+| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 책상 필터(`filters`: All·Pinned·Waiting. 사이드바에서는 머리글 아래 한 줄. 남는 책상이 없는 방은 흐린 벽만, 그 문은 All로), 대기 줄(`waitLine`: 기다리는 에이전트의 얼굴을 needs you → done, 오래 기다린 순으로. 누르면 그리로), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
+| `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩, 발치의 컨텍스트 게이지), 인턴 책상과 "+N" 책상(`crowd`), 소품, 드롭 표시(`dropMark`). 필터가 남긴 책상만 바닥에(`shown`), 하나도 없으면 벽만(`screened`) |
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`), 탭·패인 머리용 작은 얼굴(`portrait`: 머리 꼭대기부터 책상 가장자리 조금 아래까지, 알은 통째로. 움직이지 않는다) |
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 그림 놓기(`pic`), 창문(`windowArt`), 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드. 그림 위에 글자·상태 색·움직임을 얹는다 |
 | `mods/office/art/*.svg` | 손으로 쓴 일러스트: 책상, 의자, 노트북(열림·닫힘), 머그, 소품 다섯(plant, shelf, cooler, lamp, coffee), 창문(day·dusk·night), 문(open·shut), 시계 케이스, 화이트보드 |
 | `mods/office/menu.js` | 팝업(책상, 인턴, 방(워크트리, 접기 포함), 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf`. 새 탭·고용은 방의 폴더(`folder`)에서 시작한다 |
 | `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`checkouts()`: 사본들이 함께 쓰는 기록. main/linked와 저장소, 방이 생기거나 옮겨질 때만 다시 묻는다), upstream 대비 ahead/behind(1분에 한 번, 이름표에 ↑↓). 사이드바 사본은 이것으로 워크트리 방을 본 방 아래로 옮긴다(`arrange`: 끄는 중이 아니고 옮길 방의 기기가 모두 `ready`일 때만) |
-| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널(부모의 맨 id는 그 터미널의 기기에서 먼저 찾는다)과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 상태가 바뀐 시각(`stamp`: 모듈에 하나라 모든 사본이 같은 "5m"을 말한다. 늘 `snapshot().people` 전체를 넘긴다. 기록이 사본보다 오래 살아서, 같은 상태라도 탭의 시계가 더 새로우면 그것을 따른다(done→idle은 빼고)), 한 상태의 에이전트·인턴을 차례로 가기(`targets`, `nextTarget`, `visit`). 방 접기(`office.folded`) |
+| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널(부모의 맨 id는 그 터미널의 기기에서 먼저 찾는다)과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 상태가 바뀐 시각(`stamp`: 모듈에 하나라 모든 사본이 같은 "5m"을 말한다. 늘 `snapshot().people` 전체를 넘긴다. 기록이 사본보다 오래 살아서, 같은 상태라도 탭의 시계가 더 새로우면 그것을 따른다(done→idle은 빼고)), 한 상태의 에이전트·인턴을 차례로 가기(`targets`, `nextTarget`, `visit`), 대기 순서(`queue`). 방 접기(`office.folded`), 책상 필터(`office.filter`, `shownBy`) |
 | `mods/office/tokens.js` | 토큰 계량기(`TokenMeter`, 사본들이 `meter()` 하나를 함께 쓴다. 같은 기록에서 모델·effort·컨텍스트·한도·마지막 요청도 `info`로), `formatTokens`, `modelName`("Opus 5.5"), `windowOf`(모델의 컨텍스트 창), `contextFill`·`contextText`, 툴팁 한 줄 `usageLine`, 터미널 식별자 `keyOf` |
 | `mods/office/demo.js` | 가짜 데이터와 `DEMO` 스위치 |
 | `mods/office/cast.js`, `cast/*.png` | `scripts/import-shimnanyong.ps1`이 만든다. 직접 고치지 않는다 |
@@ -108,7 +108,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 - **팝업 높이는 `menu.js`의 `ROWS`·`TITLED`에서 계산한다.** 메뉴 항목을 더하면 거기도 고친다.
   팝업은 내용 높이로 잡히므로 `size_full`·`flex_1`에 기대지 않는다(목록 높이가 0이 되어 제목만 보이고 아무것도 눌리지 않았다). 목록은 `h(31 * 줄 수)`로 제 높이를 갖는다.
   창으로 띄워 볼 때 `height`를 빼면 팝업처럼 내용 높이로 그려진다.
-- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 알림용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`), `office.today`(오늘 토큰의 기준점, `{ day, base: { 주소@created_ms: 토큰 } }`).
+- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 알림용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`), `office.today`(오늘 토큰의 기준점, `{ day, base: { 주소@created_ms: 토큰 } }`), `office.filter`(책상 필터: `all`, `pinned`, `waiting`).
   Herdr 쪽 shared `sidebar.width`·`sidebar.collapsed`는 `workspace-chrome`의 사이드바 토글과 같이 쓴다.
 - **Herdr의 기본 레이아웃(`main` 등)과 기본 모드는 읽기 전용이다.** 고치면 다음 시작 때 `-edited`로 밀려난다. 필요하면 복제해서 쓴다.
 - **`keys.json`은 건드리지 않는다.** 한 번이라도 고치면 Herdr가 기본 단축키를 자동으로 갱신하지 않는다. 단축키가 필요하면 사용자에게 먼저 묻는다.
@@ -130,7 +130,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 
 ## 남은 일과 정할 것
 
-- 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴, 이름표 끌기, 탭 바의 방 이름표·탭 끌기·Files/Changes, 상태 표시줄의 Needs you, 패인 머리의 인턴·버튼)을 실제로 눌러 본 적이 없다. 끌기는 설치본에서 `this.dragging`을 고정해 모양만 봤다. 메뉴는 창으로 띄워 모양만 봤다.
+- 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴, 이름표 끌기, 탭 바의 방 이름표·탭 끌기·Files/Changes, 상태 표시줄의 Needs you, 패인 머리의 인턴·버튼, 책상 필터, 대기 줄의 얼굴, 필터로 가려진 방의 문)을 실제로 눌러 본 적이 없다. 필터는 임시 모드에서 `setShared("office.filter", …)`로 모양만 봤다. 끌기는 설치본에서 `this.dragging`을 고정해 모양만 봤다. 메뉴는 창으로 띄워 모양만 봤다.
 - 기본 사이드바에 있고 아직 없는 것: 기기별 묶음(로그인 안내와 연결 중 표시는 머리글 아래 한 줄로 있다), 키보드 조작.
 - 공개 전에 사용자가 정할 것: 라이선스, `cast/`(Shimnanyong 캐릭터 그림, 약 5MB)를 공개 저장소에 넣을지, 레이아웃·창 이름("Office")을 Ilhaeyong으로 바꿀지.
   공유는 GitHub 공개 저장소에 토픽 `herdr-layout`을 붙이면 herdr.dev/layouts에 한 시간 안에 올라온다.
