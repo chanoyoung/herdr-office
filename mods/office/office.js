@@ -380,8 +380,9 @@ export default class Office {
     const cast = castOf();
     const now = new Date();
     this.stamp(people, now.getTime());
-    // A new room is asked which checkout it is right away, not at the next tick.
-    const ids = rooms.map((r) => r.space.id).join(" ");
+    // A new room is asked which checkout it is right away, not at the next tick (sorted: a
+    // room that only moved, dragged or arranged, isn't new).
+    const ids = rooms.map((r) => r.space.id).sort().join(" ");
     if (ids !== this.roomIds && !DEMO && !checking()) { this.roomIds = ids; this.checkouts.update(spaces(), cx); }
     this.celebrate(people);
 
