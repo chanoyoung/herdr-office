@@ -193,10 +193,13 @@ export function closedLaptop(s, x, y) {
   return painter(s)(x, y, 38, 4).rounded(2 * s).bg("#c4cad3");
 }
 
-export function mug(s, x, y) {
+/** A mug with steam rising. On a light floor it gets an outline and grey steam, or it vanishes. */
+export function mug(s, x, y, light = false) {
   const P = painter(s);
-  return [P(x, y, 8, 9).rounded_b(2 * s).bg("#f4f1ea"), P(x + 7, y + 2, 4, 5).rounded(2 * s).border(1.5 * s).border_color("#f4f1ea"),
-    P(x + 2, y - 4, 1.5, 3).rounded(1).bg("#ffffff66").loop("opacity", { from: 0, to: 0.8, period: 1600 })];
+  const edge = light ? "#00000033" : null;
+  return [P(x, y, 8, 9).rounded_b(2 * s).bg("#f4f1ea").when(Boolean(edge), (e) => e.border(1).border_color(edge)),
+    P(x + 7, y + 2, 4, 5).rounded(2 * s).border(1.5 * s).border_color(light ? "#d9d3c7" : "#f4f1ea"),
+    P(x + 2, y - 4, 1.5, 3).rounded(1).bg(light ? "#8a7d7066" : "#ffffff66").loop("opacity", { from: 0, to: 0.8, period: 1600 })];
 }
 
 /** The desk: a top and a front with a name plate. */

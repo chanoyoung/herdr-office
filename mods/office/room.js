@@ -67,7 +67,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   el.child(P(30, 40, 44, 40).rounded(12 * s).bg(chair))
     .children(b.back)
     .child(b.laptop ? laptop(t, s, who.program, status, 34, 59) : closedLaptop(s, 58, 72))
-    .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67)))
+    .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
     .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
