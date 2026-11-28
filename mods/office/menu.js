@@ -114,14 +114,17 @@ export default class Menu {
   render() {
     const t = theme();
     const title = { hire: "Hire an agent", theme: "Cast" }[this.p.menu];
+    const list = this.items();
+    // Popups take their content's height: the list sets its own (the hire list scrolls past a few).
+    const rows = this.p.menu === "hire" ? Math.min(list.length, ROWS.hire) : list.length;
     return v_flex()
-      .size_full()
+      .w_full()
       .p(5)
       .bg(t.popover)
       .text_size(12.8)
       .when(Boolean(title), (e) => e.child(div().h(24).flex_none().px(8).pt(4).text_size(11).text_color(t.dim).child(title)))
       // A list longer than the popup (many agents to hire) scrolls.
-      .child(v_flex().id("items").flex_1().min_h(0).overflow_y_scrollbar().children(this.items().map(([label, act, o = {}], i) => h_flex()
+      .child(v_flex().id("items").flex_none().h(31 * rows).overflow_y_scrollbar().children(list.map(([label, act, o = {}], i) => h_flex()
         .id(`item-${i}`)
         .flex_none()
         .h(31)

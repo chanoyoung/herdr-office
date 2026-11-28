@@ -106,6 +106,8 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
   render에서 `setShared`는 값이 바뀔 때만 부른다(다시 그리기가 돈다). 사이드바 사본의 `arrange`도 render에서 `space.move`를 보내니 순서가 어긋났을 때만, 같은 이동은 (기기 상태가 그대로면) 5초에 한 번만 보낸다.
 - **스크롤 영역의 직속 자식은 방(또는 문)이다.** `ScrollHandle.scroll_to_item(i)`가 직속 자식만 보여 주므로 방을 다른 div로 감싸지 않는다.
 - **팝업 높이는 `menu.js`의 `ROWS`·`TITLED`에서 계산한다.** 메뉴 항목을 더하면 거기도 고친다.
+  팝업은 내용 높이로 잡히므로 `size_full`·`flex_1`에 기대지 않는다(목록 높이가 0이 되어 제목만 보이고 아무것도 눌리지 않았다). 목록은 `h(31 * 줄 수)`로 제 높이를 갖는다.
+  창으로 띄워 볼 때 `height`를 빼면 팝업처럼 내용 높이로 그려진다.
 - **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 알림용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`), `office.today`(오늘 토큰의 기준점, `{ day, base: { 주소@created_ms: 토큰 } }`).
   Herdr 쪽 shared `sidebar.width`·`sidebar.collapsed`는 `workspace-chrome`의 사이드바 토글과 같이 쓴다.
 - **Herdr의 기본 레이아웃(`main` 등)과 기본 모드는 읽기 전용이다.** 고치면 다음 시작 때 `-edited`로 밀려난다. 필요하면 복제해서 쓴다.
