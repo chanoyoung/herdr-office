@@ -36,8 +36,8 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 
 ### 시험 데이터
 
-- **가짜 방:** 설치본의 `demo.js`에서 `DEMO`를 true로 바꾸면 고정된 방 네 개(모든 상태, 인턴, 다른 기기)를 그린다.
-  저장소의 `demo.js`는 항상 `false`로 커밋한다. 설치본에서만 `sed`로 켜고 확인 뒤 끈다.
+- **가짜 방:** 설치본의 `demo.js`에서 `DEMO`를 true로 바꾸면 고정된 방 네 개(모든 상태, 인턴, Claude Code 서브에이전트 인턴, 다른 기기)를 그린다.
+  저장소의 `demo.js`는 항상 `false`로 커밋한다. 설치본에서만 `sed`로 켜고 확인 뒤 끈다(`cp` 저장소 → 설치본으로 되돌리면 확실하다).
 - **가짜 에이전트:** `scripts/fake-agent.sh`가 OSC 7501로 상태를 보고한다. 처음 보는 스페이스 id를 라벨로 주면 Herdr가 새 스페이스를 만든다.
   ```bash
   B="$(cygpath -w "$(which bash)")"   # hc는 PATH의 bash를 못 찾는다: 전체 경로를 준다
@@ -46,10 +46,18 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
   herdr-app do space.rename '{"id":"officelab","name":"Lab A"}'
   ```
   `--no-notify`가 없으면 부모(띄운 에이전트)에게 알림이 간다. 다 쓰면 `hc get <t> --json`의 argv가 `fake-agent.sh`인 것만 `hc kill`한다(마지막 터미널이 꺼지면 스페이스도 닫힌다).
-  가짜 에이전트의 turn은 매우 빨리 늘어서 순환 모드면 금방 7단계가 된다.
+  라벨 없이 띄우면 띄운 에이전트의 하위 에이전트, 곧 그 책상 옆의 인턴이 된다. turn은 순환 한 바퀴에 조금씩 늘어 몇 분이면 몇 단계 자란다(성장 알림도 뜬다).
+  예전에는 hc로 띄운 bash에 `/usr/bin`이 없어 `sleep`이 실패하고 무한 루프로 CPU를 태웠다. 스크립트가 PATH를 채우니 지우지 않는다.
+- **Claude Code 서브에이전트(인턴):** Claude Code는 Task/Agent 도구로 돌리는 하위 에이전트를 자기 터미널의 `terminals()[i].records`(`{ id: { app, state, title } }`, `herdr.d.ts`에 없음)에 올리고 끝나면 지운다.
+  이 세션에서 서브에이전트를 띄우면 그대로 내 책상 옆에 인턴으로 앉으니 그것으로 시험한다.
 - **비동기 코드 확인:** `herdr-app check`는 `init`을 실행하지만 비동기 작업은 기다리지 않고 `console.log`도 보이지 않는다.
   필요하면 `{ "place": "none", "overlay": {...} }`인 임시 모드를 `mods/`에 만들어 `mod.open`으로 띄우고 결과를 `fs.writeFile`로 파일에 남긴 뒤 지운다.
+  shared 상태(`office.folded` 등)를 바꿔 볼 때도 같은 임시 모드에서 `setShared`를 부르고, 끝나면 원래 값으로 되돌린다.
+- **메뉴 모양:** 팝업은 포인터 이벤트에서만 열린다(타이머에서 연 팝업은 안 뜬다). 설치본에 잠깐 `openOverlay({ mod: "office", kind: "window", key: "dbg", width: 230, height, props: { role: "menu", menu: "room", ... } })`를 넣어 창으로 띄워 보고,
+  닫을 때는 같은 key로 다시 열어 돌려받은 id를 `closeOverlay`한다(창은 `overlay.close`에 id 없이는 안 닫힌다).
 - **밝은 테마:** `~/.config/herdr-app/settings.json`의 `"appearance"`를 잠깐 `"light"`로 바꿔 캡처하고 원래 파일로 되돌린다.
+- **사용자의 화면:** 사용자가 같은 앱으로 일하고 있을 수 있다. `space.select`, `layout.resize`처럼 화면을 바꾸는 명령은 꼭 필요할 때만 쓰고 바로 되돌린다.
+  사이드바 너비는 `layouts/.state/office.json`의 `nodes.sidebar.size.px`에 있으니 바꾸기 전에 읽어 둔다.
 
 ### 시뮬레이터로 할 수 없는 것
 
@@ -61,13 +69,14 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 |---|---|
 | `mods/office/mod.json` | 떠 있는 창 설정(`overlay`: window, key `office`, keep)과 명령 팔레트 항목 "Office" |
 | `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업 |
-| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로 나열), 사이드바(위아래), 160px 미만이면 문 목록(rail). 헤더, 상태 칩, 30초 타이머, 토큰 계량기 실행, 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder` |
-| `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛), 바닥(널빤지, 빛), 책상(`seat`), 인턴 책상, 소품. 책상 이름(`deskName`) |
+| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩, 30초 타이머(토큰, git 체크아웃), 보이는 방으로 스크롤(`reveal`), 상태가 바뀐 시각(`stamp`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저) |
+| `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩), 인턴 책상과 "+N" 책상(`crowd`), 소품. 책상 이름(`deskName`, 겹치면 탭 번호) |
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`) |
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 하늘, 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드 |
-| `mods/office/menu.js` | 팝업(책상, 인턴, 방, 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf` |
-| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`) |
-| `mods/office/tokens.js` | 토큰 계량기(`TokenMeter`), `formatTokens`, 터미널 식별자 `keyOf` |
+| `mods/office/menu.js` | 팝업(책상, 인턴, 방(워크트리, 접기 포함), 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf`. 새 탭·고용은 방의 폴더(`folder`)에서 시작한다 |
+| `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`Checkouts`: main/linked, 방이 옮겨질 때만 다시 묻는다) |
+| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 인턴은 hc로 띄운 하위 터미널과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 방 접기(`office.folded`) |
+| `mods/office/tokens.js` | 토큰 계량기(`TokenMeter`, 사본들이 `meter()` 하나를 함께 쓴다), `formatTokens`, 터미널 식별자 `keyOf` |
 | `mods/office/demo.js` | 가짜 데이터와 `DEMO` 스위치 |
 | `mods/office/cast.js`, `cast/*.png` | `scripts/import-shimnanyong.ps1`이 만든다. 직접 고치지 않는다 |
 | `layouts/office.json`, `office.svg` | Herdr의 `main`을 본뜬 레이아웃. 사이드바의 spaces·agents 자리에 `{mod:"office", props:{view:"sidebar"}}` 하나. 노드 id(`sidebar`, `panel`, `panel-body` 등)는 `workspace-chrome`·`tabs` 모드가 찾으니 바꾸지 않는다 |
@@ -78,14 +87,16 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 ## 지켜야 할 것
 
 - **좌표는 오피스 단위로 쓴다.** 책상 한 자리가 104×118 단위이고 책상 윗면은 y=76, 가운데는 x=52다. `painter(s)`가 단위에 배율 `s`를 곱한다.
-  방은 360 단위보다 좁아지면 통째로 작아진다(`ROOM_UNITS`, 최소 0.5배). 인턴 책상은 0.62배.
+  방은 360 단위보다 좁아지면 통째로 작아진다(`ROOM_UNITS`, 최소 0.5배). 창에서는 방을 한 열 더 넣으려고 0.85배까지 줄인다(`SNUG`). 인턴 책상은 0.62배.
 - **캐릭터 그림 좌표는 Shimnanyong과 같다.** 그림 단위 1 = 1px(원본의 절반), 몸 그림은 폭 240이고 카드(여기서는 책상) 가장자리가 y=140.
   오피스 단위로는 `K = 0.55`를 곱한다. 서 있는 자세는 `STAND_SINK`만큼 책상 뒤로 내리고, 누운 자세는 책상 위에 올린다. 눈·입은 얼굴 시트(8열 × 왼눈/오른눈/입)에서 잘라 `SHAPES` 자리에 얹는다.
-- **움직임은 앱이 직접 돌리는 애니메이션만 쓴다:** `loop`(top/left/opacity/width/height), `frames`(글자 바꾸기), `transition`. 화면을 다시 그리려고 타이머를 쓰지 않는다(창 전체를 다시 그려 배터리를 쓴다). 타이머는 30초 하나(시계, 일한 시간, 토큰).
+- **움직임은 앱이 직접 돌리는 애니메이션만 쓴다:** `loop`(top/left/opacity/width/height), `frames`(글자 바꾸기), `transition`. 화면을 다시 그리려고 타이머를 쓰지 않는다(창 전체를 다시 그려 배터리를 쓴다). 타이머는 30초 하나(시계, 일한·기다린 시간, 토큰, git 체크아웃).
 - **두 그림을 번갈아 보이기**(손 흔들기, 눈 깜빡임)는 opacity loop를 0..1 밖까지 크게 흔들어(`from: -40, to: 41`, linear) 잘린 값으로 빠르게 바뀌게 한다. 범위가 좁으면 바뀌는 순간 두 그림이 겹쳐 보인다.
-- **render는 가볍게 한다.** 라이브 데이터가 바뀔 때마다 모든 사본이 다시 그린다. 파일 읽기, `exec`, `hc`는 render에서 하지 않는다.
+- **render는 가볍게 한다.** 라이브 데이터가 바뀔 때마다 모든 사본이 다시 그린다. 파일 읽기, `exec`, `hc`는 render에서 하지 않는다(git 조회도 30초 타이머에서). render에서 `setShared`는 값이 바뀔 때만 부른다(다시 그리기가 돈다).
+- **스크롤 영역의 직속 자식은 방(또는 문)이다.** `ScrollHandle.scroll_to_item(i)`가 직속 자식만 보여 주므로 방을 다른 div로 감싸지 않는다.
 - **팝업 높이는 `menu.js`의 `ROWS`·`TITLED`에서 계산한다.** 메뉴 항목을 더하면 거기도 고친다.
-- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 알림용).
+- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 알림용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`).
+  Herdr 쪽 shared `sidebar.width`·`sidebar.collapsed`는 `workspace-chrome`의 사이드바 토글과 같이 쓴다.
 - **Herdr의 기본 레이아웃(`main` 등)과 기본 모드는 읽기 전용이다.** 고치면 다음 시작 때 `-edited`로 밀려난다. 필요하면 복제해서 쓴다.
 - **`keys.json`은 건드리지 않는다.** 한 번이라도 고치면 Herdr가 기본 단축키를 자동으로 갱신하지 않는다. 단축키가 필요하면 사용자에게 먼저 묻는다.
 
@@ -98,11 +109,14 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 - `readTextFile`은 큰 파일(수 MB 이상)에서 null을 돌려준다. 기록은 수십 MB까지 커지니 `fs.readFile(path, "utf8")`로 읽는다. 지난번 길이 이후만 파싱한다.
 - 다시 읽는 때: 일하는 중이면 최대 1분에 한 번, 아니면 상태나 turn이 바뀌었을 때만. 다른 기기(`machine/t3`)의 에이전트는 세지 않는다.
 - 누적값은 shared `office.tokens`에 터미널(`주소@created_ms`)별로 둔다. 세션이 바뀌면(`/clear`, claude 재시작) 이전 값을 `carry`에 더해 줄지 않게 한다.
-- 성장 알림(`celebrate`): 처음 보는 에이전트, turn에서 토큰 기준으로 바뀔 때, 단계가 내려갈 때는 알리지 않는다. 알림은 shared `office.stages`로 창과 사이드바가 한 번만 띄운다.
+- 성장 알림(`celebrate`): 처음 보는 에이전트, turn에서 토큰 기준으로 바뀔 때는 알리지 않는다. 단계가 내려가면(읽기가 잠깐 실패) 기억하지 않아 되돌아와도 알리지 않는다. 알림은 shared `office.stages`로 창과 사이드바가 한 번만 띄운다.
+- 계량기는 모듈에 하나(`meter()`)라 창과 사이드바가 같은 계산을 쓴다. 쓸 때는 지금의 `office.tokens` 위에 바뀐 항목만 얹는다. 하위 에이전트 기록을 못 읽으면 그 회차는 건너뛴다(줄지 않게).
+- Claude Code 서브에이전트 인턴은 기록이 따로 없으니 늘 1단계(갓 깬 모습)다(`growth`의 `stage`).
 
 ## 남은 일과 정할 것
 
-- 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩)을 실제로 눌러 본 적이 없다.
+- 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴)을 실제로 눌러 본 적이 없다. 메뉴는 창으로 띄워 모양만 봤다.
+- 기본 사이드바에 있고 아직 없는 것: 방 끌어서 순서 바꾸기(`space.move`), git ahead/behind 표시, 기기별 묶음과 로그인 안내, 키보드 조작.
 - 공개 전에 사용자가 정할 것: 라이선스, `cast/`(Shimnanyong 캐릭터 그림, 약 5MB)를 공개 저장소에 넣을지, 레이아웃·창 이름("Office")을 Ilhaeyong으로 바꿀지.
   공유는 GitHub 공개 저장소에 토픽 `herdr-layout`을 붙이면 herdr.dev/layouts에 한 시간 안에 올라온다.
 - Codex 등 다른 에이전트의 토큰은 세지 않는다(turn으로 자란다).

@@ -7,15 +7,20 @@ glance who is busy, who is waiting for you and who is done.
 ![Office](preview.png)
 
 - **Working** agents peek over their laptops, nodding and blinking.
-- **Blocked** agents wave at you; their room's door lamp and border pulse red.
+- **Blocked** agents wave at you, a red clock counts how long they've waited, and their
+  room's door lamp and border pulse red.
 - **Done** agents cheer under falling confetti.
 - **Idle** agents nap on their desks.
 - Agents **hatch and grow** through seven stages with the tokens they use (Claude Code)
   or the turns they finish (other agents).
-- **Sub-agents** sit beside their boss at little intern desks.
+- **Helpers** sit beside their boss at little intern desks: Claude Code's own sub-agents
+  (the Task tool) while they work, and terminals an agent started with `hc run`. A helper
+  stuck on a question lights up the whole room.
+- **Shut a room's door** to fold it down to its wall; pinned agents sit at the front.
 - Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
-  hire a new agent into a room from its empty desk or menu.
+  hire a new agent into a room from its empty desk or menu. A git room's menu also
+  makes, opens and removes worktrees.
 
 ## Install
 
@@ -33,6 +38,8 @@ Then open it:
 - **As a window:** command palette (Ctrl+Shift+P / Cmd+Shift+P) → **Office**.
   It remembers where you put it and comes back on the next start.
 - **As a layout:** `Ctrl+Shift+L` cycles layouts, or pick **Office** in Settings.
+  The office fills the sidebar and keeps the shown room in view; folded to a narrow
+  rail it becomes a row of numbered doors (Alt+1…9 go to them).
 
 ## Token counting
 
@@ -57,6 +64,7 @@ powershell -File scripts/import-shimnanyong.ps1 C:\path\to\Shimnanyong
 - `bash scripts/install.sh` copies the repo into Herdr and runs `herdr-app check`;
   Herdr reloads the mod on save.
 - `scripts/fake-agent.sh` pretends to be an agent so you can see every state:
-  `hc run --bg --label herdr.space=lab --label herdr.tab=lab1 -- bash scripts/fake-agent.sh cycle "demo" 5`
+  `hc run --bg --label herdr.space=lab --label herdr.tab=lab1 -- bash scripts/fake-agent.sh cycle "demo" 5`.
+  Without the labels it sits at your agent's side as an intern.
 - Set `DEMO = true` in `mods/office/demo.js` to draw a fixed set of rooms.
 - `RECIPE.md` describes the whole build for an agent starting from an empty folder.

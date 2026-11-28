@@ -13,30 +13,45 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - **Window** (`mod.open {name: "office"}`, palette "Office"): a 42 px header (`chrome`)
   with "Office", a chip per status with its count (Needs you, Done, Working, Idle; a 7 px
   dot in the theme's status color), "+ Room", "⋯" and "×"; below it the rooms side by
-  side, wrapping, 14 px apart on `canvas`. A room is never narrower than 360 office
-  units; narrower space scales the whole room down (to half at most).
+  side, wrapping, 14 px apart on `canvas`. A room is drawn at full size from 360 office
+  units; it may shrink to 85 % to fit one more room beside it (the 760 px window shows
+  two columns), and narrower space scales the whole room down (to half at most).
 - **Sidebar** (Office layout): the rooms stacked in one column, 10 px padding, under a
   41 px header ("Office" in 11.5 px `dim`, compact count chips, "+", "⧉", "⋯"). Below 160 px
-  the sidebar is a rail of doors: one 30 × 40 wooden door per room with its lamp and
-  head count.
+  the sidebar is a rail of doors: one 30 × 40 wooden door per room with its lamp and its
+  space's number (as Alt+1…9 go), and "»" at the bottom to unfold the sidebar again
+  (back to `shared("sidebar.width")`, as the brand bar's toggle does).
+- Rooms (and doors) are the scroll area's direct children, and the shown space's room is
+  scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
 - **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space):
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`) with a name plate
     (status dot, space name, branch, machine tag; `raised`, accent-tinted when shown),
     a window whose sky follows the clock (day blue with a cloud and sun, dusk orange
     with a low sun, night navy with a moon and stars), a green digital clock when the
-    room is at least 400 units wide, a wooden door with a lamp above it in the room's
-    most urgent status color, and a darker baseboard;
+    room is at least 400 units wide, a kanban whiteboard (a sticky note per agent
+    working, needing you or done) from 520 units, a door with a lamp above it in the
+    room's most urgent status color, and a darker baseboard. The door stands ajar (a
+    dark doorway, the door swung in as a narrow trapezoid) while the room is open;
   - a wooden floor (`surface` mixed 16 % toward `#b07a4f`) with plank lines every 26
     units and light on it: a sunlight patch below the window by day, orange at dusk, a
     warm wash at night;
-  - desks in rows (104 × 118 units each, 6 apart): chair, buddy, laptop seen from
-    behind with the agent program's icon on the lid, a wooden desk with a name plate
-    (pane name, else a named tab, else the agent's own title, else its program), a thin
-    bar along the desk's foot showing the way to the next stage (gold when fully grown),
-    a "12m" chip while working, sometimes a steaming mug;
-  - interns (sub-agents without a pane) at small desks (62 %) right after their boss;
+  - desks in rows (104 × 118 units each, 6 apart), pinned agents first: chair, buddy,
+    laptop seen from behind with the agent program's icon on the lid, a wooden desk with
+    a name plate (pane name, else a named tab, else the agent's own title, else its
+    program; desks that would read the same get their tab's number, or their place when
+    they share a tab), a thin bar along the desk's foot showing the way to the next stage
+    (gold when fully grown), a chip beside the laptop counting how long it has been
+    working ("12m", `popover`) or waiting for you (in `blocked`), sometimes a steaming mug;
+  - interns at small desks (62 %) right after their boss: terminals it started (`hc run`,
+    a `parent` with no pane; named by `name`, else a title that says more than the
+    program) and the helpers Claude Code runs inside itself (the Task tool), which its
+    terminal lists in `terminals()[i].records` (`{ id: { app, state, title } }`) while
+    they work. Those are always hatchlings (stage 1). More than five helpers: four desks
+    and a "+N" desk with a light per remaining helper;
   - one prop in a free spot on the last row: plant, bookshelf, water cooler or floor lamp.
   - A room with no agents has an empty desk labelled "Hire…".
+  - **Folded** (its door shut): only the wall, with a 7-unit dot per person (up to six,
+    then "+N") at the end of the name plate.
 - **Buddies** (default cast "Ilhaeyong", 5 characters × 8 stages from the
   Shimnanyong watch face, picked by the terminal address). Drawn at 0.55 office units
   per art unit; the desk's top edge stands where the watch face's card edge was.
@@ -52,18 +67,34 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - **Idle:** lying on the desk asleep (one of two sleeping poses), laptop shut, "zzz".
 - **Egg:** before an agent's first reply. It rocks while working, shakes when blocked,
   hops when done.
+- **Urgency:** an agent is as urgent as its most urgent intern (an intern's error counts
+  as blocked, its done as idle): that sets the room's lamp, border and whiteboard and the
+  status chips.
+- **Clocks:** each copy notes when an agent takes on a status (done and idle count as
+  one); an agent it has never seen starts from its tab's `working_since` or `changed_at`
+  when it's alone in the tab, else stays unknown. The desk tooltip says "Working for 12m",
+  "Needs you for 5m", "Done 3m ago", "Idle for 2h".
 - **Growth:** Claude Code agents grow with tokens used (input + cache writes + cache
   reads + output): stage 1 at the first reply, then 200k, 1M, 3M, 8M, 20M, 50M.
   Other agents grow with finished turns: 1, 2, 4, 7, 11, 16, 24.
-- Click a desk: `pane.focus`; an intern: `agent.focus`; a name plate: `space.select`;
-  "Hire…": the hire popup. Right-click a desk: Go to agent, Peek, Pin/Unpin, Rename desk,
-  Hire a colleague. An intern: Show helper, Peek, Give it a desk. A room: Go to room,
-  Hire an agent, New tab, Rename room, Close room (Herdr asks first).
+- Click a desk: `pane.focus`; a terminal intern: `terminal.peek`; a Claude Code helper:
+  its boss's pane; a name plate or the bare floor: `space.select`; the door: fold or
+  unfold; "Hire…": the hire popup. Right-click a desk (or a Claude Code helper): Go to
+  agent, Peek, Pin/Unpin, Rename desk, Hire a colleague. A terminal intern: Peek, Give it
+  a desk. A room: Go to room, Hire an agent, New tab, New worktree and Open worktree (in
+  a git checkout), Remove worktree (in a linked worktree), Fold/Unfold room, Rename room,
+  Close room (Herdr asks first). Worktree items open Herdr's `worktree` dialog
+  (`{space, action}`); each copy learns which rooms are checkouts with `git rev-parse`
+  in the room's place (its first terminal's live folder), again only when that moves.
 - Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, argv}`.
-- A status chip goes to the first agent in that state. "⋯" opens the Theme menu (which cast
-  sits at the desks); in the sidebar, "⧉" opens the office as a window.
-- The sidebar copy publishes the agent order (`setAgentOrder`), rooms top to bottom.
-- Hovering a desk shows name, program, status, stage, tokens (or turns) and the next goal.
+- A status chip goes to the first agent in that state (or `agent.focus` on the intern
+  that made it so). "⋯" opens the Theme menu (which cast sits at the desks); in the
+  sidebar, "⧉" opens the office as a window.
+- Folds are shared by every copy in `shared("office.folded")` (`{ space id: true }`).
+- The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,
+  then rooms top to bottom.
+- Hovering a desk shows name, program, status with its clock, stage, tokens (or turns)
+  and the next goal; an intern shows its task and whom it helps.
 
 ## Built from
 
@@ -74,8 +105,9 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - `mods/office/`: `main.js` picks a role from props (office or menu); `office.js` (window,
   sidebar, rail), `room.js` (walls, floors, desks), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
-  props, sky, clock), `menu.js` (popups), `data.js` (one snapshot of `spaces()`,
-  `agents()`, `terminals()`), `tokens.js` (token meter), `demo.js` (pretend data),
+  props, sky, clock), `menu.js` (popups), `git.js` (which rooms are git checkouts),
+  `data.js` (one snapshot of `spaces()`,
+  `agents()`, `terminals()`; folds), `tokens.js` (token meter), `demo.js` (pretend data),
   `cast.js` + `cast/*.png` (generated by `scripts/import-shimnanyong.ps1`).
 - Motion is all native: `loop` on top/left/opacity and `frames` for bubbles. Two
   pictures take turns (waving, blinking) by looping opacity far past 0..1 so it clamps
@@ -94,7 +126,12 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   blinking will show both pictures.
 - The cast pictures are the Shimnanyong watch face's own art at half size (1 px per art
   unit); cast.js carries their sizes and face spots.
-- Shown copies refresh on every live-data change: keep render cheap (no file reads there).
+- Shown copies refresh on every live-data change: keep render cheap (no file reads there;
+  the git lookups are spawned from render only for rooms that moved).
+- `records` on a terminal is not in `herdr.d.ts`: read it defensively (an object of
+  `{ app, state, title }`); an entry goes away when its helper finishes.
+- A popup opens at the pointer only from a pointer event; to look at a menu from a
+  script, open the same props in a `kind: "window"` overlay instead.
 
 ## Done when
 
@@ -104,4 +141,6 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - A Claude Code agent's desk tooltip shows its tokens, and its stage matches the ladder.
 - Clicking a desk focuses that agent; right-clicking opens its menu.
 - The Office layout shows the rooms in the sidebar; dragging it under 160 px shows doors.
+- A Claude Code agent running the Task tool gets an intern desk per helper while it works.
+- Shutting a room's door folds it in both the window and the sidebar.
 - `herdr-app check mods/office` passes.
