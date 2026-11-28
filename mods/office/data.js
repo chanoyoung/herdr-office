@@ -150,11 +150,12 @@ export function duration(ms) {
 const FOLDED = "office.folded";
 export const foldedRooms = () => shared(FOLDED) ?? {};
 
-/** Folds a room, or unfolds it; rooms that are gone are forgotten on the way (only once
- *  every machine has loaded: a room on one still loading isn't gone). */
+/** Folds a room, or unfolds it; rooms that are gone are forgotten on the way (only once no
+ *  machine is still loading: a room on one still loading isn't gone; an offline machine
+ *  still lists the spaces it last had). */
 export function toggleFold(id) {
   const here = new Set((DEMO ? demoSpaces() : spaces()).map((s) => s.id));
-  const settled = DEMO || (machines() ?? []).every((m) => m.layout === "ready");
+  const settled = DEMO || (machines() ?? []).every((m) => m.layout !== "loading");
   const was = foldedRooms();
   const next = Object.fromEntries(Object.entries(was).filter(([k, v]) => v && k !== id && (!settled || here.has(k))));
   if (!was[id]) next[id] = true;
