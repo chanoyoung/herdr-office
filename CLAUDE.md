@@ -70,12 +70,12 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | `mods/office/mod.json` | 떠 있는 창 설정(`overlay`: window, key `office`, keep)과 명령 팔레트 항목 "Office" |
 | `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업 |
 | `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 다음 에이전트), 30초 타이머(토큰, git 체크아웃), 보이는 방으로 스크롤(`reveal`), 상태가 바뀐 시각(`stamp`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저), 이름표 끌어 방 옮기기(`drag`, `space.move`) |
-| `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩), 인턴 책상과 "+N" 책상(`crowd`), 소품. 책상 이름(`deskName`, 겹치면 탭 번호) |
+| `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩), 인턴 책상과 "+N" 책상(`crowd`), 소품, 드롭 표시(`dropMark`) |
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`) |
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 하늘, 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드 |
 | `mods/office/menu.js` | 팝업(책상, 인턴, 방(워크트리, 접기 포함), 고용, 테마)과 `openMenu`(높이 계산), `openWindow`, `castOf`. 새 탭·고용은 방의 폴더(`folder`)에서 시작한다 |
 | `mods/office/git.js` | 방의 위치(`places`: 첫 터미널의 폴더)와 git 체크아웃 종류(`checkouts()`: 사본들이 함께 쓰는 기록. main/linked와 저장소, 방이 생기거나 옮겨질 때만 다시 묻는다), upstream 대비 ahead/behind(1분에 한 번, 이름표에 ↑↓). 사이드바 사본은 이것으로 워크트리 방을 본 방 아래로 옮긴다(`arrange`) |
-| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 인턴은 hc로 띄운 하위 터미널과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 방 접기(`office.folded`) |
+| `mods/office/data.js` | `spaces()`·`agents()`·`terminals()`를 한 번에 읽어 방·사람·인턴으로 묶는다(`snapshot`). 책상 이름(`deskName`, 방 안에서 겹치면 탭 번호를 붙인 `p.label`). 인턴은 hc로 띄운 하위 터미널과 `records`의 Claude Code 서브에이전트. 사람마다 인턴까지 따진 급한 상태(`urgent`). 방 접기(`office.folded`) |
 | `mods/office/tokens.js` | 토큰 계량기(`TokenMeter`, 사본들이 `meter()` 하나를 함께 쓴다), `formatTokens`, 터미널 식별자 `keyOf` |
 | `mods/office/demo.js` | 가짜 데이터와 `DEMO` 스위치 |
 | `mods/office/cast.js`, `cast/*.png` | `scripts/import-shimnanyong.ps1`이 만든다. 직접 고치지 않는다 |

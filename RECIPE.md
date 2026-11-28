@@ -86,7 +86,7 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   reads + output): stage 1 at the first reply, then 200k, 1M, 3M, 8M, 20M, 50M.
   Other agents grow with finished turns: 1, 2, 4, 7, 11, 16, 24.
 - Click a desk: `pane.focus`; a terminal intern: `terminal.peek`; a Claude Code helper:
-  its boss's pane; a name plate or the bare floor: `space.select`; the door: fold or
+  its boss's pane; a name plate or (in the sidebar) the bare floor: `space.select`; the door: fold or
   unfold; "Hire…": the hire popup. Right-click a desk (or a Claude Code helper): Go to
   agent, Peek, Pin/Unpin, Rename desk, Hire a colleague. A terminal intern: Peek, Give it
   a desk. A room: Go to room, Hire an agent, New tab, New worktree and Open worktree (in
