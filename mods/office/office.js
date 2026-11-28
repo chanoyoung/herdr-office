@@ -4,7 +4,7 @@
 //            narrower than 160 px it becomes a rail of doors
 
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, theme, props, closeOverlay, settings, setAgentOrder, openOverlay, agents, terminals, checking, shared, setShared, notify, window as appWindow } from "herdr";
 import { TokenMeter, formatTokens } from "./tokens.js";
 import { growth } from "./buddies.js";
@@ -25,6 +25,8 @@ export default class Office {
     this.sidebar = this.p.view === "sidebar";
     this.width = this.sidebar ? 300 : 760;
     this.meter = new TokenMeter();
+    this.scroll = ScrollHandle.new();
+    this.revealed = null;
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, and token counts follow
     // the agents' logs; nothing else needs a timer.
@@ -109,8 +111,19 @@ export default class Office {
   }
 
   rail(t, rooms) {
-    return v_flex().id("office-rail").size_full().min_h(0).items_center().pt(18).gap(16).overflow_y_scrollbar()
+    return v_flex().id("office-rail").size_full().min_h(0).items_center().pt(18).gap(16).overflow_y_scrollbar().track_scroll(this.scroll)
       .children(rooms.map((r) => doorway(t, r.space, r.people, { live: !DEMO })));
+  }
+
+  // Brings the shown space's room (or door) into view when it, its place or the view
+  // changes, as the spaces list does; a room already in view stays put. Rooms and doors
+  // are the scroll area's direct children, in space order.
+  reveal(rooms, view) {
+    const at = rooms.findIndex((r) => r.space.active);
+    const key = `${view}|${rooms[at]?.space.id}|${at}`;
+    if (key === this.revealed) return;
+    this.revealed = key;
+    if (at >= 0) this.scroll.scroll_to_item(at);
   }
 
   // When a buddy grows a stage: one toast (copies share what they've seen through
@@ -162,7 +175,10 @@ export default class Office {
     const root = v_flex().id("root").size_full().min_h(0).bg(this.sidebar ? t.chrome : t.canvas)
       .on_size_change((size, cx) => this.measure(size, cx));
 
-    if (this.sidebar && this.width < RAIL) return root.child(this.rail(t, rooms));
+    if (this.sidebar && this.width < RAIL) {
+      this.reveal(rooms, "rail");
+      return root.child(this.rail(t, rooms));
+    }
 
     const pad = this.sidebar ? 10 : 14;
     const avail = Math.max(120, this.width - pad * 2 - 8);
@@ -170,15 +186,17 @@ export default class Office {
     const roomPx = Math.floor((avail - (cols - 1) * GAP) / cols);
     const s = Math.max(0.5, Math.min(1, roomPx / ROOM_UNITS));
 
-    const body = rooms.length
-      ? div().flex().flex_wrap().items_start().gap(GAP).p(pad)
-        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now })))
-      : v_flex().p(24).gap(10).items_center().text_color(t.dim).text_size(12.5)
+    if (!rooms.length) {
+      return root.child(this.header(t, people)).child(v_flex().p(24).gap(10).items_center().text_color(t.dim).text_size(12.5)
         .child("No rooms yet.")
-        .child(this.button(t, "office-first", "+ New room", "New room (space)", () => run("space.new", {})));
+        .child(this.button(t, "office-first", "+ New room", "New room (space)", () => { if (!DEMO) run("space.new", {}); })));
+    }
 
+    this.reveal(rooms, "floor");
     return root
       .child(this.header(t, people))
-      .child(v_flex().id("office-floor").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+      .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
+        .overflow_y_scrollbar().track_scroll(this.scroll)
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now }))));
   }
 }
