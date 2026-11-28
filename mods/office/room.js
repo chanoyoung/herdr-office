@@ -268,8 +268,8 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));
 }
 
-/** The narrow sidebar: each room as a door with its lamp and head count. */
-export function doorway(t, space, people, { live = true } = {}) {
+/** The narrow sidebar: each room as a door with its lamp and its number (as the spaces' keys go). */
+export function doorway(t, space, people, { live = true, number = null } = {}) {
   const top = topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   return div()
@@ -285,5 +285,5 @@ export function doorway(t, space, people, { live = true } = {}) {
     .child(div().absolute().left(8).top(-7).w(14).h(4).rounded(2).bg(lamp)
       .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))
     .child(div().absolute().left(21).top(19).size(4).rounded_full().bg("#e9c46a"))
-    .child(div().absolute().left(0).top(6).w_full().text_center().text_size(10).font_bold().text_color("#f1dcc6").child(people.length ? String(people.length) : ""));
+    .child(div().absolute().left(0).top(6).w_full().text_center().text_size(10).font_bold().text_color("#f1dcc6").child(number != null ? String(number) : ""));
 }

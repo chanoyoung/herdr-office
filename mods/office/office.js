@@ -16,9 +16,17 @@ import { DEMO } from "./demo.js";
 
 /** The narrowest a room is drawn at full size, in office units; narrower rooms shrink. */
 const ROOM_UNITS = 360;
+/** How far rooms may shrink to fit one more beside them. */
+const SNUG = 0.85;
 const GAP = 14;
 const RAIL = 160;
 const ORDER = ["blocked", "done", "working", "idle"];
+
+/** Back to the width the sidebar had before the brand bar's toggle folded it (as that toggle does). */
+function unfoldSidebar() {
+  setShared("sidebar.collapsed", false);
+  run("layout.resize", { id: "sidebar", px: Number(shared("sidebar.width")) || 360 });
+}
 
 export default class Office {
   init(p, cx) {
@@ -113,9 +121,18 @@ export default class Office {
       .when(Boolean(overlay), (e) => e.child(this.button(t, "office-close", "×", "Close", () => closeOverlay(overlay))));
   }
 
+  // Doors numbered as the spaces' keys go, and » to unfold the sidebar again (on macOS the
+  // traffic lights cover the brand bar's toggle).
   rail(t, rooms) {
-    return v_flex().id("office-rail").size_full().min_h(0).items_center().pt(18).gap(16).overflow_y_scrollbar().track_scroll(this.scroll)
-      .children(rooms.map((r) => doorway(t, r.space, r.people, { live: !DEMO })));
+    return v_flex().size_full().min_h(0)
+      .child(v_flex().id("office-rail").flex_1().min_h(0).items_center().pt(18).pb(10).gap(16).overflow_y_scrollbar().track_scroll(this.scroll)
+        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1 }))))
+      .child(h_flex().h(28).flex_none().items_center().justify_center()
+        .child(div().id("office-unfold").px(6).rounded(6).text_size(13).text_color(t.dim).cursor_pointer()
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Unfold the sidebar")
+          .on_click(() => { if (!DEMO) unfoldSidebar(); })
+          .child("»")));
   }
 
   // Brings the shown space's room (or door) into view when it, its place or the view
@@ -206,7 +223,8 @@ export default class Office {
 
     const pad = this.sidebar ? 10 : 14;
     const avail = Math.max(120, this.width - pad * 2 - 8);
-    const cols = this.sidebar ? 1 : Math.max(1, Math.floor((avail + GAP) / (ROOM_UNITS + GAP)));
+    // Side by side when rooms can still be drawn at nearly full size (the window's default 760 px fits two).
+    const cols = this.sidebar ? 1 : Math.max(1, Math.floor((avail + GAP) / (ROOM_UNITS * SNUG + GAP)));
     const roomPx = Math.floor((avail - (cols - 1) * GAP) / cols);
     const s = Math.max(0.5, Math.min(1, roomPx / ROOM_UNITS));
 
