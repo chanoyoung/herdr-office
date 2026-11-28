@@ -25,6 +25,13 @@ glance who is busy, who is waiting for you and who is done.
   agents sit at the front.
 - Name plates show the branch and commits not pushed (↑) or pulled (↓) yet. Rooms on a
   machine that dropped off go dark, and a machine that needs a login says how.
+- In the **Office layout** the whole window joins in: the **tab bar** shows the room's
+  name plate (click for its menu) and its desks, each tab with its agent's buddy, a
+  status lamp and how long it has waited for you (those tabs turn red); each **pane
+  header** shows who sits there, their status and for how long, their stage with a bar
+  to the next one and their helpers; the **status bar** names whoever has waited longest
+  for you (click to go there, again for the next), counts the rest and adds up the tokens
+  your Claude Code agents used today.
 - Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent into a room from its empty desk or menu. A git room's menu also
@@ -47,14 +54,16 @@ Then open it:
   It remembers where you put it and comes back on the next start.
 - **As a layout:** `Ctrl+Shift+L` cycles layouts, or pick **Office** in Settings.
   The office fills the sidebar and keeps the shown room in view; folded to a narrow
-  rail it becomes a row of numbered doors (Alt+1…9 go to them).
+  rail it becomes a row of numbered doors (Alt+1…9 go to them). The tab bar, pane
+  headers and status bar are the office's too.
 
 ## Token counting
 
 For Claude Code agents the office reads Claude Code's own files under `~/.claude`
 (`sessions/<pid>.json` and the session's `.jsonl` log) to add up the tokens each agent
 has used: input, cache writes, cache reads and output. Nothing leaves your machine.
-Other agents grow with finished turns instead.
+Other agents grow with finished turns instead. The status bar's "tokens today" counts
+from midnight for agents started today, and from when it first saw them for older ones.
 
 ## The cast
 

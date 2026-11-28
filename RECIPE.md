@@ -4,7 +4,10 @@ Every Herdr space is a room in a small office and every agent sits at a desk in 
 acting out what it's doing: peeking over its laptop while it works, waving when it
 needs you, cheering when it's done, napping on the desk when idle. The buddies hatch
 from eggs and grow through seven stages with the tokens their agents use. The office
-opens as a floating window from the palette, or fills the sidebar of the Office layout.
+opens as a floating window from the palette, or fills the sidebar of the Office layout,
+where the rest of the window joins in: the tab bar shows the shown room's desks with
+their buddies, each pane's header says who sits there and how they're doing, and the
+status bar names who has waited longest for you and counts today's tokens.
 
 ![Office](preview.png)
 
@@ -26,6 +29,29 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   --json`, asked by the 30 s timer: one module-level list with the time it was read, so
   whichever copy ticks first asks and the others use it) or "Connecting to vps…"
   (`machines()` layout `loading`).
+- **Tab bar** (Office layout, 42 px, `chrome`): first the shown room's name plate (27 px,
+  `raised`, its lamp in the room's most urgent status color, its name in 12.5 px semibold
+  and its branch in 11 px `dim`), then one 29 px tab per tab of the room, 3 px apart. A tab
+  with agents starts with a 21 px head of its most urgent agent's buddy (the same
+  character and stage as at its desk, face by status: open eyes and a smile working, sad
+  with an open mouth when it needs you, happy when done, eyes shut idle; an egg whole),
+  then the desk's name as the room shows it (a named tab keeps its name), `×N` with
+  several agents, `+N` on a pill for helpers, a 7 px lamp (none when idle) and, while it
+  needs you, how long in `blocked` (`3m`). A tab that needs you is tinted `blocked` (10 %,
+  20 % when shown, with a `blocked` border). Tabs without agents show their program's icon
+  and name as Herdr's tab bar does. Then +, Files, Changes and, where the system draws
+  none, the window's buttons.
+- **Pane headers** (30 px, `background`, a line on the terminal side): for an agent, a
+  20 px head, the desk's name (medium), a status chip tinted with its color ("Working · 12m",
+  "Needs you · 3m", "Done 2m ago", "Idle"), "Stage 3" with a 36 × 4 px bar to the next stage
+  (`accent`) and the tokens or turns, "2 helpers" (red when one needs you), then the folder
+  (`~` for home) and branch in `dim`. Narrower than 460 px the stage goes, under 360 px the
+  helpers. Other panes look as Herdr's own header: icon, name, folder.
+- **Status bar** (28 px, `chrome`, 11.8 px `muted`): the shown room's machine ("This
+  computer") and branch; a divider; while someone needs you, a `blocked` pill "Needs you:
+  review PR 42 in Lab · 3m +1" (the longest waiting, its room when not the shown one, how
+  many more); "2 done · 3 working · 1 idle" with 6 px lamps; at the right "48.2M tokens
+  today" and the command palette's key.
 - Rooms (and doors) are the scroll area's direct children, and the shown space's room is
   scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
 - **A room** (rounded 14, border `border`, 2 px `accent` when it's the shown space):
@@ -80,8 +106,8 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - **Urgency:** an agent is as urgent as its most urgent intern (an intern's error counts
   as blocked, its done as idle): that sets the room's lamp, border and whiteboard and the
   status chips.
-- **Clocks:** each copy notes when an agent takes on a status (done and idle count as
-  one); an agent it has never seen starts from its tab's `working_since` or `changed_at`
+- **Clocks:** the mod notes once for all its copies when an agent takes on a status (done
+  and idle count as one); an agent never seen before starts from its tab's `working_since` or `changed_at`
   when it's alone in the tab, else stays unknown. The desk tooltip says "Working for 12m",
   "Needs you for 5m", "Done 3m ago", "Idle for 2h".
 - **Growth:** Claude Code agents grow with tokens used (input + cache writes + cache
@@ -131,14 +157,36 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   then rooms top to bottom.
 - Hovering a desk shows name, program, status with its clock, stage, tokens (or turns)
   and the next goal; an intern shows its task and whom it helps.
+- **Tab bar:** a tab works as in Herdr's tab bar: click selects, pressing one tab and
+  letting go over another moves it there (`tab.move`), double-click renames, right-click
+  opens Herdr's tab menu, the wheel walks the tabs, + opens `new-menu`, Files and Changes
+  show the side panel (remembered per room in the mod's `localStorage`, as Herdr's tab bar
+  does). The name plate opens the room's menu (left or right click). Lamps breathe while
+  working (opacity 0.35..1, 1.6 s) and blink when someone needs you (0.7 s). Hovering a tab
+  lists its agents (program, status and clock, stage and count) and helpers.
+- **Pane header:** click focuses the pane; hover shows split right, split down, zoom and
+  close; the stage tooltip reads "Stage 3 of 7 · 1.2M of 3.0M tokens to stage 4"; clicking
+  the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
+- **Status bar:** the Needs you pill goes to the longest waiting (`pane.focus`, or
+  `agent.focus` for a helper), the next click to the next one; each count walks its agents
+  as the office's chips do; the palette key opens the palette. Only reachable rooms count.
+  Today's tokens: where each counted terminal stood when the day began for it is kept in
+  `shared("office.today")` (`{ day, base: { terminal key: tokens } }`): 0 for a terminal
+  started today, else its count when first seen today; closed terminals still count.
 
 ## Built from
 
 - `layouts/office.json`: Herdr's `main` with the sidebar's `spaces` and `agents` blocks
   replaced by one block `{ mod: "office", props: { view: "sidebar" } }`, sidebar 360 px,
-  resizable from 44 to 640. Keeps `workspace-chrome`, `tabs`, `pane`, `files`, `changes`,
-  `workspace-status`. Preview `layouts/office.svg`.
-- `mods/office/`: `main.js` picks a role from props (office or menu); `office.js` (window,
+  resizable from 44 to 640. The tab bar is `{ mod: "office", props: { role: "tabs" } }`, the
+  status bar `{ mod: "office", props: { role: "status" } }` and the pane frame's header
+  `{ content: { mod: "office", props: { role: "pane" } }, height: 30 }` (Herdr adds `pane`
+  and `terminal` to those props). Keeps `workspace-chrome`, `files`, `changes` and the node
+  ids they and the tab bar look for (`sidebar`, `panel`, `panel-body`). Preview
+  `layouts/office.svg`.
+- `mods/office/`: `main.js` picks a role from props (office, menu, tabs, status, pane; props
+  with a `pane` and no role are a header); `tabs.js`, `status.js`, `pane.js` (the layout's
+  bars, ported from Herdr's `tabs`, `workspace-status` and `pane` mods); `office.js` (window,
   sidebar, rail), `room.js` (walls, floors, desks), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   props, sky, clock), `menu.js` (popups), `git.js` (which rooms are git checkouts),
@@ -149,7 +197,9 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   pictures take turns (waving, blinking) by looping opacity far past 0..1 so it clamps
   into a quick switch. One 30 s timer per copy refreshes durations, clocks, token counts,
   git checkouts and the machine list; the token meter, the checkout record and the machine
-  list are module-level, so the window and the sidebar ask once between them.
+  list are module-level, so the window and the sidebar ask once between them. The bars
+  read the same snapshot and meter and keep one 30 s timer each only to move their clocks
+  (the status bar also notes today's starts then).
 - Tokens: terminal `foreground.pid` → `~/.claude/sessions/<pid>.json` (sessionId, cwd) →
   `~/.claude/projects/<cwd with non-alphanumerics as ->/<sessionId>.jsonl`; sum `usage`
   once per message id, scanning only what was appended since the last read.
@@ -172,6 +222,11 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   core reported it (bare too) when not. Terminal ids are small counters, so `t2` can exist
   here and on the helper's machine: for a remote helper look on its machine first, then
   here, and read each ancestor's parent against that ancestor.
+- `herdr-app check` renders the mod with no props, so only the office: `main.js` also
+  draws the tab bar, status bar and header once while `checking()`, inside `render` (a
+  callback made outside a render is an error), so their mistakes fail the check.
+- The tab bar's per-room panel memory starts empty: it is the mod's own `localStorage`,
+  not Herdr's tab bar's.
 - A popup opens at the pointer only from a pointer event; to look at a menu from a
   script, open the same props in a `kind: "window"` overlay instead.
 
@@ -187,4 +242,9 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - Shutting a room's door folds it in both the window and the sidebar.
 - Dragging a name plate onto another room moves the space there in every view; letting
   go over a terminal instead moves nothing.
+- In the Office layout the tab bar shows the room's plate and a head per agent tab; a tab
+  whose agent needs you is tinted red with its waiting time, and the status bar's Needs
+  you pill goes to it.
+- Each agent pane's header shows its head, status chip, stage bar and helpers.
+- Files and Changes still open the side panel, and switching rooms restores each room's.
 - `herdr-app check mods/office` passes.

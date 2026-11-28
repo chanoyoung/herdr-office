@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200" width="320" height="200">
-  <rect width="320" height="200" rx="10" fill="#15171c"/>
-  <rect x="0" y="0" width="104" height="200" rx="10" fill="#1d2026"/>
-  <rect x="96" y="0" width="8" height="200" fill="#1d2026"/>
+  <defs><clipPath id="win"><rect width="320" height="200" rx="10"/></clipPath></defs>
+  <g clip-path="url(#win)">
+  <rect width="320" height="200" fill="#15171c"/>
+  <rect x="0" y="0" width="104" height="200" fill="#1d2026"/>
   <!-- rooms -->
   <g>
     <rect x="8" y="18" width="88" height="78" rx="7" fill="#3a3129" stroke="#8fb0e0" stroke-width="1.5"/>
@@ -22,8 +23,28 @@
     <circle cx="66" cy="134" r="4" fill="#e5675c"/>
     <rect x="18" y="156" width="24" height="16" rx="2" fill="#b07a4f"/><rect x="44" y="156" width="24" height="16" rx="2" fill="#b07a4f"/>
   </g>
-  <!-- tabs and a terminal card -->
-  <rect x="114" y="8" width="44" height="12" rx="6" fill="#2b2f37"/><rect x="162" y="8" width="44" height="12" rx="6" fill="#23262d"/>
-  <rect x="114" y="28" width="198" height="160" rx="7" fill="#0f1115" stroke="#2b2f37"/>
-  <rect x="124" y="42" width="120" height="4" rx="2" fill="#3b4250"/><rect x="124" y="54" width="160" height="4" rx="2" fill="#3b4250"/><rect x="124" y="66" width="96" height="4" rx="2" fill="#6b8fd6"/>
+  <!-- tab bar: the room's plate, then its desks (a head, a name, a lamp; one needs you) -->
+  <rect x="104" y="0" width="216" height="24" fill="#1d2026"/>
+  <rect x="110" y="6" width="34" height="13" rx="4" fill="#2b2f37" stroke="#3a3f48" stroke-width="0.8"/>
+  <circle cx="116" cy="12.5" r="2" fill="#f9b12a"/><rect x="120" y="11" width="19" height="3" rx="1.5" fill="#c9ced8"/>
+  <rect x="148" y="6" width="48" height="13" rx="4" fill="#2b2f37" stroke="#3a3f48" stroke-width="0.8"/>
+  <circle cx="155" cy="12.5" r="4" fill="#f9b12a"/><rect x="162" y="11" width="24" height="3" rx="1.5" fill="#c9ced8"/><circle cx="191" cy="12.5" r="1.8" fill="#e0b24a"/>
+  <rect x="200" y="6" width="50" height="13" rx="4" fill="#3a2326" stroke="#8a3b38" stroke-width="0.8"/>
+  <circle cx="207" cy="12.5" r="4" fill="#f6f4f7"/><rect x="214" y="11" width="20" height="3" rx="1.5" fill="#9aa1ad"/><circle cx="238" cy="12.5" r="1.8" fill="#e5675c"/><rect x="242" y="11" width="5" height="3" rx="1.5" fill="#e5675c"/>
+  <circle cx="261" cy="12.5" r="4" fill="#94cab8"/><rect x="268" y="11" width="22" height="3" rx="1.5" fill="#9aa1ad"/>
+  <!-- a pane card with its header: head, name, status chip, stage bar -->
+  <rect x="112" y="30" width="200" height="146" rx="7" fill="#0f1115" stroke="#2b2f37"/>
+  <line x1="112.5" y1="43" x2="311.5" y2="43" stroke="#2b2f37"/>
+  <circle cx="121" cy="36.5" r="3.6" fill="#f9b12a"/><rect x="128" y="35" width="26" height="3" rx="1.5" fill="#c9ced8"/>
+  <rect x="158" y="33.5" width="26" height="6" rx="2" fill="#4a3f22"/><circle cx="162" cy="36.5" r="1.4" fill="#e0b24a"/><rect x="165" y="35.5" width="15" height="2" rx="1" fill="#e0b24a"/>
+  <rect x="190" y="35.5" width="16" height="2" rx="1" fill="#3b4250"/><rect x="190" y="35.5" width="10" height="2" rx="1" fill="#8fb0e0"/>
+  <rect x="214" y="35.5" width="40" height="2" rx="1" fill="#3b4250"/>
+  <rect x="122" y="54" width="120" height="4" rx="2" fill="#3b4250"/><rect x="122" y="66" width="160" height="4" rx="2" fill="#3b4250"/><rect x="122" y="78" width="96" height="4" rx="2" fill="#6b8fd6"/>
+  <!-- status bar: who needs you, the counts, tokens today -->
+  <rect x="104" y="184" width="216" height="16" fill="#1d2026"/><line x1="104" y1="184.5" x2="320" y2="184.5" stroke="#2b2f37"/>
+  <rect x="112" y="190" width="18" height="3" rx="1.5" fill="#6d7480"/>
+  <rect x="136" y="188" width="46" height="8" rx="2.5" fill="#4a2427"/><circle cx="141" cy="192" r="1.6" fill="#e5675c"/><rect x="145" y="190.5" width="32" height="3" rx="1.5" fill="#e5675c"/>
+  <circle cx="190" cy="192" r="1.6" fill="#e0b24a"/><rect x="194" y="190.5" width="16" height="3" rx="1.5" fill="#6d7480"/>
+  <rect x="272" y="190.5" width="38" height="3" rx="1.5" fill="#4d535e"/>
+  </g>
 </svg>
