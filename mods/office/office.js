@@ -5,12 +5,12 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, notify, window as appWindow } from "herdr";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, focused, hc, checking, shared, setShared, notify, window as appWindow } from "herdr";
 import { meter, formatTokens, keyOf } from "./tokens.js";
 import { checkouts } from "./git.js";
 import { growth } from "./buddies.js";
-import { snapshot, foldedRooms } from "./data.js";
-import { room, doorway, deskName, WORD } from "./room.js";
+import { snapshot, foldedRooms, deskName } from "./data.js";
+import { room, doorway, WORD } from "./room.js";
 import { castOf, openMenu, openWindow } from "./menu.js";
 import { DEMO } from "./demo.js";
 
@@ -25,7 +25,7 @@ const ORDER = ["blocked", "done", "working", "idle"];
 /** Back to the width the sidebar had before the brand bar's toggle folded it (as that toggle does). */
 function unfoldSidebar() {
   setShared("sidebar.collapsed", false);
-  run("layout.resize", { id: "sidebar", px: Number(shared("sidebar.width")) || 360 });
+  run("layout.resize", { id: "sidebar", px: Number(shared("sidebar.width")) || 268 });
 }
 
 export default class Office {
@@ -128,7 +128,10 @@ export default class Office {
       .on_click(() => {
         if (DEMO) return;
         const list = people.filter((x) => x.urgent === k);
-        const p = list[(list.findIndex((x) => x.focused) + 1) % list.length];
+        // Where focus is now: an agent, or a helper of one (agent.focus on a helper shows it).
+        const f = focused();
+        const here = (x) => x.focused || x.interns.some((i) => i.terminal && [f?.terminal, f?.shown, f?.agent].includes(i.address));
+        const p = list[(list.findIndex(here) + 1) % list.length];
         if (!p) return;
         const helper = p.status === k ? null : p.interns.find((i) => i.status === k && i.terminal);
         if (helper) run("agent.focus", { terminal: helper.address });
@@ -269,7 +272,9 @@ export default class Office {
     for (const p of people) {
       const w = word(p.status);
       const was = this.stamps.get(p.address);
-      const at = !was ? (p.status === "working" ? p.since : p.changed) ?? null : was.word === w ? was.at : now;
+      // Seen late (a copy that wasn't drawn for a while), a change dates from the tab's.
+      const late = (p.status === "working" ? p.since : p.changed) ?? null;
+      const at = !was ? late : was.word === w ? was.at : late != null && late > (was.at ?? 0) && late <= now ? late : now;
       next.set(p.address, { word: w, at });
       p.stateSince = at;
     }
@@ -299,7 +304,7 @@ export default class Office {
         seen[key] = { stage: g.stage, byTokens: g.byTokens, at: Date.now() };
         changed = true;
         notify({
-          title: g.stage === 1 ? `${deskName(p)} hatched!` : `${deskName(p)} grew to stage ${g.stage}`,
+          title: g.stage === 1 ? `${p.label ?? deskName(p)} hatched!` : `${p.label ?? deskName(p)} grew to stage ${g.stage}`,
           body: g.byTokens ? `${formatTokens(p.tokens)} tokens in ${p.space_name}` : `${p.turn} turns in ${p.space_name}`,
           level: "success",
           timeout: 6000,
@@ -338,7 +343,13 @@ export default class Office {
 
     const root = v_flex().id("root").size_full().min_h(0).bg(this.sidebar ? t.chrome : t.canvas)
       .on_size_change((size, cx) => this.measure(size, cx))
-      .on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx));
+      .on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx))
+      // Let go outside the window, then back over the header or a gap: forget it at once.
+      .when(Boolean(this.dragging), (e) => e.on_window_mouse_move((ev, cx) => {
+        if (ev.pressed_button === "left" || !this.dragging) return;
+        this.dragging = null;
+        cx.notify();
+      }));
 
     if (this.sidebar && this.width < RAIL) {
       this.reveal(rooms, "rail");
@@ -368,6 +379,6 @@ export default class Office {
       .when(Boolean(notes), (e) => e.child(notes))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]), drag }))));
+        .children(rooms.map((r) => room(t, s, cast, r, roomPx, { live: !DEMO, now, git: (id) => this.checkouts.info(id), folded: Boolean(folded[r.space.id]), drag, floorSelects: this.sidebar }))));
   }
 }

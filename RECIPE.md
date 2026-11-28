@@ -51,7 +51,8 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
     program) and the helpers Claude Code runs inside itself (the Task tool), which its
     terminal lists in `terminals()[i].records` (`{ id: { app, state, title } }`) while
     they work. Those are always hatchlings (stage 1). More than five helpers: four desks
-    and a "+N" desk with a light per remaining helper;
+    and a "+N" desk with a light per remaining helper (up to seven), whose right-click is
+    its boss's desk menu;
   - one prop in a free spot on the last row: plant, bookshelf, water cooler or floor lamp.
   - A room with no agents has an empty desk labelled "Hire…".
   - A room on a machine this connection can't reach (`machines()` layout `unavailable`)

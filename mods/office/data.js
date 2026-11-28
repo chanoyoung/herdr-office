@@ -58,10 +58,11 @@ export function snapshot(meter = null) {
     // Only helpers: something that reports a status or is an agent program, and has no pane
     // of its own (a kept one carries the space label). A dev server started with hc isn't one.
     if (!(t.status || t.report || t.program?.agent) || t.labels?.["herdr.space"]) continue;
-    // Hang it under its nearest ancestor that has a desk. A parent Herdr couldn't map stays
-    // as its core reported it, bare: it lives on the child's machine, not this one.
+    // Hang it under its nearest ancestor that has a desk. A bare parent is a terminal on this
+    // computer; one Herdr couldn't map stays as the child's core reported it, also bare, so a
+    // bare id this computer doesn't have lives on the child's machine.
     const machine = t.address.includes("/") ? t.address.slice(0, t.address.lastIndexOf("/") + 1) : "";
-    const qualify = (a) => (a && machine && !a.includes("/") ? machine + a : a);
+    const qualify = (a) => (a && machine && !a.includes("/") && !term.has(a) ? machine + a : a);
     let up = qualify(t.parent);
     for (let i = 0; up && !byAddress.has(up) && i < 8; i++) up = qualify(term.get(up)?.parent);
     const boss = byAddress.get(up);
@@ -103,10 +104,30 @@ export function snapshot(meter = null) {
   const pinnedFirst = (list) => [...list.filter((p) => p.pinned), ...list.filter((p) => !p.pinned)];
   // A room on a machine this connection can't reach shows what it last knew: its lights go off.
   const down = new Set((DEMO ? [] : machines() ?? []).filter((m) => m.layout === "unavailable").map((m) => m.name));
-  return {
-    rooms: sp.map((s) => ({ space: s, people: pinnedFirst(people.filter((p) => p.space === s.id)), offline: s.machine != null && down.has(s.machine) })),
-    people,
-  };
+  const rooms = sp.map((s) => ({ space: s, people: pinnedFirst(people.filter((p) => p.space === s.id)), offline: s.machine != null && down.has(s.machine) }));
+  for (const r of rooms) label(r.people);
+  return { rooms, people };
+}
+
+/** Desk name: the pane's name, a tab someone named, what the agent says it's doing, its program. */
+export function deskName(p) {
+  if (p.pane_name) return p.pane_name;
+  if (p.tab_name && !/^\d+$/.test(p.tab_name)) return p.tab_name;
+  const title = clean(p.title);
+  const telling = title && title !== p.address && title !== p.program?.name && title.toLowerCase() !== p.program?.key;
+  return telling ? title : p.program?.name || p.address;
+}
+
+/** Names a room's desks (`p.label`): desks that would read the same get their tab's number,
+ *  or their place when they share a tab. Tooltips and toasts use the same names. */
+function label(people) {
+  const names = people.map(deskName);
+  people.forEach((p, i) => {
+    const mates = people.filter((_q, j) => names[j] === names[i]);
+    if (mates.length < 2) { p.label = names[i]; return; }
+    const byTab = new Set(mates.map((q) => q.tab_index)).size === mates.length;
+    p.label = `${names[i]} ${byTab ? p.tab_index : mates.indexOf(p) + 1}`;
+  });
 }
 
 export function duration(ms) {
@@ -121,11 +142,13 @@ export function duration(ms) {
 const FOLDED = "office.folded";
 export const foldedRooms = () => shared(FOLDED) ?? {};
 
-/** Folds a room, or unfolds it; rooms that are gone are forgotten on the way. */
+/** Folds a room, or unfolds it; rooms that are gone are forgotten on the way (only once
+ *  every machine has loaded: a room on one still loading isn't gone). */
 export function toggleFold(id) {
   const here = new Set((DEMO ? demoSpaces() : spaces()).map((s) => s.id));
+  const settled = DEMO || (machines() ?? []).every((m) => m.layout === "ready");
   const was = foldedRooms();
-  const next = Object.fromEntries(Object.entries(was).filter(([k, v]) => v && k !== id && here.has(k)));
+  const next = Object.fromEntries(Object.entries(was).filter(([k, v]) => v && k !== id && (!settled || here.has(k))));
   if (!was[id]) next[id] = true;
   setShared(FOLDED, next);
 }

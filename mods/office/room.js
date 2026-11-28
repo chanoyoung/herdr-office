@@ -10,7 +10,7 @@ import {
   PROPS, daylight, gradient, lookOf, whiteboard, sparkles,
 } from "./art.js";
 import { buddy, growth, SEAT_W, SEAT_H } from "./buddies.js";
-import { topStatus, duration, clean, toggleFold } from "./data.js";
+import { topStatus, duration, clean, toggleFold, deskName } from "./data.js";
 import { formatTokens } from "./tokens.js";
 import { openMenu } from "./menu.js";
 
@@ -31,19 +31,13 @@ function stateText(status, ms) {
   return status === "done" ? `${word} ${duration(ms)} ago` : `${word} for ${duration(ms)}`;
 }
 
-/** Desk name: the pane's name, a tab someone named, what the agent says it's doing, its program. */
-export function deskName(p) {
-  if (p.pane_name) return p.pane_name;
-  if (p.tab_name && !/^\d+$/.test(p.tab_name)) return p.tab_name;
-  const title = clean(p.title);
-  const telling = title && title !== p.address && title !== p.program?.name && title.toLowerCase() !== p.program?.key;
-  return telling ? title : p.program?.name || p.address;
-}
-
 const menu = openMenu;
+/** An agent's desk name as the room shows it (numbered when two would read the same). */
+const nameOf = (p) => p.label ?? deskName(p);
+const seatMenu = (p, space) => ({ menu: "seat", terminal: p.address, pane: p.pane, pinned: p.pinned, space: space?.id, machine: space?.machine ?? null });
 
 /** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent. */
-export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null, label = null } = {}) {
+export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null } = {}) {
   const P = painter(s);
   const status = who?.status;
   const chair = mix(t.surface, "#6b7a99", 0.3);
@@ -74,7 +68,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .children(b.back)
     .child(b.laptop ? laptop(t, s, who.program, status, 34, 59) : closedLaptop(s, 58, 72))
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67)))
-    .children(desk(t, s, label ?? (intern ? who.title : deskName(who)), { focused: who.focused, pinned: who.pinned }))
+    .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
     .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
@@ -97,10 +91,9 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   }
 
   // A helper with a terminal of its own can be peeked at; one inside its boss shows in the boss's pane.
-  const seatMenu = (p) => ({ menu: "seat", terminal: p.address, pane: p.pane, pinned: p.pinned, space: space?.id, machine: space?.machine ?? null });
   const tip = intern
-    ? `${who.title}\nHelping ${boss ? deskName(boss) : "its boss"} · ${WORD[status] ?? status}`
-    : `${deskName(who)} · ${who.program?.name ?? ""} · ${stateText(status, who.stateSince ? now - who.stateSince : null)}\n` +
+    ? `${who.title}\nHelping ${boss ? nameOf(boss) : "its boss"} · ${WORD[status] ?? status}`
+    : `${nameOf(who)} · ${who.program?.name ?? ""} · ${stateText(status, who.stateSince ? now - who.stateSince : null)}\n` +
       `Stage ${grow.stage}/7 · ${grow.byTokens ? `${formatTokens(who.tokens)} tokens` : `${who.turn ?? 0} turns`}` +
       (grow.next == null ? " · fully grown" : ` · next at ${grow.byTokens ? formatTokens(grow.next) : `${grow.next} turns`}`);
   return el
@@ -110,9 +103,9 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
       if (!live) return;
-      if (!intern) menu(seatMenu(who));
+      if (!intern) menu(seatMenu(who, space));
       else if (who.terminal) menu({ menu: "intern", terminal: who.address });
-      else if (boss) menu(seatMenu(boss));
+      else if (boss) menu(seatMenu(boss, space));
     })
     .on_click(() => {
       if (!live) return;
@@ -123,7 +116,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
 }
 
 /** A small desk standing in for the helpers beyond MAX_INTERNS: a dot for each, and their names on hover. */
-function crowd(t, s, boss, rest, { live = true } = {}) {
+function crowd(t, s, boss, rest, { live = true, space = null } = {}) {
   const P = painter(s);
   return div()
     .id(`crowd-${boss.address}`)
@@ -136,25 +129,20 @@ function crowd(t, s, boss, rest, { live = true } = {}) {
     .cursor_pointer()
     .tooltip(rest.map((k) => `${k.title} · ${WORD[k.status] ?? k.status}`).join("\n"))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) menu(seatMenu(boss, space)); })
     .on_click(() => { if (live) run("pane.focus", { pane: boss.pane }); });
 }
 
 /** Items on a room's floor in order, with their widths in office units. */
 function floorItems(t, s, cast, room, opts, inner) {
   const items = [];
-  // Desks that would read the same get their tab's number, or their place when they share a tab.
-  const names = room.people.map(deskName);
-  const same = (n) => names.filter((m) => m === n).length;
-  room.people.forEach((p, i) => {
-    const mates = room.people.filter((q, j) => names[j] === names[i]);
-    const byTab = new Set(mates.map((q) => q.tab_index)).size === mates.length;
-    const label = same(names[i]) < 2 ? names[i] : `${names[i]} ${byTab ? p.tab_index : mates.indexOf(p) + 1}`;
-    items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space, label }) });
+  for (const p of room.people) {
+    items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space }) });
     // A busy agent's helpers beyond a few share one desk.
     const shown = p.interns.length > MAX_INTERNS ? p.interns.slice(0, MAX_INTERNS - 1) : p.interns;
     for (const k of shown) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true, boss: p, space: room.space }) });
-    if (shown.length < p.interns.length) items.push({ w: SEAT_W * INTERN, el: crowd(t, s * INTERN, p, p.interns.slice(shown.length), opts) });
-  });
+    if (shown.length < p.interns.length) items.push({ w: SEAT_W * INTERN, el: crowd(t, s * INTERN, p, p.interns.slice(shown.length), { ...opts, space: room.space }) });
+  }
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
   // A prop only where the last row has room for it: it never makes the room taller.
   const widths = items.map((i) => i.w);
@@ -262,8 +250,9 @@ function dropMark(el, t, id, drag) {
 
 /** A room (`r`: space, people, offline). `git(spaceId)`: the space's checkout, `{ kind: "main" | "linked" | null, ahead, behind }` or null
  *  (kind is asked when its menu opens; ahead/behind show on the name plate).
- *  `folded`: only its wall, the door shut. `drag`: a room being dragged (office.js), or null. */
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null } = {}) {
+ *  `folded`: only its wall, the door shut. `drag`: a room being dragged (office.js), or null.
+ *  `floorSelects`: whether clicking the bare floor goes to the space. */
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, floorSelects = true } = {}) {
   const W = roomPx / s;
   const floorC = mix(t.surface, WOOD, 0.16);
   const P = painter(s);
@@ -294,8 +283,9 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .border(r.space.active ? 2 : 1)
     .border_color(r.space.active ? t.accent : t.border)
     .bg(floorC)
-    // The floor between desks goes to the room too (a press that moves still drags a window).
-    .on_click(select)
+    // The floor between desks goes to the room too, in the sidebar: in a window a press there
+    // drags the window, and letting go would count as a click.
+    .when(floorSelects, (e) => e.on_click(select))
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(r.space, ev, cx)))
     .child(w.el.child(w.door).child(w.plate));
