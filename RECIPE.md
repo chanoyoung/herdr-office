@@ -91,10 +91,15 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
   a desk. A room: Go to room, Hire an agent, New tab, New worktree and Open worktree (in
   a git checkout), Remove worktree (in a linked worktree), Fold/Unfold room, Rename room,
   Close room (Herdr asks first). Worktree items open Herdr's `worktree` dialog
-  (`{space, action}`); each copy learns which rooms are checkouts with `git rev-parse`
-  in the room's place (its first terminal's live folder), again only when that moves, and
-  asks `git rev-list --left-right --count HEAD...@{upstream}` there at most once a minute
-  (both from the 30 s timer, never from render).
+  (`{space, action}`). The copies share one record of which rooms are checkouts, asked in
+  the room's place (its first terminal's live folder) when a room appears and again only
+  when that place moves: `git rev-parse --path-format=absolute --git-dir --git-common-dir`
+  (a worktree's git folder differs from the shared one, a submodule's doesn't). Each git
+  room is asked `git rev-list --left-right --count HEAD...@{upstream}` at most once a
+  minute. Git runs from the 30 s timer, and from render only when the set of rooms changes.
+- The sidebar copy keeps each worktree room right under its repo's own room with
+  `space.move`, as the spaces list does (a dragged worktree room goes back; its repo's
+  room takes it along).
 - Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, folder,
   argv}` in the room's place (without `folder`, tab.new starts in the focused terminal's).
 - A status chip goes to the next agent in that state after the focused one, so clicking
@@ -144,7 +149,7 @@ opens as a floating window from the palette, or fills the sidebar of the Office 
 - The cast pictures are the Shimnanyong watch face's own art at half size (1 px per art
   unit); cast.js carries their sizes and face spots.
 - Shown copies refresh on every live-data change: keep render cheap (no file reads there;
-  the git lookups are spawned from render only for rooms that moved).
+  git runs from the timer, and from render only when rooms come or go).
 - `records` on a terminal is not in `herdr.d.ts`: read it defensively (an object of
   `{ app, state, title }`); an entry goes away when its helper finishes.
 - A popup opens at the pointer only from a pointer event; to look at a menu from a

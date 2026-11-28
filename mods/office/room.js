@@ -273,7 +273,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
   const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null, folded });
 
   w.plate
-    .tooltip(drag ? `${r.space.name || "~"} · click to go there, drag to move the room` : r.space.name || "~")
+    .tooltip([r.space.name || "~", git?.(r.space.id)?.kind === "linked" ? "a worktree" : null, drag ? "click to go there, drag to move the room" : null].filter(Boolean).join(" · "))
     .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); drag?.start(r.space); })
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .on_click(select);

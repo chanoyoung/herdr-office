@@ -16,7 +16,8 @@ glance who is busy, who is waiting for you and who is done.
 - **Helpers** sit beside their boss at little intern desks: Claude Code's own sub-agents
   (the Task tool) while they work, and terminals an agent started with `hc run`. A helper
   stuck on a question lights up the whole room.
-- **Drag a room by its name plate** (or a door in the narrow rail) to reorder spaces.
+- **Drag a room by its name plate** (or a door in the narrow rail) to reorder spaces;
+  worktree rooms stay right under their repo's room.
 - **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
   agents sit at the front.
 - Name plates show the branch and commits not pushed (↑) or pulled (↓) yet. Rooms on a

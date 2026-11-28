@@ -7,7 +7,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, notify, window as appWindow } from "herdr";
 import { meter, formatTokens, keyOf } from "./tokens.js";
-import { Checkouts } from "./git.js";
+import { checkouts } from "./git.js";
 import { growth } from "./buddies.js";
 import { snapshot, foldedRooms } from "./data.js";
 import { room, doorway, deskName, WORD } from "./room.js";
@@ -35,7 +35,8 @@ export default class Office {
     this.width = this.sidebar ? 300 : 760;
     this.meter = meter();
     this.scroll = ScrollHandle.new();
-    this.checkouts = new Checkouts();
+    this.checkouts = checkouts();
+    this.arranging = null; // { key, at }: the worktree moves last sent
     this.revealed = null;
     this.dragging = null; // { from, machine, over }: a room being dragged by its name plate
     this.stamps = new Map();
@@ -169,6 +170,37 @@ export default class Office {
       .when(Boolean(overlay), (e) => e.child(this.button(t, "office-close", "×", "Close", () => closeOverlay(overlay))));
   }
 
+  // Worktree rooms sit right under their repo's own room, as the spaces list keeps them
+  // (only the sidebar copy, which stands in for that list). The same moves go out again
+  // only after the last ones had time to land.
+  arrange() {
+    const sp = spaces();
+    const info = (s) => this.checkouts.info(s.id);
+    const repo = (s) => (info(s)?.repo ? `${s.machine ?? ""}|${info(s).repo}` : null);
+    const mains = new Set(sp.filter((s) => info(s)?.kind === "main").map(repo));
+    const nested = (s) => info(s)?.kind === "linked" && mains.has(repo(s));
+    const out = [];
+    const placed = new Set();
+    for (const s of sp) {
+      if (nested(s)) continue;
+      out.push(s.id);
+      if (info(s)?.kind !== "main" || placed.has(repo(s))) continue;
+      placed.add(repo(s));
+      for (const k of sp) if (nested(k) && repo(k) === repo(s)) out.push(k.id);
+    }
+    const order = sp.map((s) => s.id);
+    if (order.every((id, i) => id === out[i])) { this.arranging = null; return; }
+    const key = JSON.stringify([order, out]);
+    if (this.arranging?.key === key && Date.now() - this.arranging.at < 5000) return;
+    this.arranging = { key, at: Date.now() };
+    for (let i = 0; i < out.length; i++) {
+      const from = order.indexOf(out[i]);
+      if (from === i) continue;
+      run("space.move", { id: out[i], index: i + 1 });
+      order.splice(i, 0, order.splice(from, 1)[0]);
+    }
+  }
+
   // Rooms move as rows in the spaces list do: press a name plate (a door in the rail), drag
   // it over another room of the same machine and let go; a line shows where it will land.
   drag(rooms, axis) {
@@ -290,9 +322,13 @@ export default class Office {
     const cast = castOf();
     const now = new Date();
     this.stamp(people, now.getTime());
+    // A new room is asked which checkout it is right away, not at the next tick.
+    const ids = rooms.map((r) => r.space.id).join(" ");
+    if (ids !== this.roomIds && !DEMO && !checking()) { this.roomIds = ids; this.checkouts.update(spaces(), cx); }
     this.celebrate(people);
 
     if (this.sidebar && !DEMO && !checking()) {
+      this.arrange();
       // alt-up/down and agent.select follow the office's order when it replaces the agents list.
       // Pinned agents come first, as in the agents list; then rooms top to bottom.
       const order = rooms.flatMap((r) => r.people.map((p) => p.address));
