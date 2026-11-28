@@ -105,14 +105,18 @@ export function seat(t, s, cast, who, { live = true, intern = false, now = Date.
 }
 
 /** Items on a room's floor in order, with their widths in office units. */
-function floorItems(t, s, cast, room, opts) {
+function floorItems(t, s, cast, room, opts, inner) {
   const items = [];
   for (const p of room.people) {
     items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space }) });
     for (const k of p.interns) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true }) });
   }
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
-  items.push({ w: PROP_W, el: prop(t, s, PROPS[hash(room.space.id) % PROPS.length]) });
+  // A prop only where the last row has room for it: it never makes the room taller.
+  const widths = items.map((i) => i.w);
+  if (rowsOf([...widths, PROP_W], inner) === rowsOf(widths, inner)) {
+    items.push({ w: PROP_W, el: prop(t, s, PROPS[hash(room.space.id) % PROPS.length]) });
+  }
   return items;
 }
 
@@ -179,7 +183,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date() } = 
   const W = roomPx / s;
   const inner = W - FLOOR_PAD * 2;
   const opts = { live, now: now.getTime() };
-  const items = floorItems(t, s, cast, r, opts);
+  const items = floorItems(t, s, cast, r, opts, inner);
   const rows = rowsOf(items.map((i) => i.w), inner);
   const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
   const floorC = mix(t.surface, WOOD, 0.16);
