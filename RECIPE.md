@@ -44,11 +44,12 @@ status bar names who has waited longest for you and counts today's tokens.
   none, the window's buttons.
 - **Pane headers** (30 px, `background`, a line on the terminal side): for an agent, a
   20 px head, the desk's name (medium), a status chip tinted with its color ("Working · 12m",
-  "Needs you · 3m", "Done 2m ago", "Idle"), the model on a
-  faint pill ("Opus 5.5"), the context of its last request ("131k context", `muted`) and the
-  tokens used ("149M used", `dim`), or the finished turns when they aren't counted, "2 helpers" (red when one needs you), then the folder
-  (`~` for home) and branch in `dim`. Narrower than 460 px the model, context and tokens go, under 360 px the
-  helpers. Other panes look as Herdr's own header: icon, name, folder.
+  "Needs you · 3m", "Done 2m ago", "Idle"), the model and its
+  effort on a faint pill ("Opus 5.5 high", the effort in `dim`), a 40 × 4 px gauge of the
+  context (see the desk's) with "460k / 500k" (`muted`) and the tokens used ("52M used",
+  `dim`), or the finished turns when they aren't counted, "2 helpers" (red when one needs
+  you), then the folder (`~` for home) and branch in `dim`. Narrower than 460 px the session
+  bit goes, under 360 px the helpers. Other panes look as Herdr's own header: icon, name, folder.
 - **Status bar** (28 px, `chrome`, 11.8 px `muted`): the shown room's machine ("This
   computer") and branch; a divider; while someone needs you, a `blocked` pill "Needs you:
   review PR 42 in Lab · 3m +1" (the longest waiting, its room when not the shown one, how
@@ -73,7 +74,11 @@ status bar names who has waited longest for you and counts today's tokens.
     laptop seen from behind with the agent program's icon on the lid, a wooden desk with
     a name plate (pane name, else a named tab, else the agent's own title, else its
     program; desks that would read the same get their tab's number, or their place when
-    they share a tab), a chip beside the laptop counting how long it has been
+    they share a tab), a thin gauge along the desk's foot (76 × 3 units, not for the
+    Doodles cast) showing how full the context is: of the auto-compact window Claude Code's
+    settings give its model, else of the model's window (1M from the 4.6 models on, Haiku
+    from 5; 200k before), in `accent`, `ansi3` from 70 %, `blocked` from 90 %; a chip beside
+    the laptop counting how long it has been
     working ("12m", `popover`) or waiting for you (in `blocked`), sometimes a steaming mug;
   - interns at small desks (62 %) right after their boss: terminals it started (`hc run`,
     a `parent` with no pane; named by `name`, else a title that says more than the
@@ -156,8 +161,9 @@ status bar names who has waited longest for you and counts today's tokens.
   lists its spaces).
 - The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,
   then rooms top to bottom.
-- Hovering a desk shows name, program, status with its clock, then the model, context,
-  tokens used (or turns) and helpers out, and the last thing the person typed to it
+- Hovering a desk shows name, program, status with its clock, then the model and
+  effort, the context ("460k of 500k context (92%) before auto-compact"), tokens used (or
+  turns) and helpers out, and the last thing the person typed to it
   ("Last asked: …"); an intern shows its task and whom it helps.
 - **Tab bar:** a tab works as in Herdr's tab bar: click selects, pressing one tab and
   letting go over another moves it there (`tab.move`), double-click renames, right-click
@@ -165,11 +171,11 @@ status bar names who has waited longest for you and counts today's tokens.
   show the side panel (remembered per room in the mod's `localStorage`, as Herdr's tab bar
   does). The name plate opens the room's menu (left or right click). Lamps breathe while
   working (opacity 0.35..1, 1.6 s) and blink when someone needs you (0.7 s). Hovering a tab
-  lists its agents (program, status and clock, model, context and tokens) and helpers.
+  lists its agents (program, status and clock, model and effort, context and tokens) and helpers.
 - **Pane header:** click focuses the pane; hover shows split right, split down, zoom and
-  close; the session's tooltip gives the model id, the exact context and tokens, the
-  finished turns and the last ask; clicking
-  the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
+  close; the session's tooltip gives the model id and effort, the exact context with its share of
+  the limit and where the limit comes from, the exact tokens, the finished turns and the
+  last ask; clicking the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
 - **Status bar:** the Needs you pill goes to the longest waiting (`pane.focus`, or
   `agent.focus` for a helper), the next click to the next one; each count walks its agents
   as the office's chips do; the palette key opens the palette. Only reachable rooms count.
@@ -214,10 +220,13 @@ status bar names who has waited longest for you and counts today's tokens.
 - Tokens: terminal `foreground.pid` → `~/.claude/sessions/<pid>.json` (sessionId, cwd) →
   `~/.claude/projects/<cwd with non-alphanumerics as ->/<sessionId>.jsonl`; sum `usage`
   once per message id, scanning only what was appended since the last read. The newest
-  reply whose `model` isn't `<synthetic>` gives the model and the context (its input + cache
-  writes + cache reads); the newest user line that isn't meta, a tool result or a slash
+  reply whose `model` isn't `<synthetic>` gives the model, its effort (`perTurnEffort`, else
+  the line's last `effort`) and the context (its input + cache writes + cache reads); the
+  limit is `autoCompactWindow` from `~/.claude/settings.json`, then the session folder's
+  `.claude/settings.json` and `settings.local.json` (`modelSettings[model]` first, later
+  files winning), else the model's window; the newest user line that isn't meta, a tool result or a slash
   command (`<…>`) is the last ask (cut to 160 characters). They sit beside the total in each
-  `office.tokens` entry (`model`, `context`, `asked`).
+  `office.tokens` entry (`model`, `effort`, `context`, `limit`, `limitBy`, `asked`).
 
 ## Watch out
 
@@ -252,8 +261,8 @@ status bar names who has waited longest for you and counts today's tokens.
 - The window opens from the palette and lists every space as a room with its agents.
 - An agent switching working → blocked → done → idle changes pose and bubble within a
   second (try `scripts/fake-agent.sh cycle`).
-- A Claude Code agent's desk tooltip shows its model, context and tokens, and its buddy's
-  stage matches the ladder.
+- A Claude Code agent's desk shows a context gauge, its tooltip the model, effort,
+  context and tokens, and its buddy's stage matches the ladder.
 - Clicking a desk focuses that agent; right-clicking opens its menu.
 - The Office layout shows the rooms in the sidebar; dragging it under 160 px shows doors.
 - A Claude Code agent running the Task tool gets an intern desk per helper while it works.
@@ -263,6 +272,7 @@ status bar names who has waited longest for you and counts today's tokens.
 - In the Office layout the tab bar shows the room's plate and a head per agent tab; a tab
   whose agent needs you is tinted red with its waiting time, and the status bar's Needs
   you pill goes to it.
-- Each agent pane's header shows its head, status chip, model, context, tokens and helpers.
+- Each agent pane's header shows its head, status chip, model and effort, context gauge,
+  tokens and helpers.
 - Files and Changes still open the side panel, and switching rooms restores each room's.
 - `herdr-app check mods/office` passes.

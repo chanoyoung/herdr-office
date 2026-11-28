@@ -28,9 +28,10 @@ glance who is busy, who is waiting for you and who is done.
 - In the **Office layout** the whole window joins in: the **tab bar** shows the room's
   name plate (click for its menu) and its desks, each tab with its agent's buddy, a
   status lamp and how long it has waited for you (those tabs turn red); each **pane
-  header** shows who sits there, their status and for how long, the model, how big the
-  session's context is and the tokens it used, and their helpers; the **status bar** names whoever has waited longest
-  for you (click to go there, again for the next), counts the rest and adds up the tokens
+  header** shows who sits there, their status and for how long, the model and its
+  effort, a gauge of how full the context is (of Claude Code's auto-compact window, else
+  the model's) and the tokens used, and their helpers; the **status bar** names whoever has
+  waited longest for you (click to go there, again for the next), counts the rest and adds up the tokens
   your Claude Code agents used today. While someone waits, the window's title (and the
   macOS Dock badge) says how many need you.
 - Windows show the real time of day; rooms get a plant, shelf, cooler or lamp.
