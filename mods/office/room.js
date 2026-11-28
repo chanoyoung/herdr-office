@@ -20,6 +20,7 @@ export const FLOOR_PAD = 10;
 const INTERN = 0.62;
 const PROP_W = 44;
 const FOLDED_DOTS = 6;
+const MAX_INTERNS = 5;
 
 export const WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 
@@ -42,7 +43,7 @@ export function deskName(p) {
 const menu = openMenu;
 
 /** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent. */
-export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null } = {}) {
+export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null, label = null } = {}) {
   const P = painter(s);
   const status = who?.status;
   const chair = mix(t.surface, "#6b7a99", 0.3);
@@ -73,7 +74,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .children(b.back)
     .child(b.laptop ? laptop(t, s, who.program, status, 34, 59) : closedLaptop(s, 58, 72))
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67)))
-    .children(desk(t, s, intern ? who.title : deskName(who), { focused: who.focused, pinned: who.pinned }))
+    .children(desk(t, s, label ?? (intern ? who.title : deskName(who)), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s)))
     .child(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
@@ -121,13 +122,39 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     });
 }
 
+/** A small desk standing in for the helpers beyond MAX_INTERNS: a dot for each, and their names on hover. */
+function crowd(t, s, boss, rest, { live = true } = {}) {
+  const P = painter(s);
+  return div()
+    .id(`crowd-${boss.address}`)
+    .relative().w(SEAT_W * s).h(SEAT_H * s).flex_none().rounded(14 * s)
+    .hover((e) => e.bg(alpha(t.foreground, 0.06)))
+    .children(desk(t, s, `+${rest.length}`))
+    .child(h_flex().absolute().left(10 * s).top(66 * s).w(84 * s).justify_center().gap(4 * s)
+      .children(rest.slice(0, 7).map((k) => div().size(8 * s).flex_none().rounded_full().bg(t[k.status] ?? t.dim)
+        .when(k.status === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))))
+    .cursor_pointer()
+    .tooltip(rest.map((k) => `${k.title} · ${WORD[k.status] ?? k.status}`).join("\n"))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click(() => { if (live) run("pane.focus", { pane: boss.pane }); });
+}
+
 /** Items on a room's floor in order, with their widths in office units. */
 function floorItems(t, s, cast, room, opts, inner) {
   const items = [];
-  for (const p of room.people) {
-    items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space }) });
-    for (const k of p.interns) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true, boss: p, space: room.space }) });
-  }
+  // Desks that would read the same get their tab's number, or their place when they share a tab.
+  const names = room.people.map(deskName);
+  const same = (n) => names.filter((m) => m === n).length;
+  room.people.forEach((p, i) => {
+    const mates = room.people.filter((q, j) => names[j] === names[i]);
+    const byTab = new Set(mates.map((q) => q.tab_index)).size === mates.length;
+    const label = same(names[i]) < 2 ? names[i] : `${names[i]} ${byTab ? p.tab_index : mates.indexOf(p) + 1}`;
+    items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space, label }) });
+    // A busy agent's helpers beyond a few share one desk.
+    const shown = p.interns.length > MAX_INTERNS ? p.interns.slice(0, MAX_INTERNS - 1) : p.interns;
+    for (const k of shown) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true, boss: p, space: room.space }) });
+    if (shown.length < p.interns.length) items.push({ w: SEAT_W * INTERN, el: crowd(t, s * INTERN, p, p.interns.slice(shown.length), opts) });
+  });
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
   // A prop only where the last row has room for it: it never makes the room taller.
   const widths = items.map((i) => i.w);
