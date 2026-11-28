@@ -30,6 +30,18 @@ function internTitle(t) {
   return t.template || t.program?.name || t.address;
 }
 
+/** A terminal's parent's address. Herdr gives it with the app's machine names, or bare for this
+ *  computer, when it can map it; otherwise it stays as the child's core reported it, bare too.
+ *  Terminal ids are small counters, so a bare id can name a terminal on both: for a child on
+ *  another machine, one on its machine comes first, then one here, else it is taken to be there. */
+function parentOf(t, term) {
+  const a = t?.parent;
+  const slash = t?.address?.lastIndexOf("/") ?? -1;
+  if (!a || slash < 0 || a.includes("/")) return a || null;
+  const there = t.address.slice(0, slash + 1) + a;
+  return term.has(there) || !term.has(a) ? there : a;
+}
+
 export function snapshot(meter = null) {
   const sp = DEMO ? demoSpaces() : spaces();
   const ag = DEMO ? demoAgents() : agents();
@@ -58,13 +70,9 @@ export function snapshot(meter = null) {
     // Only helpers: something that reports a status or is an agent program, and has no pane
     // of its own (a kept one carries the space label). A dev server started with hc isn't one.
     if (!(t.status || t.report || t.program?.agent) || t.labels?.["herdr.space"]) continue;
-    // Hang it under its nearest ancestor that has a desk. A bare parent is a terminal on this
-    // computer; one Herdr couldn't map stays as the child's core reported it, also bare, so a
-    // bare id this computer doesn't have lives on the child's machine.
-    const machine = t.address.includes("/") ? t.address.slice(0, t.address.lastIndexOf("/") + 1) : "";
-    const qualify = (a) => (a && machine && !a.includes("/") && !term.has(a) ? machine + a : a);
-    let up = qualify(t.parent);
-    for (let i = 0; up && !byAddress.has(up) && i < 8; i++) up = qualify(term.get(up)?.parent);
+    // Hang it under its nearest ancestor that has a desk (each parent read against its own child).
+    let up = parentOf(t, term);
+    for (let i = 0; up && !byAddress.has(up) && i < 8; i++) up = parentOf(term.get(up), term);
     const boss = byAddress.get(up);
     if (!boss) continue;
     boss.interns.push({
