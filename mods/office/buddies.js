@@ -187,9 +187,10 @@ const FACE = {
 export function portrait(cast, t, px, who) {
   const box = div().relative().size(px).flex_none().overflow_hidden();
   if (cast === "doodles") {
-    // The 44-unit head and its ears above it (a cat's 4 units, a bunny's 14), held still.
+    // The 44-unit head and what rises above it (a cat's ears 4 units, a bunny's 14, a beanie's
+    // pompom 3), held still.
     const look = lookOf(who.address);
-    const above = look.ears === "bunny" ? 14 : look.ears === "cat" ? 4 : 0;
+    const above = Math.max(look.ears === "bunny" ? 14 : look.ears === "cat" ? 4 : 0, look.wear === "beanie" ? 3 : 0);
     const size = 44 + above + 2;
     return box.child(head(px / size, look, who.status, (size - 44) / 2, above + 1, true));
   }
