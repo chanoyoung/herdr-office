@@ -135,7 +135,7 @@ export function deskName(p) {
 }
 
 /** Names a room's desks (`p.label`): desks that would read the same get their tab's number,
- *  or their place when they share a tab. Tooltips and toasts use the same names. */
+ *  or their place when they share a tab. Tooltips use the same names. */
 function label(people) {
   const names = people.map(deskName);
   people.forEach((p, i) => {

@@ -5,8 +5,8 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, notify, window as appWindow } from "herdr";
-import { meter, formatTokens, keyOf } from "./tokens.js";
+import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, window as appWindow } from "herdr";
+import { meter, keyOf } from "./tokens.js";
 import { checkouts } from "./git.js";
 import { growth, portrait } from "./buddies.js";
 import { snapshot, foldedRooms, deskName, stamp, targets, nextTarget, visit, queue, sinceOf, duration, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
@@ -361,8 +361,8 @@ export default class Office {
     if (at >= 0) this.scroll.scroll_to_item(at);
   }
 
-  // When a buddy grows a stage: one toast (copies share what they've seen through
-  // shared state, so a window and a sidebar don't both tell) and sparkles on its desk.
+  // When a buddy grows a stage, its desk sparkles for a minute (copies share what they've
+  // seen through shared state, so a window and a sidebar agree).
   // Buddies are known by terminal (address and start time): an address can come back as
   // someone new. One seen for the first time, or switching from turns to tokens once its
   // log is read, is only noted; a stage that drops (a count that failed for a moment) is
@@ -383,13 +383,6 @@ export default class Office {
       } else if (g.stage > before.stage) {
         seen[key] = { stage: g.stage, byTokens: g.byTokens, at: Date.now() };
         changed = true;
-        notify({
-          title: g.stage === 1 ? `${p.label ?? deskName(p)} hatched!` : `${p.label ?? deskName(p)} grew to stage ${g.stage}`,
-          body: g.byTokens ? `${formatTokens(p.tokens)} tokens in ${p.space_name}` : `${p.turn} turns in ${p.space_name}`,
-          level: "success",
-          timeout: 6000,
-          action: { name: "pane.focus", args: { pane: p.pane } },
-        });
       }
       p.grewAt = seen[key].at;
     }

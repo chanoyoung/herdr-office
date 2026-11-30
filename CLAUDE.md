@@ -47,7 +47,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
   herdr-app do space.rename '{"id":"officelab","name":"Lab A"}'
   ```
   `--no-notify`가 없으면 부모(띄운 에이전트)에게 알림이 간다. 다 쓰면 `hc get <t> --json`의 argv가 `fake-agent.sh`인 것만 `hc kill`한다(마지막 터미널이 꺼지면 스페이스도 닫힌다).
-  라벨 없이 띄우면 띄운 에이전트의 하위 에이전트, 곧 그 책상 옆의 인턴이 된다. turn은 순환 한 바퀴에 조금씩 늘어 몇 분이면 몇 단계 자란다(성장 알림도 뜬다).
+  라벨 없이 띄우면 띄운 에이전트의 하위 에이전트, 곧 그 책상 옆의 인턴이 된다. turn은 순환 한 바퀴에 조금씩 늘어 몇 분이면 몇 단계 자란다.
   예전에는 hc로 띄운 bash에 `/usr/bin`이 없어 `sleep`이 실패하고 무한 루프로 CPU를 태웠다. 스크립트가 PATH를 채우니 지우지 않는다.
 - **Claude Code 서브에이전트(인턴):** Claude Code는 Task/Agent 도구로 돌리는 하위 에이전트를 자기 터미널의 `terminals()[i].records`(`{ id: { app, state, title } }`, `herdr.d.ts`에 없음)에 올리고 끝나면 지운다.
   이 세션에서 서브에이전트를 띄우면 그대로 내 책상 옆에 인턴으로 앉으니 그것으로 시험한다.
@@ -75,7 +75,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | `mods/office/tabs.js` | 탭 바(Herdr `tabs`를 옮겨 왔다: 클릭, 끌어 옮기기, 두 번 눌러 이름 바꾸기, 우클릭 메뉴, 휠, +, Files/Changes와 방별 패널 기억(모드의 `localStorage`), 창 버튼, macOS 신호등 여백). 앞에 방 이름표(누르면 방 메뉴), 탭마다 가장 급한 에이전트의 얼굴(`portrait`)·책상 이름·인턴 수·상태 등(`lamp`)·기다린 시간, 기다리는 탭은 붉게. `lamp`, `about`(툴팁 한 줄)을 내보낸다 |
 | `mods/office/status.js` | 상태 표시줄(Herdr `workspace-status`를 옮겨 왔다): 기기·브랜치, 가장 오래 기다린 에이전트(누르면 그리로, 다시 누르면 다음), 끝남·일함·쉼 수(누르면 차례로), 오늘 토큰(`today`), 팔레트 키. 30초 타이머에서 계량기(`meter().refresh`)와 `markToday`. 기다리는 수를 창 제목과 macOS Dock 배지에 바뀔 때만 적고(`tell`), 닫힐 때 되돌린다 |
 | `mods/office/pane.js` | 패인 머리(Herdr `pane`을 옮겨 왔다: 누르면 focus, 올리면 나누기·확대·닫기). 에이전트면 얼굴, 책상 이름, 상태 칩과 시간, 모델과 effort, 컨텍스트 게이지와 "460k / 500k", 쓴 토큰(못 세면 turn. 툴팁에 정확한 값, 한도 대비 %, 마지막 요청), 인턴 수(누르면 가장 급한 인턴 peek), 폴더·브랜치. 460px 미만이면 이 세션 정보, 360px 미만이면 인턴을 뺀다 |
-| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 책상 필터(`filters`: All·Pinned·Waiting. 사이드바에서는 머리글 아래 한 줄. 남는 책상이 없는 방은 흐린 벽만, 그 문은 All로), 대기 줄(`waitLine`: 기다리는 에이전트의 얼굴을 needs you → done, 오래 기다린 순으로. 누르면 그리로), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 성장 알림(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
+| `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 책상 필터(`filters`: All·Pinned·Waiting. 사이드바에서는 머리글 아래 한 줄. 남는 책상이 없는 방은 흐린 벽만, 그 문은 All로), 대기 줄(`waitLine`: 기다리는 에이전트의 얼굴을 needs you → done, 오래 기다린 순으로. 누르면 그리로), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 성장 반짝임(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
 | `mods/office/room.js` | 방 하나: 벽(이름표, 창문, 시계, 화이트보드, 문과 불빛. 문을 누르면 방이 접힌다), 바닥(널빤지, 빛), 책상(`seat`, 일한·기다린 시간 칩, 발치의 컨텍스트 게이지), 인턴 책상과 "+N" 책상(`crowd`), 소품, 드롭 표시(`dropMark`). 필터가 남긴 책상만 바닥에(`shown`), 하나도 없으면 벽만(`screened`) |
 | `mods/office/buddies.js` | 캐릭터 두 벌: Ilhaeyong(그림, 기본)과 Doodles(상자로 그림). 상태별 자세, 성장 단계(`growth`), 탭·패인 머리용 작은 얼굴(`portrait`: 머리 꼭대기부터 책상 가장자리 조금 아래까지, 알은 통째로. 움직이지 않는다) |
 | `mods/office/art.js` | 그리기 도구: 색 섞기, 오피스 단위 painter, `paint_path` 도형·그라데이션, 그림 놓기(`pic`), 창문(`windowArt`), 시계, 노트북, 책상, 소품, 색종이, 반짝이, 화이트보드. 그림 위에 글자·상태 색·움직임을 얹는다 |
@@ -108,7 +108,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 - **팝업 높이는 `menu.js`의 `ROWS`·`TITLED`에서 계산한다.** 메뉴 항목을 더하면 거기도 고친다.
   팝업은 내용 높이로 잡히므로 `size_full`·`flex_1`에 기대지 않는다(목록 높이가 0이 되어 제목만 보이고 아무것도 눌리지 않았다). 목록은 `h(31 * 줄 수)`로 제 높이를 갖는다.
   창으로 띄워 볼 때 `height`를 빼면 팝업처럼 내용 높이로 그려진다.
-- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 알림용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`), `office.today`(오늘 토큰의 기준점, `{ day, base: { 주소@created_ms: 토큰 } }`), `office.filter`(책상 필터: `all`, `pinned`, `waiting`).
+- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 반짝임용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`), `office.today`(오늘 토큰의 기준점, `{ day, base: { 주소@created_ms: 토큰 } }`), `office.filter`(책상 필터: `all`, `pinned`, `waiting`).
   Herdr 쪽 shared `sidebar.width`·`sidebar.collapsed`는 `workspace-chrome`의 사이드바 토글과 같이 쓴다.
 - **Herdr의 기본 레이아웃(`main` 등)과 기본 모드는 읽기 전용이다.** 고치면 다음 시작 때 `-edited`로 밀려난다. 필요하면 복제해서 쓴다.
 - **`keys.json`은 건드리지 않는다.** 한 번이라도 고치면 Herdr가 기본 단축키를 자동으로 갱신하지 않는다. 단축키가 필요하면 사용자에게 먼저 묻는다.
@@ -122,8 +122,8 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 - `readTextFile`은 큰 파일(수 MB 이상)에서 null을 돌려준다. 기록은 수십 MB까지 커지니 `fs.readFile(path, "utf8")`로 읽는다. 지난번 길이 이후만 파싱한다.
 - 다시 읽는 때: 일하는 중이면 최대 1분에 한 번, 아니면 상태나 turn이 바뀌었을 때만. 다른 기기(`machine/t3`)의 에이전트는 세지 않는다.
 - 누적값은 shared `office.tokens`에 터미널(`주소@created_ms`)별로 둔다. 세션이 바뀌면(`/clear`, claude 재시작) 이전 값을 `carry`에 더해 줄지 않게 한다.
-- 성장 알림(`celebrate`): 처음 보는 에이전트, turn에서 토큰 기준으로 바뀔 때는 알리지 않는다. 단계가 내려가면(읽기가 잠깐 실패) 기억하지 않아 되돌아와도 알리지 않는다. 알림은 shared `office.stages`로 창과 사이드바가 한 번만 띄운다.
-- 토큰 옆에 같은 기록에서 모델(`model`, `<synthetic>` 제외한 마지막 응답), effort(`effort`, 그 줄의 `perTurnEffort`, 없으면 마지막 `"effort"`), 컨텍스트(`context`, 그 응답의 입력 + 캐시 쓰기 + 캐시 읽기), 한도(`limit`·`limitBy`: Claude Code 설정의 `autoCompactWindow`(`~/.claude/settings.json` → 세션 폴더의 `.claude/settings.json` → `settings.local.json`, `modelSettings[모델]` 먼저, 뒤가 이긴다)면 `compact`, 없으면 모델 창(`windowOf`: 4.6 이후 1M, Haiku는 5부터, 그 전 200k)이면 `window`), 마지막 요청(`asked`, isMeta·tool_result·`<`로 시작하는 명령 줄을 뺀 마지막 사용자 줄, 160자)을 `office.tokens` 항목에 함께 둔다(`meter().info`). 책상 발치 게이지(`contextFill`, 70%부터 노랑 `ansi3`, 90%부터 빨강 `blocked`: `art.js`의 `fillColor`), 책상 툴팁·탭 툴팁(`usageLine`), 패인 머리가 보여 준다. 단계와 다음 단계까지는 어디에도 표시하지 않는다(사용자 요청). 캐릭터 모습과 성장 알림만 단계를 쓴다.
+- 성장 반짝임(`celebrate`): 자라면 책상이 1분 동안 반짝인다. 알림(토스트)은 띄우지 않는다(사용자 요청). 처음 보는 에이전트, turn에서 토큰 기준으로 바뀔 때는 반짝이지 않는다. 단계가 내려가면(읽기가 잠깐 실패) 기억하지 않아 되돌아와도 반짝이지 않는다. shared `office.stages`로 창과 사이드바가 같은 때를 안다.
+- 토큰 옆에 같은 기록에서 모델(`model`, `<synthetic>` 제외한 마지막 응답), effort(`effort`, 그 줄의 `perTurnEffort`, 없으면 마지막 `"effort"`), 컨텍스트(`context`, 그 응답의 입력 + 캐시 쓰기 + 캐시 읽기), 한도(`limit`·`limitBy`: Claude Code 설정의 `autoCompactWindow`(`~/.claude/settings.json` → 세션 폴더의 `.claude/settings.json` → `settings.local.json`, `modelSettings[모델]` 먼저, 뒤가 이긴다)면 `compact`, 없으면 모델 창(`windowOf`: 4.6 이후 1M, Haiku는 5부터, 그 전 200k)이면 `window`), 마지막 요청(`asked`, isMeta·tool_result·`<`로 시작하는 명령 줄을 뺀 마지막 사용자 줄, 160자)을 `office.tokens` 항목에 함께 둔다(`meter().info`). 책상 발치 게이지(`contextFill`, 70%부터 노랑 `ansi3`, 90%부터 빨강 `blocked`: `art.js`의 `fillColor`), 책상 툴팁·탭 툴팁(`usageLine`), 패인 머리가 보여 준다. 단계와 다음 단계까지는 어디에도 표시하지 않는다(사용자 요청). 캐릭터 모습과 성장 반짝임만 단계를 쓴다.
 - 계량기는 모듈에 하나(`meter()`)라 창과 사이드바가 같은 계산을 쓴다. 쓸 때는 지금의 `office.tokens` 위에 바뀐 항목만 얹는다. 하위 에이전트 기록을 못 읽으면 그 회차는 건너뛴다(줄지 않게).
 - Claude Code 서브에이전트 인턴은 기록이 따로 없으니 늘 1단계(갓 깬 모습)다(`growth`의 `stage`).
 - 오늘 토큰(`markToday`, `today`): 날이 바뀌거나 `office.tokens`에 새 터미널이 생기면 기준점을 적는다. 오늘 시작한 터미널은 0부터, 그 전 것은 계량기가 오늘 처음 읽은 값부터 센다(그 전 사용량은 모른다. 어제 읽은 값은 밤사이 사용이 빠져 있어 쓰지 않는다. 다만 그 뒤로 쉬고 있었으면(상태·turn이 그대로, 그때 working이 아님) 그 값을 바로 쓴다). 계량기가 읽는 중(`busy`)에는 적지 않는다. 닫힌 터미널도 그날은 계속 센다. 상태 표시줄도 30초 타이머에서 같은 계량기를 돌린다(사이드바가 한 번도 안 보여도 센다).
