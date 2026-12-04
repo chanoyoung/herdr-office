@@ -24,8 +24,10 @@ glance who is busy, who is waiting for you and who is done.
 - **Filter the desks** with All · Pinned · Waiting under the header (in the window's
   header): Pinned keeps pinned agents only, Waiting only who needs you or is done. A room
   left with no desk shrinks to its faded wall; its door shows everyone again.
-- **The waiting line** under the header lines up who waits on you, face by face: who
-  needs you first, then who is done, the longest waiting first. Click a face to go there.
+- **The boss's office** sits above the rooms: whoever waits on you leaves their desk (a
+  "BRB" note on the empty chair) and comes to stand in line before your desk, waving if they
+  need you, cheering if done; who needs you stands nearest, the longest waiting first.
+  Click one to go there. With nobody waiting it is only its wall, door shut.
 - **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
   agents sit at the front.
 - Name plates show the branch and commits not pushed (↑) or pulled (↓) yet. Rooms on a

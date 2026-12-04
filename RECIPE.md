@@ -33,13 +33,39 @@ status bar names who has waited longest for you and counts today's tokens.
   dots; its door sets the filter back to All. With no desk left anywhere a dim line says
   "No pinned agents. Pin one from its desk's menu." or "Nobody is waiting on you." The
   choice is shared by every copy in `shared("office.filter")` (`all`, `pinned`, `waiting`).
-- Under the machine lines (next), the waiting line (only while someone waits; 34 px, scrolls sideways): who
-  needs you, then who is done, each the longest waiting first (`queue`: the chips'
-  targets, so a stuck helper stands for itself). Each is a 26 px pill tinted with its
-  status (`blocked` 14 %, `done` 7 %), a 20 px still head (`portrait`), the name (a
-  helper's own), a 6 px lamp and how long ("4m", `blocked` text when it needs you). The
-  tooltip names the room, the state with its clock and the last thing asked; a click goes
-  there (`pane.focus`, or `agent.focus` for a helper). Not in the rail.
+- Under the machine lines (next), above the rooms and as wide as their grid (`pad` around
+  it, not in the scroll area; not in the rail), **the boss's office**, at the rooms' scale.
+  Who stands there is `queue`: who needs you, then who is done, each the longest waiting
+  first (the chips' targets, so a stuck helper stands for itself, and an agent whose
+  helper inside it is stuck stands for that one), only from rooms that can be reached.
+  - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (10 % light) toward
+    `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. On the
+    left a door (open while anyone waits, else shut) with the lamp above it in the most
+    urgent waiting status; then a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
+    "2 needs you · 1 done" (`blocked` when someone needs you, else `dim`; "nobody
+    waiting"); the clock from 420 units, the window at the right.
+  - With nobody waiting the room is only that wall. Otherwise a 128-unit floor: the wooden
+    floor with a rug (`surface` mixed 30 % (32 % light) toward `#8c2f39`, a thin gold
+    inner border), and at the right, 10 units in, your desk (`art/boss-desk.svg`, 120 × 72:
+    dark walnut, two drawer pedestals with brass pulls, a green banker's lamp glowing, a
+    stack of papers and a pen; a brass plaque saying "YOU" in code) with an empty tufted
+    leather chair behind it (`art/boss-chair.svg`, 60 × 64).
+  - The line runs from the desk toward the door, 62 units a visitor, squeezing up to 55 %
+    of that when crowded; who doesn't fit is a "+N" pill at its end (tooltip: names and
+    states). Nearer ones are drawn over farther ones. A visitor is its buddy standing whole
+    at 70 % of a desk's size (a helper 80 % of that), feet 22 units above the floor's
+    bottom on a soft shadow: Ilhaeyong waving (the two blocked poses) when it needs you,
+    the cheering pose hopping when done; characters without those poses, and eggs, show
+    their whole peek body with the face for the status (an egg shakes or hops); Doodles
+    get a round body on two feet, an arm waving or both up and hopping. Above it the status
+    bubble and, when known, how long it has waited (the desk's chip: `blocked` or
+    `popover`); below, a dark name tag (the desk's name, a helper's own). Tooltip: name
+    (and whose helper), room, "Needs you for 5m" / "Done 3m ago", the last thing asked.
+    Click: `pane.focus` (`agent.focus` for a helper); right-click: the desk's menu (a
+    helper's intern menu). A red border breathes around the room while someone needs you.
+  - Their desks stay in their rooms, empty: the chair holds a yellow "BRB" note, the
+    laptop is left open, the plaque and gauge stay, no time chip; the tooltip adds
+    "Waiting in the boss's office". A click still goes to the agent.
 - Under the header, a line per remote machine whose rooms can't show: "gpu-box needs a
   login: hc machine login gpu-box" (`blocked`, with a Copy button; from `hc machine ls
   --json`, asked by the 30 s timer: one module-level list with the time it was read, so
@@ -230,10 +256,10 @@ status bar names who has waited longest for you and counts today's tokens.
 - `mods/office/`: `main.js` picks a role from props (office, menu, tabs, status, pane; props
   with a `pane` and no role are a header); `tabs.js`, `status.js`, `pane.js` (the layout's
   bars, ported from Herdr's `tabs`, `workspace-status` and `pane` mods); `office.js` (window,
-  sidebar, rail), `room.js` (walls, floors, desks), `buddies.js` (the two casts and growth),
+  sidebar, rail), `room.js` (walls, floors, desks), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   props, clock, whiteboard), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  props, windows by time of day, doors, clock case, whiteboard; drawn in office units and
+  the boss's desk and chair, props, windows by time of day, doors, clock case, whiteboard; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts),
   `data.js` (one snapshot of `spaces()`,
