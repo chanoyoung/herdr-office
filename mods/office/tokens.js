@@ -3,8 +3,11 @@
 //   ~/.claude/sessions/<pid>.json → the session id and folder
 //   ~/.claude/projects/<folder>/<session>.jsonl (+ <session>/subagents/*.jsonl) → one line
 //   per message, with its usage
-// "Used" counts everything the model went through: input, cache writes, cache reads and output,
-// the session's sub-agents (Task tool) included.
+// "Used" counts what came into the conversation: input, cache writes and output, the session's
+// sub-agents (Task tool) included. Cache reads are left out: every request reads the whole
+// conversation again, so they count the same context once per request (95-98% of all tokens).
+// A reply is counted once in the whole session: forks and resumed sub-agents copy earlier
+// replies (same message id) into their own logs.
 //
 // Logs get big (tens of MB) and the app can only read a file whole, so a log is read again
 // only when its agent may have written to it: while it works (at most once a minute) or
@@ -21,6 +24,10 @@ import { readTextFile, home, hc, shared, setShared } from "herdr";
 import * as fs from "fs/promises";
 
 const KEY = "office.tokens";
+/** How entries count (`v`): 2 leaves cache reads out. Entries counted otherwise are dropped,
+ *  their banked counts (`carry`) with them: the sessions behind those are not known. */
+const VERSION = 2;
+const current = (e) => e?.v === VERSION;
 const isClaude = (p) => p.app === "claude-code" || p.program?.key === "claude";
 const WORKING_EVERY = 60000;
 /** How long a terminal whose count failed (no session yet, no log, a helper's log unreadable)
@@ -41,7 +48,7 @@ function usageAt(line, at) {
   }
   return null;
 }
-const SUM_KEYS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"];
+const SUM_KEYS = ["input_tokens", "cache_creation_input_tokens", "output_tokens"];
 /** What a request sent: its context (the reply's output comes on top). */
 const CONTEXT_KEYS = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"];
 const ASKED_MAX = 160;
@@ -87,7 +94,8 @@ export function windowOf(id) {
 
 export class TokenMeter {
   constructor() {
-    this.logs = {};    // log path → { length, total, ids, model, effort, context, asked }
+    this.logs = {};    // log path → { length, total, ids (the replies it counted), model, effort, context, asked }
+    this.counted = {}; // session id → Set of reply ids counted in any of its logs
     this.where = {};   // session id → log path
     this.missed = {};  // session id → when its project folders were last searched in vain
     this.seen = {};    // terminal address → { mark, at, failed } of the last read
@@ -98,7 +106,7 @@ export class TokenMeter {
   get(p) {
     if (!p.created) return null;
     const e = (shared(KEY) ?? {})[keyOf(p)];
-    return e ? e.carry + e.total : null;
+    return current(e) ? e.carry + e.total : null;
   }
 
   /** What the person's session says now: { model, effort, context, limit, limitBy, asked }
@@ -143,13 +151,14 @@ export class TokenMeter {
         Object.assign(said, await this.limitOf(root, session, said.model, settings));
         this.seen[p.address] = { mark: mark(p), at: now };
         const key = keyOf(p);
-        const e = (shared(KEY) ?? {})[key] ?? { session: session.sessionId, carry: 0, total: 0 };
+        const was = (shared(KEY) ?? {})[key];
+        const e = current(was) ? was : { session: session.sessionId, carry: 0, total: 0, v: VERSION };
         // A new session in the same terminal: bank the old one's count.
         const next = e.session === session.sessionId
           ? { ...e, total, ...said }
-          : { session: session.sessionId, carry: e.carry + e.total, total, ...said };
+          : { session: session.sessionId, carry: e.carry + e.total, total, ...said, v: VERSION };
         const moved = ["total", "session", ...SESSION].some((k) => (next[k] ?? null) !== (e[k] ?? null));
-        if (!(shared(KEY) ?? {})[key] || moved) changes[key] = { ...next, at: now };
+        if (!current(was) || moved) changes[key] = { ...next, at: now };
       }
       // Written over what's there now (the reads above take a while), touching only what moved.
       // Live terminals' entries are kept fresh once a day; gone ones are forgotten after a week.
@@ -157,7 +166,8 @@ export class TokenMeter {
       const live = new Set(terminals.filter((t) => t.state === "live").map((t) => keyOf({ address: t.address, created: t.created_ms })));
       let dirty = Object.keys(changes).length > 0;
       for (const [k, e] of Object.entries(book)) {
-        if (live.has(k) ? now - (e.at ?? 0) > DAY : e.at == null) { book[k] = { ...e, at: now }; dirty = true; }
+        if (!current(e)) { delete book[k]; dirty = true; }
+        else if (live.has(k) ? now - (e.at ?? 0) > DAY : e.at == null) { book[k] = { ...e, at: now }; dirty = true; }
         else if (!live.has(k) && now - e.at > 7 * DAY) { delete book[k]; dirty = true; }
       }
       if (dirty) setShared(KEY, book);
@@ -222,7 +232,8 @@ export class TokenMeter {
   async countSession(root, session) {
     const log = await this.locate(root, session);
     if (!log) return null;
-    let total = await this.count(log);
+    const counted = (this.counted[session.sessionId] ??= new Set());
+    let total = await this.count(log, counted);
     if (total == null) return null;
     const c = this.logs[log];
     const main = { model: c.model ?? null, effort: c.effort ?? null, context: c.context ?? null, asked: c.asked ?? null };
@@ -235,7 +246,7 @@ export class TokenMeter {
     }
     for (const n of subs) {
       if (!n.endsWith(".jsonl")) continue;
-      const sub = await this.count(`${dir}/${n}`);
+      const sub = await this.count(`${dir}/${n}`, counted);
       if (sub == null) return null;
       total += sub;
     }
@@ -261,12 +272,18 @@ export class TokenMeter {
     return null;
   }
 
-  async count(path) {
+  /** A log's tokens, read on from where the last read stopped. `counted`: the replies its
+   *  session has counted in any log, so one copied into another log isn't counted again. */
+  async count(path, counted) {
     // readTextFile gives up on big files; fs reads any size under the home folder.
     let text;
     try { text = await fs.readFile(path, "utf8"); } catch { return null; }
     let c = this.logs[path];
-    if (!c || text.length < c.length) c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null };
+    if (!c || text.length < c.length) {
+      // Read anew (the log was rewritten): what it counted is no longer counted.
+      for (const id of c?.ids ?? []) counted.delete(id);
+      c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null };
+    }
     const end = text.lastIndexOf("\n") + 1;
     if (end <= c.length) return c.total;
     for (const line of text.slice(c.length, end).split("\n")) {
@@ -275,10 +292,12 @@ export class TokenMeter {
         if (line.includes('"role":"user"')) c.asked = askedIn(line) ?? c.asked ?? null;
         continue;
       }
-      // One reply is written as several lines (one per content block) with the same id and usage.
+      // One reply is written as several lines (one per content block) with the same id and usage,
+      // and forks and resumed sub-agents copy earlier replies into their own logs.
       const id = line.match(/"id":"(msg_[^"]+)"/)?.[1];
       if (id) {
-        if (c.ids.has(id)) continue;
+        if (counted.has(id)) continue;
+        counted.add(id);
         c.ids.add(id);
       }
       const raw = usageAt(line, at + 8);
@@ -344,7 +363,8 @@ export function formatTokens(n) {
 }
 
 // Tokens used today: where each count stood when today began for it, so the status bar can
-// tell what was used since (shared `office.today`: { day, base: { terminal key: tokens } }).
+// tell what was used since (shared `office.today`: { day, base: { terminal key: tokens }, v }:
+// `v` as in `office.tokens`; starts noted for another way of counting are noted again).
 const TODAY = "office.today";
 const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
 
@@ -359,12 +379,13 @@ export function markToday(now = Date.now(), people = []) {
   const book = shared(KEY) ?? {};
   const day = dayOf(now);
   const was = shared(TODAY);
-  const base = was?.day === day ? { ...was.base } : {};
+  const same = was?.day === day && was.v === VERSION;
+  const base = same ? { ...was.base } : {};
   const midnight = new Date(now).setHours(0, 0, 0, 0);
-  let changed = was?.day !== day;
+  let changed = !same;
   const marks = new Map(people.map((p) => [p.address, `${p.status}|${p.turn}`]));
   for (const [k, e] of Object.entries(book)) {
-    if (k in base) continue;
+    if (k in base || !current(e)) continue;
     const at = k.lastIndexOf("@");
     const created = Number(k.slice(at + 1)) || 0;
     if (created >= midnight) base[k] = 0;
@@ -379,17 +400,17 @@ export function markToday(now = Date.now(), people = []) {
     changed = true;
   }
   for (const k of Object.keys(base)) if (!(k in book)) { delete base[k]; changed = true; }
-  if (changed) setShared(TODAY, { day, base });
+  if (changed) setShared(TODAY, { day, base, v: VERSION });
 }
 
 /** Tokens this computer's Claude Code agents used today (closed ones too), or null before
  *  today's starts are noted. */
 export function today(now = Date.now()) {
   const was = shared(TODAY);
-  if (!was || was.day !== dayOf(now)) return null;
+  if (!was || was.day !== dayOf(now) || was.v !== VERSION) return null;
   let n = 0;
   for (const [k, e] of Object.entries(shared(KEY) ?? {})) {
-    if (k in was.base) n += Math.max(0, (e.carry ?? 0) + (e.total ?? 0) - was.base[k]);
+    if (k in was.base && current(e)) n += Math.max(0, (e.carry ?? 0) + (e.total ?? 0) - was.base[k]);
   }
   return n;
 }

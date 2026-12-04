@@ -18,7 +18,7 @@ const DIR = "mods/office/cast/";
 
 /** How a buddy grows: by the tokens its agent has used (Claude Code), else by finished turns.
  *  Stage 0 is an egg that hatches with the first reply. */
-const STAGE_TOKENS = [1, 200e3, 1e6, 3e6, 8e6, 20e6, 50e6];
+const STAGE_TOKENS = [1, 20e3, 100e3, 300e3, 800e3, 2e6, 5e6];
 const STAGE_TURNS = [1, 2, 4, 7, 11, 16, 24];
 export function growth(who) {
   // A helper an agent runs inside itself has no count of its own: always a hatchling.

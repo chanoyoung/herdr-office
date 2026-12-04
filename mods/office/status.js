@@ -124,7 +124,7 @@ export default class Status {
       .child(h_flex().gap(4).items_center().min_w(0).overflow_hidden().children(ORDER.filter((k) => counts[k]).map(count)))
       .child(div().flex_1())
       .when(Boolean(tokens), (e) => e.child(div().id("status-tokens").flex_none().text_color(t.dim)
-        .tooltip("Tokens this computer's Claude Code agents used today (input, cache and output), sub-agents included")
+        .tooltip("Tokens this computer's Claude Code agents used today (input, cache writes and output), sub-agents included")
         .child(`${formatTokens(tokens)} tokens today`)))
       .child(div().id("palette").flex_none().text_color(t.dim).cursor_pointer().on_click(() => run("app.palette")).child(paletteHint()));
   }
