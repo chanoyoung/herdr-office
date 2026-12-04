@@ -7,7 +7,7 @@
 // top of it (`front`), where its head is (`top`) and whether the laptop is open.
 
 import { div, image } from "gpui-kit";
-import { painter, head, confetti, lookOf, hash } from "./art.js";
+import { painter, head, confetti, lookOf, hash, mix, alpha } from "./art.js";
 import { SHAPES, STAND_SINK, SIZES, FACE_COLS, MOUTH_ANCHOR, CHARACTERS } from "./cast.js";
 
 export const SEAT_W = 104;
@@ -163,6 +163,65 @@ function doodles(t, s, who) {
   else if (status === "idle") front.push(hand(24, 0), hand(70, 0));
   if (status === "done") front.push(...confetti(s, 24, 4));
   return { back, front, top: look.ears === "bunny" ? 0 : 10, laptop: true, handsOnTop: true };
+}
+
+/** Moves a drawing made for a seat so the seat's (MID, from) lands on (x, base). */
+const shift = (s, el, x, base, from) =>
+  div().absolute().left((x - MID) * s).top((base - from) * s).w(SEAT_W * s).h(SEAT_H * s).child(el);
+
+/** The whole Ilhaeyong standing on the floor, no desk in front: waving while it needs you,
+ *  cheering when done (a peek body, shown whole, where a character has no such poses). */
+function ilhaeyongStanding(s, who, x, base) {
+  const c = characterOf(who.address);
+  const st = growth(who).stage;
+  const status = who.status;
+  const a = `pose${c}_${st}_4`, b = `pose${c}_${st}_5`, d = `pose${c}_${st}_6`;
+  if (st >= 1 && status === "blocked" && has(a) && has(b)) {
+    const p = alternate(s, a, b, st);
+    const feet = EDGE + STAND_SINK[st] * K;
+    return { el: shift(s, p.el, x, base, feet), top: p.top + base - feet };
+  }
+  if (st >= 1 && status === "done" && has(d)) {
+    const p = pose(s, d, st, false);
+    p.el.loop("top", { from: p.top * s, to: (p.top - 4) * s, period: 700, easing: "ease-out" });
+    const feet = EDGE + STAND_SINK[st] * K;
+    return { el: shift(s, p.el, x, base, feet), top: p.top + base - feet };
+  }
+  // The peek picture is the whole body, its feet at the bottom: 140 art units below its top is the desk's edge.
+  const body = `buddy${c}_stage${st}`;
+  const feet = EDGE + (SIZES[body][1] - 140) * K;
+  const face = status === "blocked" ? { eyes: "sad", mouth: "oh", hop: true } : status === "done" ? { eyes: "happy", mouth: "happy", hop: true } : { eyes: "open", mouth: "smile", blink: true };
+  const p = peek(s, c, st, st === 0 ? {} : face);
+  if (st === 0 && status === "blocked") p.el.loop("left", { from: -2.5 * s, to: 2.5 * s, period: 260 });
+  if (st === 0 && status === "done") p.el.loop("top", { from: 0, to: -4 * s, period: 600, easing: "ease-out" });
+  return { el: shift(s, p.el, x, base, feet), top: (st >= 1 ? p.top : EDGE - 100 * K) + base - feet };
+}
+
+/** A doodle standing: a round body on two feet under its head, an arm up while it needs you,
+ *  both up and hopping when done. */
+function doodleStanding(s, who, x, base) {
+  const look = lookOf(who.address);
+  const P = painter(s);
+  const fur = look.fur, dark = mix(look.fur, "#000000", 0.16);
+  const status = who.status;
+  const arm = (left, period) => P(left, base - 70, 9, 30).rounded(4.5 * s).bg(fur)
+    .loop("top", { from: (base - 70) * s, to: (base - 63) * s, period });
+  const group = div().absolute().left(0).top(0).size_full()
+    .when(status === "blocked", (e) => e.child(arm(x + 18, 520)))
+    .when(status === "done", (e) => e.child(arm(x - 27, 900)).child(arm(x + 18, 900)))
+    .child(P(x - 15, base - 9, 13, 9).rounded_full().bg(dark))
+    .child(P(x + 2, base - 9, 13, 9).rounded_full().bg(dark))
+    .child(P(x - 17, base - 44, 34, 38).rounded(16 * s).bg(fur))
+    .child(P(x - 10, base - 34, 20, 22).rounded_full().bg(alpha("#ffffff", 0.3)))
+    .child(head(s, look, status, x - 22, base - 82));
+  if (status === "done") group.loop("top", { from: 0, to: -4 * s, period: 700, easing: "ease-out" });
+  return { el: group, top: base - 82 - (look.ears === "bunny" ? 14 : 4) };
+}
+
+/** A buddy standing on the floor in the boss's office, its feet at `base` and its middle at
+ *  `x` (office units at scale s, in the box it's put in). Returns it and where its head is. */
+export function standing(cast, t, s, who, x, base) {
+  return cast === "doodles" ? doodleStanding(s, who, x, base) : ilhaeyongStanding(s, who, x, base);
 }
 
 export const CASTS = [

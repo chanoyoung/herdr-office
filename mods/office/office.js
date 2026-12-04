@@ -8,11 +8,11 @@ import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, window as appWindow } from "herdr";
 import { meter, keyOf } from "./tokens.js";
 import { checkouts } from "./git.js";
-import { growth, portrait } from "./buddies.js";
-import { snapshot, foldedRooms, deskName, stamp, targets, nextTarget, visit, queue, sinceOf, duration, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
-import { lamp } from "./tabs.js";
+import { growth } from "./buddies.js";
+import { snapshot, foldedRooms, stamp, targets, nextTarget, visit, queue, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
 import { alpha } from "./art.js";
 import { room, doorway, WORD } from "./room.js";
+import { bossRoom } from "./boss.js";
 import { castOf, openMenu, openWindow } from "./menu.js";
 import { DEMO, demoCheckouts } from "./demo.js";
 
@@ -178,37 +178,6 @@ export default class Office {
         .on_click(() => setOfficeFilter(f))
         .child(names[f])
         .when(Boolean(counts[f]), (e) => e.child(div().text_color(f === "waiting" ? t.blocked : t.dim).child(String(counts[f]))))));
-  }
-
-  // Who waits on you as a row of faces, in the order to see them (`queue`: needs you, then
-  // done, the longest waiting first). A click goes there.
-  waitLine(t, list, now, pad) {
-    if (!list.length) return null;
-    const item = (x, i) => {
-      const who = x.helper ?? x.person;
-      const name = x.helper ? x.helper.title : x.person.label ?? deskName(x.person);
-      const since = sinceOf(x);
-      const blocked = x.status === "blocked";
-      const tint = t[x.status] ?? t.dim;
-      const held = since == null ? "" : x.status === "done" ? ` ${duration(now - since)} ago` : ` for ${duration(now - since)}`;
-      const tip = [
-        `${name}${x.helper ? ` (${x.person.label}'s helper)` : ""} in ${x.person.space_name || "~"}`,
-        `${WORD[x.status]}${held}`,
-        !x.helper && x.person.asked ? `Last asked: “${x.person.asked}”` : null,
-      ].filter(Boolean).join("\n");
-      return h_flex().id(`wait-${i}-${who.address}`).h(26).pl(3).pr(7).gap(5).flex_none().items_center().rounded(7)
-        .border(1).border_color(alpha(tint, blocked ? 0.5 : 0.3)).bg(alpha(tint, blocked ? 0.14 : 0.07))
-        .cursor_pointer().hover((s) => s.bg(alpha(tint, blocked ? 0.24 : 0.15)))
-        .tooltip(tip)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => { if (!DEMO) visit(x); })
-        .child(portrait(castOf(), t, 20, { ...who, status: x.status }))
-        .child(div().max_w(120).truncate().text_size(11.5).text_color(t.foreground).child(name))
-        .child(lamp(t, x.status, 6))
-        .when(Boolean(since), (e) => e.child(div().text_size(10.5).font_medium().text_color(blocked ? t.blocked : t.muted).child(duration(now - since))));
-    };
-    return h_flex().id("office-wait").flex_none().h(34).min_w(0).px(pad).pt(8).gap(4).items_center()
-      .overflow_x_scrollbar().children(list.map(item));
   }
 
   button(t, id, label, tip, act) {
@@ -457,11 +426,17 @@ export default class Office {
     const none = filter !== "all" && shown.every((list) => !list.length);
     const hint = none ? div().px(pad + 4).pt(8).flex_none().text_size(11.5).text_color(t.dim)
       .child(filter === "pinned" ? "No pinned agents. Pin one from its desk's menu." : "Nobody is waiting on you.") : null;
-    const waiting = this.waitLine(t, queue(awake), now.getTime(), pad);
+    // Who waits on you stands in the boss's office above the rooms (as wide as their grid),
+    // their desks left empty. An offline room's news is stale: its agents stay put.
+    const line = queue(awake);
+    const gone = new Set(line.map((x) => (x.helper ?? x.person).address));
+    const boss = div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
+      live: !DEMO, now, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
+    }));
     return root
       .child(this.header(t, awake, people))
       .when(Boolean(notes), (e) => e.child(notes))
-      .when(Boolean(waiting), (e) => e.child(waiting))
+      .child(boss)
       .when(Boolean(hint), (e) => e.child(hint))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)
@@ -469,7 +444,7 @@ export default class Office {
         .children(rooms.map((r, i) => room(t, s, cast, r, roomPx, {
           live: !DEMO, now, git: DEMO ? (id) => demoCheckouts().get(id) ?? null : (id) => this.checkouts.info(id),
           folded: Boolean(folded[r.space.id]), drag, floorSelects: this.sidebar,
-          shown: shown[i], screened: filter !== "all" && !shown[i].length, unscreen: () => setOfficeFilter("all"),
+          shown: shown[i], screened: filter !== "all" && !shown[i].length, unscreen: () => setOfficeFilter("all"), gone,
         }))));
   }
 }

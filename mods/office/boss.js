@@ -1,0 +1,159 @@
+// The boss's office: a room above the others where whoever waits on you comes to stand in
+// line, who needs you first, then who is done, the longest waiting nearest the boss's desk
+// (`queue` in data.js). Their own desks stand empty meanwhile (room.js `away`). The boss is
+// you: the desk's plaque says so, and the big chair behind it is yours.
+
+import { div } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble } from "./art.js";
+import { standing } from "./buddies.js";
+import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
+import { topOf, duration, sinceOf, visit } from "./data.js";
+import { openMenu } from "./menu.js";
+
+/** The floor's depth, in office units. */
+const FLOOR_H = 128;
+/** Visitors are drawn this much smaller than the desks' buddies (a helper smaller still). */
+const Q = 0.7;
+const HELPER = 0.8;
+/** The room a visitor takes in line, and how close a crowded line may stand (of that). */
+const SLOT = 62;
+const SQUEEZE = 0.55;
+const DESK_W = 120;
+const PAD = 10;
+/** Where the visitors' feet are. */
+const BASE = FLOOR_H - 22;
+
+/** "Needs you for 5m", "Done 3m ago". */
+function heldText(x, now) {
+  const since = sinceOf(x);
+  if (since == null) return WORD[x.status];
+  return x.status === "done" ? `${WORD.done} ${duration(now - since)} ago` : `${WORD[x.status]} for ${duration(now - since)}`;
+}
+
+/** One visitor in line (a queue entry: `person`, maybe `helper`, and the `status` it waits in). */
+function visitor(t, s, cast, x, left, { live, now, spaceOf }) {
+  const P = painter(s);
+  const who = x.helper ?? x.person;
+  const name = x.helper ? x.helper.title : nameOf(x.person);
+  const q = s * Q * (x.helper ? HELPER : 1);
+  const k = s / q; // office units → the visitor's own
+  const since = sinceOf(x);
+  const blocked = x.status === "blocked";
+  const body = standing(cast, t, q, { ...who, status: x.status }, (SLOT / 2) * k, BASE * k);
+  const top = body.top / k; // the head, in office units
+  const tip = [
+    `${name}${x.helper ? ` (${nameOf(x.person)}'s helper)` : ""} in ${x.person.space_name || "~"}`,
+    heldText(x, now),
+    !x.helper && x.person.asked ? `Last asked: “${x.person.asked}”` : null,
+  ].filter(Boolean).join("\n");
+  return div().id(`visit-${who.address}`).absolute().left(left * s).top(0).w(SLOT * s).h(FLOOR_H * s)
+    .rounded(10 * s)
+    .hover((e) => e.bg(alpha(t.foreground, 0.06)))
+    .child(P(SLOT / 2 - 15, BASE - 3, 30, 6).rounded_full().bg(alpha("#000000", 0.22)))
+    .child(body.el)
+    .children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k))
+    .when(Boolean(since), (e) => e.child(P(SLOT / 2 - 31, Math.max(0, top - 14), 26, 12).rounded(6 * s).border(1)
+      .bg(blocked ? t.blocked : alpha(t.popover, 0.9)).border_color(blocked ? t.blocked : t.border)
+      .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(blocked ? "#ffffff" : t.muted)
+      .child(duration(now - since))))
+    .child(P(2, FLOOR_H - 17, SLOT - 4, 13).rounded(3 * s).bg(alpha("#000000", 0.32)).flex().items_center().justify_center()
+      .child(div().px(3 * s).truncate().text_size(Math.max(8, 9 * s)).text_color(who.focused ? "#fff3c4" : "#f1dcc6").child(name)))
+    .cursor_pointer()
+    .tooltip(tip)
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      if (!live) return;
+      if (x.helper) openMenu({ menu: "intern", terminal: x.helper.address });
+      else openMenu(seatMenu(x.person, spaceOf(x.person.space)));
+    })
+    .on_click(() => { if (live) visit(x); });
+}
+
+/** The back wall: a door on the left where the line comes in, the name plate, a window and a clock. */
+function wall(t, s, W, list, now) {
+  const P = painter(s);
+  const light = isLight(t.surface);
+  const wallC = mix(mix(t.surface, t.foreground, 0.04), "#3d5a80", light ? 0.1 : 0.16);
+  const top = topOf(list.map((x) => x.status));
+  const lamp = t[top] ?? alpha(t.dim, 0.5);
+  const need = list.filter((x) => x.status === "blocked").length;
+  const done = list.length - need;
+  const showClock = W >= 420;
+  const words = list.length ? [need ? `${need} ${WORD.blocked.toLowerCase()}` : null, done ? `${done} done` : null].filter(Boolean).join(" · ") : "nobody waiting";
+  const plate = h_flex().id("boss-plate")
+    .absolute().left(72 * s).top(16 * s).h(30 * s).max_w(Math.max(80, W - (showClock ? 300 : 170)) * s)
+    .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
+    .bg(mix(t.raised, "#d3a748", 0.12)).border(1).border_color(alpha("#d3a748", 0.55))
+    .tooltip("Who waits on you comes here: who needs you first, then who is done,\nthe longest waiting nearest your desk. Click one to go there.")
+    .child(div().size(8 * s).flex_none().rounded_full().bg(lamp)
+      .when(top === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))
+    .child(div().flex_none().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child("Boss"))
+    .child(div().min_w(0).truncate().text_size(Math.max(9, 11 * s)).text_color(need ? t.blocked : t.dim).child(words));
+  const panel = mix(mix(wallC, "#5a2f1a", 0.3), "#000000", light ? 0.03 : 0.1);
+  const stripes = Math.floor(W / 14);
+  return div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
+    .children(Array.from({ length: stripes }, (_, i) => P(i * 14 + 4, 0, 6, WALL_H - 27).bg(alpha("#ffffff", light ? 0.05 : 0.025))))
+    .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
+    .child(P(0, WALL_H - 24, W, 24).bg(panel))
+    .child(P(0, WALL_H - 27, W, 3).bg(mix(panel, "#d3a748", 0.35)))
+    .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
+    .child(windowArt(s, W - 90, 9, daylight(now)))
+    .when(showClock, (e) => e.children(clock(t, s, W - 150, 28, now)))
+    // The door the line comes in by, ajar while anyone waits, with a lamp in the color of the news.
+    .child(pic(s, list.length ? "door-open" : "door-shut", 16, 14, 48, 64))
+    .child(P(22, 2, 36, 14)
+      .child(P(0, 0, 36, 14).rounded_full().bg(alpha(lamp, top ? 0.22 : 0)))
+      .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
+      .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
+      .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))
+    .child(plate);
+}
+
+/** The boss's office, `roomPx` wide at scale `s`: the line (`list`, from `queue`) before your
+ *  desk; with nobody waiting, only its wall. `spaceOf(id)`: a room's space, for desk menus. */
+export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date(), spaceOf = () => null } = {}) {
+  const W = roomPx / s;
+  const P = painter(s);
+  const light = isLight(t.surface);
+  const el = div().id("boss-room").relative().w(roomPx).flex_none().flex().flex_col()
+    .rounded(14 * s).overflow_hidden().border(1).border_color(t.border).shadow_md()
+    .bg(mix(t.surface, WOOD, 0.16))
+    .child(wall(t, s, W, list, now));
+  if (!list.length) return el;
+
+  // The line, from the desk back toward the door: as many as fit, squeezing up when crowded;
+  // the rest are a "+N" at its end.
+  const deskX = W - PAD - DESK_W;
+  const room = deskX - 6 - PAD;
+  const fits = Math.max(1, Math.floor((room - SLOT) / (SLOT * SQUEEZE)) + 1);
+  const rest = list.length > fits ? list.slice(fits - 1) : [];
+  const line = rest.length ? list.slice(0, fits - 1) : list;
+  const n = line.length + (rest.length ? 1 : 0);
+  const pitch = n > 1 ? Math.min(SLOT, (room - SLOT) / (n - 1)) : SLOT;
+  const at = (i) => deskX - 6 - SLOT - i * pitch;
+  const opts = { live, now: now.getTime(), spaceOf };
+
+  const rug = mix(t.surface, "#8c2f39", light ? 0.32 : 0.3);
+  const floor = div().relative().w_full().h(FLOOR_H * s)
+    .child(shape(s, 0, 0, W, 14, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.26), alpha("#000000", 0), 180)))
+    .child(P(6, 8, W - 12, FLOOR_H - 14).rounded(5 * s).bg(rug))
+    .child(P(11, 13, W - 22, FLOOR_H - 24).rounded(3 * s).border(1.5 * s).border_color(alpha("#f2c46b", 0.35)))
+    // Your chair behind your desk, and a plant beside it.
+    .child(pic(s, "boss-chair", deskX + DESK_W / 2 - 30, FLOOR_H - 104, 60, 64))
+    .child(pic(s, "boss-desk", deskX, FLOOR_H - 74, DESK_W, 72))
+    .child(P(deskX + 40, FLOOR_H - 74 + 35, 40, 11).flex().items_center().justify_center()
+      .text_size(Math.max(8, 8.5 * s)).font_bold().text_color("#5a3d0c").child("YOU"))
+    // Farthest first, so whoever is nearer the desk stands in front.
+    .when(rest.length > 0, (e) => e.child(div().id("boss-more").absolute().left(at(line.length) * s).top((BASE - 40) * s).w(SLOT * s).h(30 * s)
+      .flex().items_center().justify_center()
+      .child(div().px(8 * s).py(3 * s).rounded(8 * s).bg(alpha(t.popover, 0.92)).border(1).border_color(t.border)
+        .text_size(Math.max(9, 11 * s)).font_medium().text_color(t.foreground).child(`+${rest.length}`))
+      .tooltip(rest.map((x) => `${x.helper ? x.helper.title : nameOf(x.person)} · ${heldText(x, opts.now)}`).join("\n"))))
+    .children(line.map((x, i) => [x, i]).reverse().map(([x, i]) => visitor(t, s, cast, x, at(i), opts)));
+  const urgent = list.some((x) => x.status === "blocked");
+  return el.child(floor)
+    .when(urgent, (e) => e.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
+      .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));
+}

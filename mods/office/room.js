@@ -33,11 +33,12 @@ function stateText(status, ms) {
 
 const menu = openMenu;
 /** An agent's desk name as the room shows it (numbered when two would read the same). */
-const nameOf = (p) => p.label ?? deskName(p);
-const seatMenu = (p, space) => ({ menu: "seat", terminal: p.address, pane: p.pane, pinned: p.pinned, space: space?.id, machine: space?.machine ?? null });
+export const nameOf = (p) => p.label ?? deskName(p);
+export const seatMenu = (p, space) => ({ menu: "seat", terminal: p.address, pane: p.pane, pinned: p.pinned, space: space?.id, machine: space?.machine ?? null });
 
-/** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent. */
-export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null } = {}) {
+/** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent.
+ *  `away`: its agent stands in the boss's office (boss.js), so the chair is empty but for a note. */
+export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null, away = false } = {}) {
   const P = painter(s);
   const status = who?.status;
   const el = div()
@@ -61,9 +62,19 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     return el;
   }
 
-  const b = buddy(cast, t, s, who);
   const look = lookOf(who.address);
-  el.child(pic(s, "chair", 27, 38, 48, 46))
+  if (away) {
+    // Gone up to the boss's office: the laptop left open, a note on the chair.
+    el.child(pic(s, "chair", 27, 38, 48, 46))
+      .child(P(39, 47, 24, 15).rounded(1.5 * s).bg("#00000026"))
+      .child(P(38, 46, 24, 15).rounded(1.5 * s).bg("#ffe08a").flex().items_center().justify_center()
+        .text_size(Math.max(7, 8 * s)).font_bold().text_color("#7a5a14").child("BRB"))
+      .child(laptop(t, s, who.program, null, 34, 59))
+      .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
+      .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }));
+  }
+  const b = away ? null : buddy(cast, t, s, who);
+  if (!away) el.child(pic(s, "chair", 27, 38, 48, 46))
     .children(b.back)
     // The open screen lights the face of whoever works at it.
     .when(status === "working" && b.laptop, (e) => e.child(P(30, 52, 44, 20).rounded_full().bg(alpha("#bfe3ff", 0.1))))
@@ -83,7 +94,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   }
 
   // How long it has been working, or waiting for you: a chip beside the laptop.
-  const since = !intern && (status === "working" || status === "blocked") ? who.stateSince : null;
+  const since = !intern && !away && (status === "working" || status === "blocked") ? who.stateSince : null;
   if (since) {
     const waiting = status === "blocked";
     el.child(P(4, 62, 28, 12).rounded(6 * s).border(1)
@@ -101,7 +112,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       (who.asked ? `\nLast asked: “${who.asked}”` : "");
   return el
     .cursor_pointer()
-    .tooltip(tip)
+    .tooltip(away ? `${tip}\nWaiting in the boss's office` : tip)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
@@ -140,10 +151,10 @@ function crowd(t, s, boss, rest, { live = true, space = null } = {}) {
 function floorItems(t, s, cast, room, opts, inner) {
   const items = [];
   for (const p of room.people) {
-    items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space }) });
+    items.push({ w: SEAT_W, el: seat(t, s, cast, p, { ...opts, space: room.space, away: Boolean(opts.gone?.has(p.address)) }) });
     // A busy agent's helpers beyond a few share one desk.
     const shown = p.interns.length > MAX_INTERNS ? p.interns.slice(0, MAX_INTERNS - 1) : p.interns;
-    for (const k of shown) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true, boss: p, space: room.space }) });
+    for (const k of shown) items.push({ w: SEAT_W * INTERN, el: seat(t, s * INTERN, cast, k, { ...opts, intern: true, boss: p, space: room.space, away: Boolean(opts.gone?.has(k.address)) }) });
     if (shown.length < p.interns.length) items.push({ w: SEAT_W * INTERN, el: crowd(t, s * INTERN, p, p.interns.slice(shown.length), { ...opts, space: room.space }) });
   }
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
@@ -277,8 +288,9 @@ function dropMark(el, t, id, drag) {
  *  `floorSelects`: whether clicking the bare floor goes to the space.
  *  `shown`: the people whose desks are on the floor (the office's filter), all by default; the
  *  wall still tells about everyone. `screened`: the filter leaves no desk here; the room is
- *  only its wall, faded, and its door shows everyone again (`unscreen`). */
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, floorSelects = true, shown = null, screened = false, unscreen = null } = {}) {
+ *  only its wall, faded, and its door shows everyone again (`unscreen`). `gone`: addresses of
+ *  who stands in the boss's office (boss.js) instead of at their desks. */
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, floorSelects = true, shown = null, screened = false, unscreen = null, gone = null } = {}) {
   const W = roomPx / s;
   const floorC = mix(t.surface, WOOD, 0.16);
   const P = painter(s);
@@ -321,7 +333,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
 
   if (!shut) {
     const inner = W - FLOOR_PAD * 2;
-    const items = floorItems(t, s, cast, shown ? { ...r, people: shown } : r, { live, now: now.getTime() }, inner);
+    const items = floorItems(t, s, cast, shown ? { ...r, people: shown } : r, { live, now: now.getTime(), gone }, inner);
     const rows = rowsOf(items.map((i) => i.w), inner);
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
