@@ -27,7 +27,9 @@ glance who is busy, who is waiting for you and who is done.
 - **The boss's office** sits above the rooms: whoever waits on you leaves their desk (a
   "BRB" note on the empty chair) and comes to stand in line before your desk, waving if they
   need you, cheering if done; who needs you stands nearest, the longest waiting first.
-  Click one to go there. With nobody waiting it is only its wall, door shut.
+  Click one to go there: once seen they keep standing (calmly, at the back of the line)
+  until you give them a new task, or send them back from their right-click menu. With
+  nobody waiting it is only its wall, door shut.
 - **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
   agents sit at the front.
 - Name plates show the branch and commits not pushed (↑) or pulled (↓) yet. Rooms on a

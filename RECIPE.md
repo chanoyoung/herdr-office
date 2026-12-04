@@ -37,13 +37,18 @@ status bar names who has waited longest for you and counts today's tokens.
   it, not in the scroll area; not in the rail), **the boss's office**, at the rooms' scale.
   Who stands there is `queue`: who needs you, then who is done, each the longest waiting
   first (the chips' targets, so a stuck helper stands for itself, and an agent whose
-  helper inside it is stuck stands for that one), only from rooms that can be reached.
+  helper inside it is stuck stands for that one), then who you have seen since (done turns
+  idle once looked at) and has had no new task yet, only from rooms that can be reached.
+  Who is in line is one record for every copy, kept across restarts in
+  `shared("office.line")` (`{ "address@created_ms": true }`, `lineup`): an agent joins when
+  it is done or needs you and leaves when it works again or its terminal is gone (once no
+  machine is still loading), or when sent back.
   - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (10 % light) toward
     `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. On the
     left a door (open while anyone waits, else shut) with the lamp above it in the most
     urgent waiting status; then a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
-    "2 needs you · 1 done" (`blocked` when someone needs you, else `dim`; "nobody
-    waiting"); the clock from 420 units, the window at the right.
+    a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
+    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; the clock from 420 units, the window at the right.
   - With nobody waiting the room is only that wall. Otherwise a 128-unit floor: the wooden
     floor with a rug (`surface` mixed 30 % (32 % light) toward `#8c2f39`, a thin gold
     inner border), and at the right, 10 units in, your desk (`art/boss-desk.svg`, 120 × 72:
@@ -60,9 +65,11 @@ status bar names who has waited longest for you and counts today's tokens.
     get a round body on two feet, an arm waving or both up and hopping. Above it the status
     bubble and, when known, how long it has waited (the desk's chip: `blocked` or
     `popover`); below, a dark name tag (the desk's name, a helper's own). Tooltip: name
-    (and whose helper), room, "Needs you for 5m" / "Done 3m ago", the last thing asked.
+    (and whose helper), room, "Needs you for 5m" / "Done 3m ago" / "Seen, waiting for a new
+    task for 8m", the last thing asked. Someone seen stands calmly (the peek body whole, open
+    eyes and a smile, blinking; a Doodle with its arms down), with no bubble.
     Click: `pane.focus` (`agent.focus` for a helper); right-click: the desk's menu (a
-    helper's intern menu). A red border breathes around the room while someone needs you.
+    helper's intern menu), with "Back to desk" under a line for someone seen. A red border breathes around the room while someone needs you.
   - Their desks stay in their rooms, empty: the chair holds a yellow "BRB" note, the
     laptop is left open, the plaque and gauge stay, no time chip; the tooltip adds
     "Waiting in the boss's office". A click still goes to the agent.
