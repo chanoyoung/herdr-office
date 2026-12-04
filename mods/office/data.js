@@ -6,6 +6,7 @@
 
 import { agents, spaces, terminals, machines, shared, setShared, focused, run } from "herdr";
 import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
+import { keyOf } from "./tokens.js";
 
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 
@@ -226,9 +227,46 @@ export function duration(ms) {
 /** Who waits on you, in the order to see them: who needs you, then who is done, each the
  *  longest waiting first (targets, so a stuck helper stands for itself). Each carries the
  *  `status` it waits in. */
-export function queue(people) {
+export function queue(people, kept = null) {
   const by = (a, b) => (sinceOf(a) ?? Infinity) - (sinceOf(b) ?? Infinity);
-  return ["blocked", "done"].flatMap((k) => targets(people, k).sort(by).map((x) => ({ ...x, status: k })));
+  const now = ["blocked", "done"].flatMap((k) => targets(people, k).sort(by).map((x) => ({ ...x, status: k })));
+  if (!kept) return now;
+  // Then who you've seen since (done turns idle once looked at), still waiting for a new task.
+  const seen = people.filter((p) => p.status === "idle" && p.urgent === "idle" && kept.has(keyOf(p)))
+    .map((p) => ({ person: p, status: "idle", seen: true })).sort(by);
+  return [...now, ...seen];
+}
+
+// Who stands in the boss's office, shared by every copy: an agent comes when it's done or
+// needs you and stays, seen or not, until it works again (a new task) or is sent back.
+// { "address@created_ms": true }, kept across restarts.
+const LINE = "office.line";
+
+/** Notes who joins and leaves the line from everyone's status (`snapshot().people`) and
+ *  returns who stands in it. Agents gone are forgotten once no machine is still loading
+ *  (one still loading hasn't listed its agents yet). */
+export function lineup(people) {
+  const was = shared(LINE) ?? {};
+  const next = { ...was };
+  for (const p of people) {
+    const k = keyOf(p);
+    if (p.status === "done" || p.status === "blocked") next[k] = true;
+    else if (p.status === "working") delete next[k];
+  }
+  if ((machines() ?? []).every((m) => m.layout !== "loading")) {
+    const here = new Set(people.map(keyOf));
+    for (const k of Object.keys(next)) if (!here.has(k)) delete next[k];
+  }
+  const a = Object.keys(was).sort().join(" "), b = Object.keys(next).sort().join(" ");
+  if (a !== b) setShared(LINE, next);
+  return new Set(Object.keys(next));
+}
+
+/** Sends someone in the line back to their desk without a new task. */
+export function sendBack(key) {
+  const next = { ...(shared(LINE) ?? {}) };
+  delete next[key];
+  setShared(LINE, next);
 }
 
 // Which desks the office shows, shared by the window and the sidebar: everyone, pinned

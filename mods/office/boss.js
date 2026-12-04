@@ -10,6 +10,7 @@ import { standing } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
 import { topOf, duration, sinceOf, visit } from "./data.js";
 import { openMenu } from "./menu.js";
+import { keyOf } from "./tokens.js";
 
 /** The floor's depth, in office units. */
 const FLOOR_H = 128;
@@ -24,9 +25,10 @@ const PAD = 10;
 /** Where the visitors' feet are. */
 const BASE = FLOOR_H - 22;
 
-/** "Needs you for 5m", "Done 3m ago". */
+/** "Needs you for 5m", "Done 3m ago", "Seen, waiting for a new task for 8m". */
 function heldText(x, now) {
   const since = sinceOf(x);
+  if (x.seen) return since == null ? "Seen, waiting for a new task" : `Seen, waiting for a new task for ${duration(now - since)}`;
   if (since == null) return WORD[x.status];
   return x.status === "done" ? `${WORD.done} ${duration(now - since)} ago` : `${WORD[x.status]} for ${duration(now - since)}`;
 }
@@ -52,7 +54,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf }) {
     .hover((e) => e.bg(alpha(t.foreground, 0.06)))
     .child(P(SLOT / 2 - 15, BASE - 3, 30, 6).rounded_full().bg(alpha("#000000", 0.22)))
     .child(body.el)
-    .children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k))
+    .when(!x.seen, (e) => e.children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k)))
     .when(Boolean(since), (e) => e.child(P(SLOT / 2 - 31, Math.max(0, top - 14), 26, 12).rounded(6 * s).border(1)
       .bg(blocked ? t.blocked : alpha(t.popover, 0.9)).border_color(blocked ? t.blocked : t.border)
       .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(blocked ? "#ffffff" : t.muted)
@@ -66,7 +68,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf }) {
       cx.stop_propagation();
       if (!live) return;
       if (x.helper) openMenu({ menu: "intern", terminal: x.helper.address });
-      else openMenu(seatMenu(x.person, spaceOf(x.person.space)));
+      else openMenu({ ...seatMenu(x.person, spaceOf(x.person.space)), line: x.seen ? keyOf(x.person) : null });
     })
     .on_click(() => { if (live) visit(x); });
 }
@@ -79,18 +81,24 @@ function wall(t, s, W, list, now) {
   const top = topOf(list.map((x) => x.status));
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   const need = list.filter((x) => x.status === "blocked").length;
-  const done = list.length - need;
+  const done = list.filter((x) => x.status === "done").length;
+  const seen = list.length - need - done;
   const showClock = W >= 420;
-  const words = list.length ? [need ? `${need} ${WORD.blocked.toLowerCase()}` : null, done ? `${done} done` : null].filter(Boolean).join(" · ") : "nobody waiting";
   const plate = h_flex().id("boss-plate")
     .absolute().left(72 * s).top(16 * s).h(30 * s).max_w(Math.max(80, W - (showClock ? 300 : 170)) * s)
     .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
     .bg(mix(t.raised, "#d3a748", 0.12)).border(1).border_color(alpha("#d3a748", 0.55))
-    .tooltip("Who waits on you comes here: who needs you first, then who is done,\nthe longest waiting nearest your desk. Click one to go there.")
+    .tooltip((list.length ? `${need} ${WORD.blocked.toLowerCase()} · ${done} done · ${seen} seen, waiting for a new task\n` : "") +
+      "Who waits on you comes here: who needs you first, then who is done, the longest\n" +
+      "waiting nearest your desk. Seen, they stay until they get a new task. Click one to go there.")
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp)
       .when(top === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))
     .child(div().flex_none().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child("Boss"))
-    .child(div().min_w(0).truncate().text_size(Math.max(9, 11 * s)).text_color(need ? t.blocked : t.dim).child(words));
+    // How many wait, by state: a dot in its color and the count.
+    .when(!list.length, (e) => e.child(div().min_w(0).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child("nobody waiting")))
+    .children([["blocked", need], ["done", done], ["idle", seen]].filter(([, n]) => n).map(([k, n]) => h_flex().flex_none().gap(4 * s).items_center()
+      .text_size(Math.max(9, 11 * s)).text_color(k === "blocked" ? t.blocked : t.muted)
+      .child(div().size(7 * s).flex_none().rounded_full().bg(t[k] ?? t.dim)).child(String(n))));
   const panel = mix(mix(wallC, "#5a2f1a", 0.3), "#000000", light ? 0.03 : 0.1);
   const stripes = Math.floor(W / 14);
   return div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)

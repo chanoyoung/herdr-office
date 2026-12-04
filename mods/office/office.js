@@ -9,12 +9,12 @@ import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, sp
 import { meter, keyOf } from "./tokens.js";
 import { checkouts } from "./git.js";
 import { growth } from "./buddies.js";
-import { snapshot, foldedRooms, stamp, targets, nextTarget, visit, queue, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
+import { snapshot, foldedRooms, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
 import { alpha } from "./art.js";
 import { room, doorway, WORD } from "./room.js";
 import { bossRoom } from "./boss.js";
 import { castOf, openMenu, openWindow } from "./menu.js";
-import { DEMO, demoCheckouts } from "./demo.js";
+import { DEMO, demoCheckouts, demoLine } from "./demo.js";
 
 /** The narrowest a room is drawn at full size, in office units; narrower rooms shrink. */
 const ROOM_UNITS = 360;
@@ -427,8 +427,9 @@ export default class Office {
     const hint = none ? div().px(pad + 4).pt(8).flex_none().text_size(11.5).text_color(t.dim)
       .child(filter === "pinned" ? "No pinned agents. Pin one from its desk's menu." : "Nobody is waiting on you.") : null;
     // Who waits on you stands in the boss's office above the rooms (as wide as their grid),
-    // their desks left empty. An offline room's news is stale: its agents stay put.
-    const line = queue(awake);
+    // their desks left empty, and stays once seen until given a new task (`lineup`). An
+    // offline room's news is stale: its agents stay put.
+    const line = queue(awake, DEMO ? demoLine() : checking() ? null : lineup(snap.people));
     const gone = new Set(line.map((x) => (x.helper ?? x.person).address));
     const boss = div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
       live: !DEMO, now, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,

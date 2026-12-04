@@ -1,5 +1,6 @@
 // The office's popups, opened with props { role: "menu", menu, ... }:
-//   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague
+//   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague (and send it back
+//           from the boss's office, seen there)
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
 //   room    a space: go there, hire, new tab, worktrees (git rooms), fold, rename, close
 //   hire    start an installed agent in a room (knownAgents)
@@ -9,7 +10,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay, spaces } from "herdr";
 import { CASTS } from "./buddies.js";
-import { toggleFold, foldAll } from "./data.js";
+import { toggleFold, foldAll, sendBack } from "./data.js";
 import { places } from "./git.js";
 
 
@@ -66,6 +67,8 @@ export default class Menu {
           [p.pinned ? "Unpin" : "Pin", () => run("terminal.pin", { terminal: p.terminal, pinned: !p.pinned })],
           ["Rename desk…", () => run("pane.rename", { pane: p.pane })],
           ["Hire a colleague…", () => this.hire(p.space, p.machine)],
+          // Seen in the boss's office and waiting for a new task: back to its desk without one.
+          ...(p.line ? [["Back to desk", () => sendBack(p.line), { rule: true }]] : []),
         ];
       case "intern":
         return [
@@ -145,7 +148,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: 5, intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 4 };
+const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 4 };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */

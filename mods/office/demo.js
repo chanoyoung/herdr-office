@@ -47,3 +47,6 @@ export const demoTerminals = () => [
   { address: "t1a", state: "live", parent: "t1", status: "working", name: "tests", turn: 1 },
   { address: "t4a", state: "live", parent: "t4", status: "blocked", name: "lint", turn: 3 },
 ];
+
+// Who stands in the boss's office after being seen (data.js `lineup`): the idle one in Shimnanyong.
+export const demoLine = () => new Set(["t3@0"]);
