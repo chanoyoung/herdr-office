@@ -62,14 +62,14 @@ status bar names who has waited longest for you and counts today's tokens.
   20 px head, the desk's name (medium), a status chip tinted with its color ("Working · 12m",
   "Needs you · 3m", "Done 2m ago", "Idle"), the model and its
   effort on a faint pill ("Opus 5.5 high", the effort in `dim`), a 40 × 4 px gauge of the
-  context (see the desk's) with "460k / 500k" (`muted`) and the tokens used ("52M used",
+  context (see the desk's) with "460k / 500k" (`muted`) and the tokens used ("5.2M used",
   `dim`), or the finished turns when they aren't counted, "2 helpers" (red when one needs
   you), then the folder (`~` for home) and branch in `dim`. Narrower than 460 px the session
   bit goes, under 360 px the helpers. Other panes look as Herdr's own header: icon, name, folder.
 - **Status bar** (28 px, `chrome`, 11.8 px `muted`): the shown room's machine ("This
   computer") and branch; a divider; while someone needs you, a `blocked` pill "Needs you:
   review PR 42 in Lab · 3m +1" (the longest waiting, its room when not the shown one, how
-  many more); "2 done · 3 working · 1 idle" with 6 px lamps; at the right "48.2M tokens
+  many more); "2 done · 3 working · 1 idle" with 6 px lamps; at the right "4.8M tokens
   today" and the command palette's key.
 - Rooms (and doors) are the scroll area's direct children, and the shown space's room is
   scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
@@ -141,8 +141,9 @@ status bar names who has waited longest for you and counts today's tokens.
   and idle count as one); an agent never seen before starts from its tab's `working_since` or `changed_at`
   when it's alone in the tab, else stays unknown. The desk tooltip says "Working for 12m",
   "Needs you for 5m", "Done 3m ago", "Idle for 2h".
-- **Growth:** Claude Code agents grow with tokens used (input + cache writes + cache
-  reads + output): stage 1 at the first reply, then 200k, 1M, 3M, 8M, 20M, 50M.
+- **Growth:** Claude Code agents grow with tokens used (input + cache writes + output;
+  cache reads are left out, they repeat the context once per request): stage 1 at the first
+  reply, then 20k, 100k, 300k, 800k, 2M, 5M.
   Other agents grow with finished turns: 1, 2, 4, 7, 11, 16, 24.
 - Click a desk: `pane.focus`; a terminal intern: `terminal.peek`; a Claude Code helper:
   its boss's pane; a name plate or (in the sidebar) the bare floor: `space.select`; the door: fold or
@@ -209,7 +210,7 @@ status bar names who has waited longest for you and counts today's tokens.
   switchers; `setWindowTitle`, set only when the count changes, `null` again at none or when
   the status bar closes) and the macOS Dock badge shows the count (`setBadge`).
   Today's tokens: where each counted terminal stood when the day began for it is kept in
-  `shared("office.today")` (`{ day, base: { terminal key: tokens } }`): 0 for a terminal
+  `shared("office.today")` (`{ day, base: { terminal key: tokens }, v: 2 }`): 0 for a terminal
   started today, else its count the first time the meter reads it today, or its last count
   when it has rested since (same status and turns, not working then; not while a read is
   going on: a night's use read in the morning isn't today's); closed terminals still
@@ -246,8 +247,11 @@ status bar names who has waited longest for you and counts today's tokens.
   read the same snapshot and meter and keep one 30 s timer each only to move their clocks
   (the status bar also notes today's starts then).
 - Tokens: terminal `foreground.pid` → `~/.claude/sessions/<pid>.json` (sessionId, cwd) →
-  `~/.claude/projects/<cwd with non-alphanumerics as ->/<sessionId>.jsonl`; sum `usage`
-  once per message id, scanning only what was appended since the last read. The newest
+  `~/.claude/projects/<cwd with non-alphanumerics as ->/<sessionId>.jsonl` and
+  `<sessionId>/subagents/*.jsonl`; sum `usage` input + cache writes + output once per message
+  id across all of the session's logs (forks and resumed sub-agents copy earlier replies), scanning
+  only what was appended since the last read. Entries carry `v: 2`; an entry without it was
+  counted with cache reads and is dropped (carry and all), and `office.today` is noted anew. The newest
   reply whose `model` isn't `<synthetic>` gives the model, its effort (`perTurnEffort`, else
   the line's last `effort`) and the context (its input + cache writes + cache reads); the
   limit is `autoCompactWindow` from `~/.claude/settings.json`, then the session folder's

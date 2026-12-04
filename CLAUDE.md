@@ -108,20 +108,21 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 - **팝업 높이는 `menu.js`의 `ROWS`·`TITLED`에서 계산한다.** 메뉴 항목을 더하면 거기도 고친다.
   팝업은 내용 높이로 잡히므로 `size_full`·`flex_1`에 기대지 않는다(목록 높이가 0이 되어 제목만 보이고 아무것도 눌리지 않았다). 목록은 `h(31 * 줄 수)`로 제 높이를 갖는다.
   창으로 띄워 볼 때 `height`를 빼면 팝업처럼 내용 높이로 그려진다.
-- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 반짝임용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`), `office.today`(오늘 토큰의 기준점, `{ day, base: { 주소@created_ms: 토큰 } }`), `office.filter`(책상 필터: `all`, `pinned`, `waiting`).
+- **설정·상태 이름표는 바꾸지 않는다:** shared `office.cast`(테마 id: `ilhaeyong`, `doodles`. 옛 값 `shimnanyong`도 받는다), `office.tokens`(토큰 누적), `office.stages`(성장 반짝임용, `주소@created_ms`별), `office.folded`(접은 방, `{ 스페이스 id: true }`), `office.today`(오늘 토큰의 기준점, `{ day, base: { 주소@created_ms: 토큰 }, v }`), `office.filter`(책상 필터: `all`, `pinned`, `waiting`).
   Herdr 쪽 shared `sidebar.width`·`sidebar.collapsed`는 `workspace-chrome`의 사이드바 토글과 같이 쓴다.
 - **Herdr의 기본 레이아웃(`main` 등)과 기본 모드는 읽기 전용이다.** 고치면 다음 시작 때 `-edited`로 밀려난다. 필요하면 복제해서 쓴다.
 - **`keys.json`은 건드리지 않는다.** 한 번이라도 고치면 Herdr가 기본 단축키를 자동으로 갱신하지 않는다. 단축키가 필요하면 사용자에게 먼저 묻는다.
 
 ## 성장과 토큰
 
-- 단계: Claude Code 에이전트는 사용한 토큰(입력 + 캐시 쓰기 + 캐시 읽기 + 출력, 하위 에이전트 포함)으로 1, 20만, 100만, 300만, 800만, 2,000만, 5,000만에서 1~7단계. 0단계는 알(첫 응답 전). 다른 에이전트는 끝낸 turn 1, 2, 4, 7, 11, 16, 24.
+- 단계: Claude Code 에이전트는 사용한 토큰(입력 + 캐시 쓰기 + 출력, 하위 에이전트 포함)으로 1, 2만, 10만, 30만, 80만, 200만, 500만에서 1~7단계. 0단계는 알(첫 응답 전). 다른 에이전트는 끝낸 turn 1, 2, 4, 7, 11, 16, 24.
 - 찾는 길: 터미널의 `foreground.pid`(`terminals()`에 없으면 `hc get <t> --json`) → `~/.claude/sessions/<pid>.json`(sessionId, cwd) →
   `~/.claude/projects/<cwd의 영숫자 아닌 글자를 ->/<sessionId>.jsonl`과 `<sessionId>/subagents/*.jsonl`.
-- 한 응답이 여러 줄(내용 블록마다)에 같은 message id와 usage로 적히므로 id로 한 번만 센다. usage는 중괄호를 맞춰 잘라 `JSON.parse`한다.
+- 캐시 읽기는 세지 않는다(사용자 결정): 요청마다 대화 전체를 다시 읽어 같은 컨텍스트를 요청 수만큼 세게 되고, 전체의 95~98%를 차지해 숫자가 부풀어 보였다.
+- 한 응답이 여러 줄(내용 블록마다)에 같은 message id와 usage로 적히고, 포크·이어서 돌린 서브에이전트는 앞선 응답을 자기 기록에 복사하므로 세션의 모든 기록을 통틀어 id로 한 번만 센다(`counted`). usage는 중괄호를 맞춰 잘라 `JSON.parse`한다.
 - `readTextFile`은 큰 파일(수 MB 이상)에서 null을 돌려준다. 기록은 수십 MB까지 커지니 `fs.readFile(path, "utf8")`로 읽는다. 지난번 길이 이후만 파싱한다.
 - 다시 읽는 때: 일하는 중이면 최대 1분에 한 번, 아니면 상태나 turn이 바뀌었을 때만. 다른 기기(`machine/t3`)의 에이전트는 세지 않는다.
-- 누적값은 shared `office.tokens`에 터미널(`주소@created_ms`)별로 둔다. 세션이 바뀌면(`/clear`, claude 재시작) 이전 값을 `carry`에 더해 줄지 않게 한다.
+- 누적값은 shared `office.tokens`에 터미널(`주소@created_ms`)별로 둔다. 세션이 바뀌면(`/clear`, claude 재시작) 이전 값을 `carry`에 더해 줄지 않게 한다. 항목마다 `v: 2`(캐시 읽기를 뺀 셈)를 적고, `v`가 다른 항목은 버린다(carry까지: 그 세션들을 알 수 없다). `office.today`도 `v`가 다르면 기준점을 새로 적는다.
 - 성장 반짝임(`celebrate`): 자라면 책상이 1분 동안 반짝인다. 알림(토스트)은 띄우지 않는다(사용자 요청). 처음 보는 에이전트, turn에서 토큰 기준으로 바뀔 때는 반짝이지 않는다. 단계가 내려가면(읽기가 잠깐 실패) 기억하지 않아 되돌아와도 반짝이지 않는다. shared `office.stages`로 창과 사이드바가 같은 때를 안다.
 - 토큰 옆에 같은 기록에서 모델(`model`, `<synthetic>` 제외한 마지막 응답), effort(`effort`, 그 줄의 `perTurnEffort`, 없으면 마지막 `"effort"`), 컨텍스트(`context`, 그 응답의 입력 + 캐시 쓰기 + 캐시 읽기), 한도(`limit`·`limitBy`: Claude Code 설정의 `autoCompactWindow`(`~/.claude/settings.json` → 세션 폴더의 `.claude/settings.json` → `settings.local.json`, `modelSettings[모델]` 먼저, 뒤가 이긴다)면 `compact`, 없으면 모델 창(`windowOf`: 4.6 이후 1M, Haiku는 5부터, 그 전 200k)이면 `window`), 마지막 요청(`asked`, isMeta·tool_result·`<`로 시작하는 명령 줄을 뺀 마지막 사용자 줄, 160자)을 `office.tokens` 항목에 함께 둔다(`meter().info`). 책상 발치 게이지(`contextFill`, 70%부터 노랑 `ansi3`, 90%부터 빨강 `blocked`: `art.js`의 `fillColor`), 책상 툴팁·탭 툴팁(`usageLine`), 패인 머리가 보여 준다. 단계와 다음 단계까지는 어디에도 표시하지 않는다(사용자 요청). 캐릭터 모습과 성장 반짝임만 단계를 쓴다.
 - 계량기는 모듈에 하나(`meter()`)라 창과 사이드바가 같은 계산을 쓴다. 쓸 때는 지금의 `office.tokens` 위에 바뀐 항목만 얹는다. 하위 에이전트 기록을 못 읽으면 그 회차는 건너뛴다(줄지 않게).
