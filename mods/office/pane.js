@@ -162,6 +162,24 @@ export default class Pane {
     return out;
   }
 
+  // The terminal's address as Herdr and hc know it ("t2h"); the tooltip adds the Claude Code
+  // session id. A click copies the session id, or the address when there is none.
+  ident(t, p, who) {
+    const address = who?.address ?? p.terminal;
+    if (!address || this.width < HELPERS_AT) return null;
+    const session = who?.session ?? null;
+    const copy = session ?? address;
+    const tip = [`Terminal: ${address}`, session ? `Session: ${session}` : null,
+      this.copied === copy ? "Copied" : `Click to copy the ${session ? "session id" : "address"}`].filter(Boolean).join("\n");
+    return div().id(`pane-id-${p.pane}`).flex_none().h(18).px(5).flex().items_center().rounded(5)
+      .text_size(10.5).font_family(settings()?.font_family ?? "JetBrains Mono").text_color(t.dim)
+      .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.muted))
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(copy); this.copied = copy; cx.notify(); })
+      .child(address);
+  }
+
   // Any other pane, as Herdr's own header shows it.
   plain(t, p) {
     const name = p.name || ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
@@ -204,9 +222,10 @@ export default class Pane {
       .border_color(t.border)
       .text_size(12)
       .on_size_change((size, cx) => this.measure(size, cx))
-      .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
+      .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.copied = null; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
+      .children([this.ident(t, p, who)].filter(Boolean))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
       .when(this.hovered, (el) => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))

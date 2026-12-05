@@ -109,11 +109,11 @@ export class TokenMeter {
     return current(e) ? e.carry + e.total : null;
   }
 
-  /** What the person's session says now: { model, effort, context, limit, limitBy, asked }
-   *  (each may be null; see SESSION). */
+  /** What the person's session says now: { session (Claude Code's id), model, effort, context,
+   *  limit, limitBy, asked } (each may be null; see SESSION). */
   info(p) {
     const e = p.created ? (shared(KEY) ?? {})[keyOf(p)] : null;
-    return Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null]));
+    return { session: e?.session ?? null, ...Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null])) };
   }
 
   /** Reads what may have changed; true if any count moved. */
