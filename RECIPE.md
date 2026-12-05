@@ -97,8 +97,9 @@ status bar names who has waited longest for you and counts today's tokens.
   effort on a faint pill ("Opus 5.5 high", the effort in `dim`), a 40 × 4 px gauge of the
   context (see the desk's) with "460k / 500k" (`muted`) and the tokens used ("5.2M used",
   `dim`), or the finished turns when they aren't counted, "2 helpers" (red when one needs
-  you), then the folder (`~` for home) and branch in `dim`. Narrower than 460 px the session
-  bit goes, under 360 px the helpers. Other panes look as Herdr's own header: icon, name, folder.
+  you), the terminal's address ("t2h", 10.5 px in the terminal font, `dim`, on any terminal pane),
+  then the folder (`~` for home) and branch in `dim`. Narrower than 460 px the session
+  bit goes, under 360 px the helpers and the address. Other panes look as Herdr's own header: icon, name, address, folder.
 - **Status bar** (28 px, `chrome`, 11.8 px `muted`): the shown room's machine ("This
   computer") and branch; a divider; while someone needs you, a `blocked` pill "Needs you:
   review PR 42 in Lab · 3m +1" (the longest waiting, its room when not the shown one, how
@@ -235,6 +236,8 @@ status bar names who has waited longest for you and counts today's tokens.
   close; the session's tooltip gives the model id and effort, the exact context with its share of
   the limit, the exact tokens, the finished turns and the
   last ask; clicking the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
+  The address's tooltip adds the Claude Code session id (the `session` the token meter keeps);
+  a click copies it (the address when there is none) and the tooltip says "Copied".
 - **Status bar:** the Needs you pill goes to the longest waiting (`pane.focus`, or
   `agent.focus` for a helper), the next click to the next one; each count walks its agents
   as the office's chips do; the palette key opens the palette. Only reachable rooms count.
