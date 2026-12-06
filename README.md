@@ -6,11 +6,15 @@ glance who is busy, who is waiting for you and who is done.
 
 ![Office](preview.png)
 
-- **Working** agents peek over their laptops, nodding and blinking.
+- **Working** agents peek over their laptops, nodding and blinking; a Claude Code agent's
+  thought bubble shows what kind of thing it is doing (editing, running a command, reading,
+  searching, handing off to a helper), and its desk's tooltip says exactly what.
 - **Blocked** agents wave at you, a red clock counts how long they've waited, and their
-  room's door lamp and border pulse red.
+  room's door lamp and border pulse red. A Claude Code agent's tooltip (and the status
+  bar) says what it waits for your OK on, or what it asks.
 - **Done** agents cheer under falling confetti.
-- **Idle** agents nap on their desks.
+- **Idle** agents nap on their desks; after four hours they go home for the day, leaving
+  a "HOME" note on the chair.
 - Agents **hatch and grow** through seven stages with the tokens they use (Claude Code)
   or the turns they finish (other agents).
 - **Helpers** sit beside their boss at little intern desks: Claude Code's own sub-agents
@@ -24,12 +28,12 @@ glance who is busy, who is waiting for you and who is done.
 - **Filter the desks** with All · Pinned · Waiting under the header (in the window's
   header): Pinned keeps pinned agents only, Waiting only who needs you or is done. A room
   left with no desk shrinks to its faded wall; its door shows everyone again.
-- **The boss's office** sits above the rooms: whoever waits on you leaves their desk (a
+- **The boss's office** sits above the rooms, you at its desk, all grown up: whoever waits on you leaves their desk (a
   "BRB" note on the empty chair) and comes to stand in line before your desk, waving if they
   need you, cheering if done; who needs you stands nearest, the longest waiting first.
   Click one to go there: once seen they keep standing (calmly, at the back of the line)
   until you give them a new task, or send them back from their right-click menu. With
-  nobody waiting it is only its wall, door shut.
+  nobody waiting its door is shut and you read your papers.
 - **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
   agents sit at the front.
 - Name plates show the branch and commits not pushed (↑) or pulled (↓) yet. Rooms on a
@@ -39,7 +43,7 @@ glance who is busy, who is waiting for you and who is done.
   status lamp and how long it has waited for you (those tabs turn red); each **pane
   header** shows who sits there, their status and for how long, the model and its
   effort, a gauge of how full the context is (of Claude Code's auto-compact window, else
-  the model's) and the tokens used, their helpers and the terminal's Herdr address ("t2h", click to copy
+  the model's; at a desk's foot it thickens from 70 % and pulses red from 90 %) and the tokens used, their helpers and the terminal's Herdr address ("t2h", click to copy
   the Claude Code session id); the **status bar** names whoever has
   waited longest for you (click to go there, again for the next), counts the rest and adds up the tokens
   your Claude Code agents used today. While someone waits, the window's title (and the
@@ -84,6 +88,7 @@ For Claude Code agents the office reads Claude Code's own files under `~/.claude
 has used: input, cache writes and output, sub-agents included. Cache reads are left out:
 every request reads the whole conversation again, so they would count the same context once
 per request (95-98% of all tokens). A reply copied into a fork's log is counted once.
+The same log tells the tool each agent last called: what it is doing, or waits for your OK on.
 Nothing leaves your machine.
 Other agents grow with finished turns instead. The status bar's "tokens today" counts
 from midnight for agents started today, and from the first time it reads them today for
