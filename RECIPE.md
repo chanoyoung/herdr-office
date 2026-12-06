@@ -149,11 +149,11 @@ status bar names who has waited longest for you and counts today's tokens.
     a wooden desk (lit top edge, shadow on the floor) with a recessed plaque (pane name,
     else a named tab, else the agent's own title, else its
     program; desks that would read the same get their tab's number, or their place when
-    they share a tab), from half full a thin gauge along the desk's foot (76 × 3 units, not for the
+    they share a tab), a thin gauge along the desk's foot (76 × 3 units, not for the
     Doodles cast) showing how full the context is: of the auto-compact window Claude Code's
     settings give its model, else of the model's window (1M from the 4.6 models on, Haiku
     from 5; 200k before), in `accent`, `ansi3` and 4.5 units thick from 70 %, `blocked` and
-    pulsing (opacity 0.5..1, 1.4 s) from 90 % (below half it would be a line on every desk; the tooltip and pane header have the number); a chip up by
+    pulsing (opacity 0.5..1, 1.4 s) from 90 %; a chip up by
     its head, across from the bubble, counting how long it has been
     working ("12m", `popover`) or waiting for you (in `blocked`), sometimes a steaming mug;
   - interns at small desks (62 %) right after their boss: terminals it started (`hc run`,
@@ -367,7 +367,7 @@ status bar names who has waited longest for you and counts today's tokens.
 - The window opens from the palette and lists every space as a room with its agents.
 - An agent switching working → blocked → done → idle changes pose and bubble within a
   second (try `scripts/fake-agent.sh cycle`).
-- A Claude Code agent's desk shows a context gauge once half full, its tooltip the model, effort,
+- A Claude Code agent's desk shows a context gauge, its tooltip the model, effort,
   context and tokens, and its buddy's stage matches the ladder.
 - Clicking a desk focuses that agent; right-clicking opens its menu.
 - The Office layout shows the rooms in the sidebar; dragging it under 160 px shows doors.

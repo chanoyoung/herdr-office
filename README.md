@@ -44,7 +44,7 @@ glance who is busy, who is waiting for you and who is done.
   status lamp and how long it has waited for you (those tabs turn red); each **pane
   header** shows who sits there, their status and for how long, the model and its
   effort, a gauge of how full the context is (of Claude Code's auto-compact window, else
-  the model's; at a desk's foot it appears from half full, thickens from 70 % and pulses red from 90 %) and the tokens used, their helpers and the terminal's Herdr address ("t2h", click to copy
+  the model's; at a desk's foot it thickens from 70 % and pulses red from 90 %) and the tokens used, their helpers and the terminal's Herdr address ("t2h", click to copy
   the Claude Code session id); the **status bar** names whoever has
   waited longest for you (click to go there, again for the next), counts the rest and adds up the tokens
   your Claude Code agents used today. While someone waits, the window's title (and the

@@ -21,8 +21,6 @@ const INTERN = 0.62;
 const PROP_W = 44;
 const FOLDED_DOTS = 6;
 const MAX_INTERNS = 5;
-/** A desk shows its context gauge from half full: below that it is a line on every desk that says nothing. */
-const GAUGE_FROM = 0.5;
 
 export const WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 
@@ -107,7 +105,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   // How full its context is (of the auto-compact window, else the model's): a thin gauge along
   // the desk's foot, yellow and thicker from 70 %, red and pulsing from 90 %.
   const fill = intern ? null : contextFill(who);
-  if (fill != null && fill >= GAUGE_FROM && cast !== "doodles") {
+  if (fill != null && cast !== "doodles") {
     const gh = fill >= 0.7 ? 4.5 : 3;
     el.child(P(14, 113 - gh, 76, gh).rounded(gh / 2 * s).bg(alpha("#000000", 0.28))
       .child(P(0, 0, Math.max(3, 76 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
