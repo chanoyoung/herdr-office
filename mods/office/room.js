@@ -212,7 +212,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const counts = {};
   for (const p of people) counts[p.urgent ?? p.status] = (counts[p.urgent ?? p.status] ?? 0) + 1;
   const showBoard = W >= 470;
-  const showDecor = W >= 560;
+  const showDecor = W >= 470;
 
   const windowEl = windowArt(s, W - 154, 9, light);
 
@@ -227,7 +227,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
-  const plateMax = W - (W >= 560 ? 358 : W >= 470 ? 294 : 170);
+  const plateMax = W - (W >= 470 ? 294 : 170);
   const plate = h_flex()
     .id(`plate-${space.id}`)
     .flex_none().mt(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
@@ -255,9 +255,12 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const panels = Math.max(1, Math.round(W / 58)), pw = W / panels;
   // The plate, and what hangs left of the window, up against it (centered between the two
   // it sat differently in every room: the user's note).
-  const hung = h_flex().flex_1().min_w(0).h_full().items_start().justify_end().gap(10 * s)
-    .when(showDecor, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], 29)))
-    .when(showBoard, (e) => e.child(div().relative().flex_none().mt(12 * s).w(108 * s).h(60 * s).children(whiteboard(t, s, 2, 2, counts))));
+  // The decoration hangs wherever this room's plate leaves it room (a fixed width for all hid
+  // it beside short names: the user's note): the row runs from the window leftward and wraps,
+  // so a decoration that doesn't fit drops to a second line, below the box and clipped away.
+  const hung = h_flex().flex_1().min_w(0).h(72 * s).pl(10 * s).overflow_hidden().flex_row_reverse().flex_wrap().items_start().gap(10 * s)
+    .when(showBoard, (e) => e.child(div().relative().flex_none().mt(12 * s).w(108 * s).h(60 * s).children(whiteboard(t, s, 2, 2, counts))))
+    .when(showDecor, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], 29)));
   // Put together once the caller has hung its handlers on the plate (an element added to a parent is spent).
   const row = () => h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().child(plate).child(hung);
   return { plate, row, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
