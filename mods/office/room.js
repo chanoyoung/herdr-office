@@ -360,7 +360,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click(() => { if (screened) unscreen?.(); else toggleFold(r.space.id); });
   w.hire
-    ?.tooltip("Hire an agent for this room")
+    ?.tooltip("Hire an agent or open a terminal here")
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
     .on_click(() => { if (live) menu({ menu: "hire", space: r.space.id, machine: r.space.machine ?? null }); });

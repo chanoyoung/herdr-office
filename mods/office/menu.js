@@ -107,11 +107,13 @@ export default class Menu {
           ] : []),
         ];
       case "hire": {
-        if (this.known === null) return [["Looking for agents…", null, { dim: true }]];
-        if (this.error) return [[`Couldn't list agents: ${this.error}`, null, { dim: true }]];
+        // A plain terminal first (on top, so a long list never scrolls it away), then the agents.
+        const shell = ["Terminal", () => run("tab.new", { space: p.space, ...inFolder(p.space) }), { icon: { icon: "icons/shell.svg", tint: true } }];
+        if (this.known === null) return [shell, ["Looking for agents…", null, { dim: true, rule: true }]];
+        if (this.error) return [shell, [`Couldn't list agents: ${this.error}`, null, { dim: true, rule: true }]];
         const list = this.known.filter((a) => a.installed);
-        if (!list.length) return [["No agents installed here", null, { dim: true }]];
-        return list.map((a) => [a.name, () => run("tab.new", { space: p.space, ...inFolder(p.space), argv: a.run }), { icon: a }]);
+        if (!list.length) return [shell, ["No agents installed here", null, { dim: true, rule: true }]];
+        return [shell, ...list.map((a, i) => [a.name, () => run("tab.new", { space: p.space, ...inFolder(p.space), argv: a.run }), { icon: a, rule: i === 0 }])];
       }
       default:
         return [];
@@ -125,7 +127,7 @@ export default class Menu {
 
   render() {
     const t = theme();
-    const title = { hire: "Hire an agent", theme: "Cast" }[this.p.menu];
+    const title = { hire: "New in this room", theme: "Cast" }[this.p.menu];
     const list = this.items();
     // Popups take their content's height: the list sets its own (the hire list scrolls past a few).
     const rows = this.p.menu === "hire" ? Math.min(list.length, ROWS.hire) : list.length;
