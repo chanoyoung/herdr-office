@@ -21,9 +21,10 @@ export const SEAT_GAP = 6;
 export const FLOOR_PAD = 10;
 const INTERN = 0.62;
 const PROP_W = 44;
-/** A prop stands behind the desks: this much smaller, and this far up the floor from their feet. */
-const PROP_BACK = 0.9;
-const PROP_RISE = 10;
+/** A prop stands behind the desks, [how much smaller, how far up the floor from their feet]:
+ *  just behind them, or right back by the wall. */
+const NEAR = [0.9, 10];
+const FAR = [0.78, 30];
 const FOLDED_DOTS = 6;
 const MAX_INTERNS = 5;
 
@@ -94,7 +95,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .hover((e) => e.bg(alpha(t.foreground, 0.06)));
 
   if (!who) {
-    el.child(pic(s, "chair", 28, 38, 48, 80))
+    el.child(pic(s, "chair", 28, 38, 48, 46))
       .child(closedLaptop(s, 33, 72))
       .children(desk(t, s, "Hire…"))
       .cursor_pointer()
@@ -108,7 +109,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   const home = !away && !intern && goneHome(who, now);
   if (home) {
     // Gone home: a note on the empty chair (blue, where a short break's is yellow), the laptop shut.
-    el.child(pic(s, "chair", 28, 38, 48, 80))
+    el.child(pic(s, "chair", 28, 38, 48, 46))
       .child(P(38, 47, 30, 15).rounded(1.5 * s).bg("#00000026"))
       .child(P(37, 46, 30, 15).rounded(1.5 * s).bg("#bcd7f5").flex().items_center().justify_center()
         .text_size(Math.max(7, 8 * s)).font_bold().text_color("#2c4a73").child("HOME"))
@@ -117,7 +118,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   }
   if (away) {
     // Gone up to the boss's office: the laptop left open, a note on the chair.
-    el.child(pic(s, "chair", 28, 38, 48, 80))
+    el.child(pic(s, "chair", 28, 38, 48, 46))
       .child(P(41, 47, 24, 15).rounded(1.5 * s).bg("#00000026"))
       .child(P(40, 46, 24, 15).rounded(1.5 * s).bg("#ffe08a").flex().items_center().justify_center()
         .text_size(Math.max(7, 8 * s)).font_bold().text_color("#7a5a14").child("BRB"))
@@ -126,7 +127,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }));
   }
   const b = away || home ? null : buddy(cast, t, s, who);
-  if (b) el.child(pic(s, "chair", 28, 38, 48, 80))
+  if (b) el.child(pic(s, "chair", 28, 38, 48, 46))
     .children(b.back)
     // The open screen lights the face of whoever works at it.
     .when(status === "working" && b.laptop, (e) => e.child(P(30, 52, 44, 20).rounded_full().bg(alpha("#bfe3ff", 0.1))))
@@ -221,27 +222,39 @@ function floorItems(t, s, cast, room, opts, inner) {
   return items;
 }
 
-/** The room's one prop, set back against the wall behind the first row of desks (drawn before
- *  them, a little smaller and higher up the floor): past the row's end where the row leaves
- *  room, else peeking out between two desks, so whoever sits there covers part of it.
- *  `widths`: the floor items' widths, `inner`: the row's. Its left edge is in floor units. */
+/** The room's props, set back behind the first row of desks as decoration (drawn before the
+ *  desks, so whoever sits there covers part of them): one, and another for every three desks,
+ *  three at most, never the same twice. Each stands in a spot of its own, past the row's end
+ *  where the row leaves room or behind a gap between two desks, and by the room's id either
+ *  just behind the desks (`NEAR`) or right back by the wall, smaller (`FAR`).
+ *  `widths`: the floor items' widths, `inner`: the row's. */
 function backdrop(t, s, id, widths, inner) {
   const h = hash(id);
-  const k = PROP_BACK, pw = PROP_W * k;
-  // The first row: where it ends and the middles of the gaps between its desks.
-  let x = 0;
-  const gaps = [];
+  // The first row: the middles of the gaps between its desks, and its end.
+  let x = 0, desks = 0;
+  const spots = [];
   for (const w of widths) {
     if (x > 0 && x + w > inner) break;
-    if (x > 0) gaps.push(x - SEAT_GAP / 2);
+    if (x > 0) spots.push(x - SEAT_GAP / 2);
     x += w + SEAT_GAP;
+    desks++;
   }
   const end = x - SEAT_GAP;
-  const left = inner - end >= pw - 6 ? end - 2
-    : gaps.length ? gaps[(h >>> 8) % gaps.length] - pw / 2
-      : inner - pw;
-  return div().absolute().left((FLOOR_PAD + left) * s).top((FLOOR_PAD + SEAT_H * (1 - k) - PROP_RISE) * s)
-    .child(prop(t, s * k, PROPS[h % PROPS.length]));
+  if (inner - end >= PROP_W * NEAR[0] - 6) spots.push(end - 2 + (PROP_W * NEAR[0]) / 2);
+  if (!spots.length) spots.push(inner - PROP_W / 2);
+  const n = Math.min(spots.length, 3, 1 + Math.floor(desks / 3));
+  const step = Math.max(1, Math.floor(spots.length / n));
+  const out = [];
+  for (let j = 0; j < n; j++) {
+    const far = ((h >>> (12 + j)) & 1) === 1;
+    const [k, rise] = far ? FAR : NEAR;
+    const mid = spots[((h >>> 8) + j * step) % spots.length];
+    const el = div().absolute().left((FLOOR_PAD + mid - (PROP_W * k) / 2) * s).top((FLOOR_PAD + SEAT_H * (1 - k) - rise) * s)
+      .child(prop(t, s * k, PROPS[(h + j * 3) % PROPS.length]));
+    // Those by the wall first: the nearer ones stand in front of them.
+    if (far) out.unshift(el); else out.push(el);
+  }
+  return out;
 }
 
 /** How many rows `widths` wrap into across `inner` units. */
@@ -401,7 +414,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
       .children(flooring(s, W, floorH, fin))
-      .child(backdrop(t, s, r.space.id, items.map((i) => i.w), inner))
+      .children(backdrop(t, s, r.space.id, items.map((i) => i.w), inner))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
         .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));
   }
