@@ -137,8 +137,8 @@ status bar names who has waited longest for you and counts today's tokens.
   shadow):
   - its **finish** (`decor.js` `finishOf`), picked by a hash of `finish/<space id>` so rooms
     are told apart and stay the same from day to day; with the layout's `rooms_differ` off
-    every room gets the first of each. A hue of seven (`#4f8f8a`, `#4f77a8`, `#8a5f9a`,
-    `#6f9460`, `#b08a3c`, `#b0664f`, `#a85a78`) tints the wall (the base wall mixed 22 %
+    every room gets the first of each. A hue of eight (`#3f9a94`, `#4a78b8`, `#8a5fae`,
+    `#5a9a4e`, `#b88a2e`, `#b8584a`, `#b0508a`, `#5a68a8`) tints the wall (the base wall mixed 27 %
     toward it, 20 % on a light theme; no tint when rooms are alike); the paper is plain,
     stripes (8 of every 18 units, white at 3 %), diamonds (a staggered lattice, white at
     5 %) or battens (a dark line every 26 units); the dado is beadboard (the wall mixed 26 %

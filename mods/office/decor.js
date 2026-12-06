@@ -8,7 +8,7 @@
 import { painter, shape, pattern, box, mix, alpha, isLight, hash, WOOD, gradient } from "./art.js";
 import { roomsDiffer } from "./options.js";
 
-const HUES = ["#4f8f8a", "#4f77a8", "#8a5f9a", "#6f9460", "#b08a3c", "#b0664f", "#a85a78"];
+const HUES = ["#3f9a94", "#4a78b8", "#8a5fae", "#5a9a4e", "#b88a2e", "#b8584a", "#b0508a", "#5a68a8"];
 const PAPERS = ["plain", "stripes", "diamonds", "battens", "plain"];
 const DADOS = ["beadboard", "panels", "painted"];
 const FLOORS = ["oak", "walnut", "tiles", "cherry", "carpet", "oak"];
@@ -31,7 +31,7 @@ export function finishOf(t, id) {
   const h = differ ? hash(`finish/${id}`) : 0;
   const pick = (list, shift) => (differ ? list[(h >>> shift) % list.length] : list[0]);
   const hue = pick(HUES, 0);
-  const wall = differ ? mix(base, hue, light ? 0.2 : 0.22) : base;
+  const wall = differ ? mix(base, hue, light ? 0.2 : 0.27) : base;
   const dado = pick(DADOS, 5);
   const floor = pick(FLOORS, 9);
   // The floor's own color (tiles, carpet): another hue than the wall's.
