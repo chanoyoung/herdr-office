@@ -133,8 +133,10 @@ status bar names who has waited longest for you and counts today's tokens.
     with wood panelling below a rail (the wall mixed 20 % toward the wood, recessed panels
     about 58 units wide) and a skirting board; on it a name plate
     (status dot, space name, branch, commits ahead of and behind its upstream as "↑2 ↓1"
-    in `ansi2`/`ansi1`, machine tag; `raised`, accent-tinted when shown),
-    a white-framed window with a sill and a little potted plant, whose view follows the
+    in `ansi2`/`ansi1`, machine tag; `raised`, accent-tinted when shown; its width capped
+    32 units shorter in an open room), in an open room a round "+" beside it (24 units,
+    `border`, `raised` at 70 %, `dim` text; hover: `hover`, `foreground`, accent border;
+    tooltip "Hire an agent for this room": the hire popup), a white-framed window with a sill and a little potted plant, whose view follows the
     clock (day: blue sky, sun, clouds and hazy towers; dusk: violet to orange with a low
     sun and a few lit windows; night: navy, a crescent moon, stars and lit windows), a
     kanban whiteboard left of the window (aluminium frame, marker tray; a sticky note per
@@ -143,7 +145,7 @@ status bar names who has waited longest for you and counts today's tokens.
     decorations picked by the space id (`art/wall-frame.svg` a framed sunset, `wall-poster` a rocket
     poster, `wall-shelf` books, a trophy and a succulent, `wall-cork` a pinboard) hangs
     left of the board (10 units apart); what hangs sits up against the window, right-aligned in
-    the wall between the plate and the window (a flex row from x 14 to W - 162: the plate, then
+    the wall between the plate and the window (a flex row from x 14 to W - 162, 8 units apart: the plate, the "+", then
     a `flex_1` box 72 units high, clipped, `flex_row_reverse` and wrapping: the board first, then the
     decoration, which drops to a hidden second line when it doesn't fit),
     a white-cased door with a lamp above it in the
@@ -218,11 +220,12 @@ status bar names who has waited longest for you and counts today's tokens.
   Other agents grow with finished turns: 1, 2, 4, 7, 11, 16, 24.
 - Click a desk: `pane.focus`; a terminal intern: `terminal.peek`; a Claude Code helper:
   its boss's pane; a name plate or (in the sidebar) the bare floor: `space.select`; the door: fold or
-  unfold; "Hire…": the hire popup. Right-click a desk (or a Claude Code helper): Go to
+  unfold; "Hire…" and the wall's "+": the hire popup. Right-click a desk (or a Claude Code helper): Go to
   agent, Peek, Pin/Unpin, Rename desk, Hire a colleague. A terminal intern: Peek, Give it
-  a desk. A room: Go to room, Hire an agent, New tab, New worktree and Open worktree (in
-  a git checkout), Remove worktree (in a linked worktree), Fold/Unfold room, Rename room,
-  Close room (Herdr asks first). Worktree items open Herdr's `worktree` dialog
+  a desk. A room: Hire an agent, New tab, then (a line above) New worktree and Open
+  worktree (in a git checkout), Remove worktree (in a linked worktree), then (a line above)
+  Rename room, Close room (Herdr asks first). Going there and folding are left to the
+  plate's and the door's clicks. Worktree items open Herdr's `worktree` dialog
   (`{space, action}`). The copies share one record of which rooms are checkouts, asked in
   the room's place (its first terminal's live folder) when a room appears and again only
   when that place moves: `git rev-parse --path-format=absolute --git-dir --git-common-dir`
