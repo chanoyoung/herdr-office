@@ -46,17 +46,16 @@ status bar names who has waited longest for you and counts today's tokens.
   machine is still loading), it is sent back, or ten minutes after it was seen (checked on
   render; the 30 s timers keep that moving).
   - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (10 % light) toward
-    `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. On the
-    left a door (open while anyone waits, else shut) with the lamp above it in the most
-    urgent waiting status; then a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
+    `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. Laid out as a room's wall: at the left (x 14)
+    a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
     a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
-    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; a green digital clock in a dark glossy case from 420 units (the only clock in the office), the window at the right.
+    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; a green digital clock in a dark glossy case (x W - 214) from 420 units (the only clock in the office), the window (x W - 154), and at the right (x W - 64) a door (open while anyone waits, else shut) with the lamp above it in the most urgent waiting status.
   - Below it, always, a 128-unit floor: the wooden floor with a rug (`surface` mixed 30 %
     (32 % light) toward `#8c2f39`, a thin gold inner border), and at the right, 10 units in,
     your desk (`art/boss-desk.svg`, 120 × 72: dark walnut, two drawer pedestals with brass
     pulls, a green banker's lamp glowing, a stack of papers and a pen; a brass plaque saying
     "YOU" in code) with a tufted leather chair behind it (`art/boss-chair.svg`, 60 × 64).
-    Where the floor left of the desk is at least 190 units, a waiting corner by the door:
+    Where the floor left of the desk is at least 190 units, a waiting corner at the far end:
     a potted plant (the `plant` prop at 33 × 60, x 12) and a tufted leather bench against
     the wall (`art/bench.svg`, 72 × 44, x 50, y 22); the line stands in front of them.
   - You sit in that chair: a buddy at its last stage (stage 7 of the character the address
@@ -65,7 +64,7 @@ status bar names who has waited longest for you and counts today's tokens.
     and nodding over the papers; someone done: happy eyes and mouth; someone needs you: open
     eyes and an "oh" mouth, blinking. The Doodles cast puts a doodle typing there instead.
     Tooltip: "You: nobody is waiting on you" or "You: 2 waiting on you".
-  - The line runs from the desk toward the door, 62 units a visitor, squeezing up to 55 %
+  - The line runs from the desk leftward, 62 units a visitor, squeezing up to 55 %
     of that when crowded; who doesn't fit is a "+N" pill at its end (tooltip: names and
     states). Nearer ones are drawn over farther ones. A visitor is its buddy standing whole
     at 70 % of a desk's size (a helper 80 % of that), feet 22 units above the floor's
