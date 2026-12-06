@@ -177,16 +177,13 @@ status bar names who has waited longest for you and counts today's tokens.
     wall's shadow along the top. No light patches, no patterns: the eye should go to who
     sits there and what they are doing;
   - desks in rows (104 × 118 units each, 6 apart), pinned agents first: a slate office
-    chair (its column and castors showing under the desk), buddy, a silver laptop seen from
+    chair, buddy, a silver laptop seen from
     behind (32 × 16 units, low enough to leave the face clear) with the agent program's icon
-    on the lid, a wooden desk (a top with a lit edge, two legs down to the floor and a front
-    panel between them that stops 10 units short of it; shadow on the floor) with a recessed
-    plaque on the panel (78 × 15 units: pane name,
+    on the lid, a wooden desk (lit top edge, a front that reaches the floor and hides the
+    chair's legs: the user's call; shadow on the floor) with a recessed plaque (pane name,
     else a named tab, else the agent's own title, else its
     program; desks that would read the same get their tab's number, or their place when
-    they share a tab); whoever sits behind the desk is clipped at the panel's foot (y 106),
-    so only the chair shows in the gap; a thin gauge between the desk's legs, as its
-    stretcher (81 × 3 units at y 111, not for the
+    they share a tab), a thin gauge along the desk's foot (76 × 3 units, not for the
     Doodles cast) showing how full the context is: of the auto-compact window Claude Code's
     settings give its model, else of the model's window (1M from the 4.6 models on, Haiku
     from 5; 200k before), in `accent`, `ansi3` and 4.5 units thick from 70 %, `blocked` and
@@ -200,10 +197,14 @@ status bar names who has waited longest for you and counts today's tokens.
     they work. Those are always hatchlings (stage 1). More than five helpers: four desks
     and a "+N" desk with a light per remaining helper (up to seven), whose right-click is
     its boss's desk menu;
-  - one prop where the last row has room for it: a plant in a cream pot, a bookcase, a
-    water cooler, a floor lamp casting light, a coffee corner (a cabinet with a coffee maker
-    and a steaming cup), a flowering cactus, a filing cabinet with a globe on it, or a
-    beanbag with a star cushion.
+  - one prop, set back as decoration rather than standing in the row of desks (the user's
+    call): drawn before the desks at 90 %, its foot 10 units up the floor from theirs, just
+    past the first row's end where the row leaves room (2 units tucked behind the last
+    desk), else centered on a gap between two of its desks (picked by the space id), so
+    whoever sits there covers part of it: a plant in a cream pot (its leaves within its
+    44-unit box), a bookcase, a water cooler, a floor lamp casting light, a coffee corner (a
+    cabinet with a coffee maker and a steaming cup), a flowering cactus, or a filing
+    cabinet with a globe on it.
   - A room with no agents has an empty desk labelled "Hire…".
   - A room on a machine this connection can't reach (`machines()` layout `unavailable`)
     keeps its last news with its lamp dark, its floor at 45 % opacity and "· offline" on
@@ -382,7 +383,7 @@ status bar names who has waited longest for you and counts today's tokens.
   sidebar, rail), `room.js` (walls, floors, desks), `decor.js` (a room's finish: wall color and paper, dado, floor, door color), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   many polygons as one cached path with `pattern`, props, clock, door lamp, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  the boss's desk, chair and waiting bench, eight props, windows by time of day, doors in four colors, clock case, whiteboard, four wall decorations; drawn in office units and
+  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in four colors, clock case, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts),
   `data.js` (one snapshot of `spaces()`,
