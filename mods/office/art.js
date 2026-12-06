@@ -225,9 +225,9 @@ export function desk(t, s, label, { focused = false, pinned = false } = {}) {
   const P = painter(s);
   return [
     pic(s, "desk", 0, 74, 104, 44),
-    P(11, 91.6, 82, 17).flex().items_center().justify_center().rounded(3 * s)
+    P(8.5, 91.6, 87, 17).flex().items_center().justify_center().rounded(3 * s)
       .when(pinned, (e) => e.border(1).border_color("#f6d06b"))
-      .child(div().px(5 * s).truncate().text_size(Math.max(9, 10 * s)).text_color(focused ? "#fff3c4" : "#f1dcc6").child(label)),
+      .child(div().px(3 * s).truncate().text_size(Math.max(9, 10 * s)).text_color(focused ? "#fff3c4" : "#f1dcc6").child(label)),
   ];
 }
 
@@ -273,7 +273,7 @@ export function whiteboard(t, s, x, y, counts) {
   const board = P(x, y, 104, 50);
   cols.forEach(([key, color, word], i) => {
     const cx = 4 + i * 33;
-    board.child(P(cx, 3.5, 30, 8).text_size(Math.max(6, 6.5 * s)).font_bold().text_color("#8592a0").child(word));
+    board.child(P(cx, 3, 30, 9).text_size(Math.max(7, 7.5 * s)).font_bold().text_color("#8592a0").child(word));
     if (i) board.child(P(cx - 2, 5, 0.8, 40).bg("#dde2e7"));
     const n = Math.min(4, counts[key] ?? 0);
     for (let k = 0; k < n; k++) {
@@ -284,6 +284,15 @@ export function whiteboard(t, s, x, y, counts) {
     }
   });
   return [pic(s, "whiteboard", x - 2, y - 2, 108, 60), board];
+}
+
+// Something on the wall that tells rooms apart: each picture's width and height.
+const DECOR = { "wall-frame": [60, 46], "wall-poster": [40, 50], "wall-shelf": [64, 42], "wall-cork": [64, 46] };
+export const DECORS = Object.keys(DECOR);
+/** A wall decoration (`kind` of DECORS) centered on x, its middle at y. */
+export function wallDecor(s, kind, x, y) {
+  const [w, h] = DECOR[kind];
+  return pic(s, kind, x - w / 2, y - h / 2, w, h);
 }
 
 /** Stars twinkling around a buddy that just grew; golder on a light floor, where white would vanish. */

@@ -6,8 +6,8 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import {
-  painter, shape, mix, alpha, isLight, hash, WOOD, windowArt, pic, clock, laptop, closedLaptop, desk, mug, bubble, prop,
-  PROPS, daylight, gradient, lookOf, whiteboard, sparkles, fillColor,
+  painter, shape, mix, alpha, isLight, hash, WOOD, windowArt, pic, laptop, closedLaptop, desk, mug, bubble, prop,
+  PROPS, daylight, gradient, lookOf, whiteboard, wallDecor, DECORS, sparkles, fillColor,
 } from "./art.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
@@ -21,6 +21,8 @@ const INTERN = 0.62;
 const PROP_W = 44;
 const FOLDED_DOTS = 6;
 const MAX_INTERNS = 5;
+/** A desk shows its context gauge from half full: below that it is a line on every desk that says nothing. */
+const GAUGE_FROM = 0.5;
 
 export const WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 
@@ -105,20 +107,21 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   // How full its context is (of the auto-compact window, else the model's): a thin gauge along
   // the desk's foot, yellow and thicker from 70 %, red and pulsing from 90 %.
   const fill = intern ? null : contextFill(who);
-  if (fill != null && cast !== "doodles") {
+  if (fill != null && fill >= GAUGE_FROM && cast !== "doodles") {
     const gh = fill >= 0.7 ? 4.5 : 3;
     el.child(P(14, 113 - gh, 76, gh).rounded(gh / 2 * s).bg(alpha("#000000", 0.28))
       .child(P(0, 0, Math.max(3, 76 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
         .when(fill >= 0.9, (e) => e.loop("opacity", { from: 0.5, to: 1, period: 1400 }))));
   }
 
-  // How long it has been working, or waiting for you: a chip beside the laptop.
-  const since = !intern && !away && (status === "working" || status === "blocked") ? who.stateSince : null;
+  // How long it has been working, or waiting for you: a chip up by its head, across from the
+  // bubble (beside the laptop it sat on the buddy).
+  const since = !intern && !away && b && (status === "working" || status === "blocked") ? who.stateSince : null;
   if (since) {
     const waiting = status === "blocked";
-    el.child(P(4, 62, 28, 12).rounded(6 * s).border(1)
+    el.child(P(2, Math.max(0, b.top - 8) + 4, 30, 13).rounded(6.5 * s).border(1)
       .bg(waiting ? t.blocked : alpha(t.popover, 0.9)).border_color(waiting ? t.blocked : t.border)
-      .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(waiting ? "#ffffff" : t.muted)
+      .flex().items_center().justify_center().text_size(Math.max(9, 9.5 * s)).text_color(waiting ? "#ffffff" : t.muted)
       .child(duration(now - since)));
   }
 
@@ -204,11 +207,14 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   const light = daylight(now);
-  // Right to left: the door, the window, the whiteboard, the clock; narrowing, the clock goes first.
-  const showBoard = W >= 470;
-  const showClock = W >= 530;
+  // Right to left: the door, the window, then the whiteboard while anyone works, waits or has
+  // finished (a resting room has nothing to post). Something of the room's own hangs in the
+  // board's place meanwhile, or left of the board where the wall is wide. The time is on the
+  // boss's wall only: a clock in every room said the same thing over and over.
   const counts = {};
   for (const p of people) counts[p.urgent ?? p.status] = (counts[p.urgent ?? p.status] ?? 0) + 1;
+  const showBoard = W >= 470 && Boolean(counts.working || counts.blocked || counts.done);
+  const decorX = W < 470 ? null : !showBoard ? W - 216 : W >= 560 ? W - 312 : null;
 
   const windowEl = windowArt(s, W - 154, 9, light);
 
@@ -223,7 +229,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
-  const plateMax = W - (showClock ? 354 : showBoard ? 294 : 170);
+  const plateMax = W - (W >= 560 ? 358 : W >= 470 ? 294 : 170);
   const plate = h_flex()
     .id(`plate-${space.id}`)
     .absolute().left(14 * s).top(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
@@ -260,7 +266,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
     .child(P(0, WALL_H - 6, W, 1).bg(alpha("#ffffff", 0.1)))
     .child(windowEl)
-    .when(showClock, (e) => e.children(clock(t, s, W - 326, 28, now)))
+    .when(decorX != null, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], decorX, 29)))
     .when(showBoard, (e) => e.children(whiteboard(t, s, W - 268, 14, counts)))
     .child(doorLamp) };
 }
