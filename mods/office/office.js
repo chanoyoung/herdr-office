@@ -14,6 +14,7 @@ import { alpha } from "./art.js";
 import { room, doorway, WORD } from "./room.js";
 import { bossRoom } from "./boss.js";
 import { castOf, openMenu, openWindow } from "./menu.js";
+import { castOption, bossOffice, growthSparkle } from "./options.js";
 import { DEMO, demoCheckouts, demoLine } from "./demo.js";
 
 /** The narrowest a room is drawn at full size, in office units; narrower rooms shrink. */
@@ -384,6 +385,7 @@ export default class Office {
   // not remembered, so getting it back isn't news.
   celebrate(people) {
     if (DEMO || checking()) return;
+    const sparkle = growthSparkle(); // Settings: "Growth sparkle"
     const seen = { ...(shared("office.stages") ?? {}) };
     let changed = false;
     const here = new Set();
@@ -399,7 +401,7 @@ export default class Office {
         seen[key] = { stage: g.stage, byTokens: g.byTokens, at: Date.now() };
         changed = true;
       }
-      p.grewAt = seen[key].at;
+      p.grewAt = sparkle ? seen[key].at : 0;
     }
     if (people.length) for (const k of Object.keys(seen)) if (!here.has(k)) { delete seen[k]; changed = true; }
     if (changed) setShared("office.stages", seen);
@@ -414,6 +416,9 @@ export default class Office {
     // The chips count only rooms that can be reached: an offline room's news is stale.
     const awake = rooms.flatMap((r) => (r.offline ? [] : r.people));
     const cast = castOf();
+    // Settings' cast also becomes the ⋯ menu's, so the window over another layout agrees.
+    const chosen = castOption();
+    if (chosen != null && chosen !== shared("office.cast") && !DEMO && !checking()) setShared("office.cast", chosen);
     const now = new Date();
     stamp(snap.people, now.getTime());
     // A new room is asked which checkout it is right away, not at the next tick (sorted: a
@@ -481,7 +486,7 @@ export default class Office {
     // offline room's news is stale: its agents stay put.
     const line = queue(awake, DEMO ? demoLine() : checking() ? null : lineup(snap.people));
     // With the boss's door shut there is no line to stand in: everyone waits at their own desk.
-    const shut = bossShut();
+    const shut = bossShut() || !bossOffice();
     const gone = new Set(shut ? [] : line.map((x) => (x.helper ?? x.person).address));
     const boss = div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
       live: !DEMO, now, folded: shut, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
@@ -489,7 +494,7 @@ export default class Office {
     return root
       .child(this.header(t, awake, people))
       .when(Boolean(notes), (e) => e.child(notes))
-      .child(boss)
+      .when(bossOffice(), (e) => e.child(boss))
       .when(Boolean(hint), (e) => e.child(hint))
       .child(div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
         .overflow_y_scrollbar().track_scroll(this.scroll)

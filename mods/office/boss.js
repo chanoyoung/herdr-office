@@ -9,7 +9,7 @@ import { focused } from "herdr";
 import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
-import { topOf, duration, sinceOf, visit, SEEN_FOR, toggleBoss } from "./data.js";
+import { topOf, duration, sinceOf, visit, seenFor, toggleBoss } from "./data.js";
 import { openMenu } from "./menu.js";
 import { keyOf, nowLine } from "./tokens.js";
 
@@ -32,7 +32,8 @@ const BASE = FLOOR_H - 22;
 function heldText(x, now) {
   const since = sinceOf(x);
   if (x.seen) {
-    const left = x.seenAt == null ? SEEN_FOR : Math.max(0, SEEN_FOR - (now - x.seenAt));
+    const back = seenFor();
+    const left = x.seenAt == null ? back : Math.max(0, back - (now - x.seenAt));
     return `Seen, waiting for a new task: back to its desk in ${duration(Math.max(60000, left))}`;
   }
   if (since == null) return WORD[x.status];

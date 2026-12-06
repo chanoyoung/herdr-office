@@ -1,0 +1,38 @@
+// The Office layout's options (layouts/office.json `options`, set in Settings > Look). They
+// are read only while that layout shows; elsewhere (the Office window over another layout)
+// `layoutOptions()` has none of them, so each falls back to its default.
+
+import { layoutOptions } from "herdr";
+
+const opt = (key) => (layoutOptions() ?? {})[key];
+const on = (key) => opt(key) !== false;
+
+const HOURS = { off: null, "1h": 1, "4h": 4, "8h": 8 };
+/** How long an agent rests before going home (ms), or null: never. */
+export const homeAfter = () => {
+  const v = opt("home_after");
+  const h = v in HOURS ? HOURS[v] : 4;
+  return h == null ? null : h * 3600000;
+};
+
+const MINUTES = { "5": 5, "10": 10, "30": 30 };
+/** How long someone seen stands in the boss's office before going back to their desk (ms). */
+export const backAfter = () => (MINUTES[opt("back_to_desk")] ?? 10) * 60000;
+
+/** The cast chosen in Settings, or null (not the Office layout: the ⋯ menu's choice holds). */
+export const castOption = () => opt("characters") ?? null;
+
+/** Whether the boss's office is there at all (off: everyone waits at their own desk). */
+export const bossOffice = () => on("boss_office");
+
+/** When a desk shows its context gauge: always, filling (from 70 %) or off. */
+export const gaugeFrom = () => ({ filling: 0.7, off: null }[opt("context_gauge")] ?? 0);
+
+/** Faces on the tabs (else the program's icon). */
+export const tabFaces = () => on("tab_faces");
+
+/** How many need you, in the window's title and the macOS Dock badge. */
+export const windowCount = () => on("window_count");
+
+/** A desk sparkles for a minute when its buddy grows. */
+export const growthSparkle = () => on("growth_sparkle");

@@ -1,11 +1,82 @@
 {
   "id": "root",
   "type": "row",
+  "title": "Office",
   "titlebar": "none",
   "traffic_lights": [12, 16],
   "background": "canvas",
   "terminal_padding": [14, 12],
   "preview": "layouts/office.svg",
+  "options": {
+    "characters": {
+      "kind": "choice",
+      "label": "Characters",
+      "description": "Who sits at the desks.",
+      "default": "ilhaeyong",
+      "choices": [
+        { "value": "ilhaeyong", "label": "Ilhaeyong" },
+        { "value": "doodles", "label": "Doodles" }
+      ]
+    },
+    "boss_office": {
+      "kind": "switch",
+      "label": "Boss's office",
+      "description": "Agents that finished or need you line up in your office above the rooms. Off: they wait at their desks.",
+      "default": true
+    },
+    "back_to_desk": {
+      "kind": "choice",
+      "label": "Back to desk after",
+      "description": "How long someone you've seen waits in your office for a new task before going back to their desk.",
+      "default": "10",
+      "choices": [
+        { "value": "5", "label": "5 min" },
+        { "value": "10", "label": "10 min" },
+        { "value": "30", "label": "30 min" }
+      ]
+    },
+    "home_after": {
+      "kind": "choice",
+      "label": "Go home after",
+      "description": "How long an agent rests before leaving a \"HOME\" note on its chair.",
+      "default": "4h",
+      "choices": [
+        { "value": "1h", "label": "1h" },
+        { "value": "4h", "label": "4h" },
+        { "value": "8h", "label": "8h" },
+        { "value": "off", "label": "Never" }
+      ]
+    },
+    "context_gauge": {
+      "kind": "choice",
+      "label": "Context gauge",
+      "description": "The bar at a desk's foot showing how full the agent's context is.",
+      "default": "always",
+      "choices": [
+        { "value": "always", "label": "Always" },
+        { "value": "filling", "label": "From 70%" },
+        { "value": "off", "label": "Off" }
+      ]
+    },
+    "growth_sparkle": {
+      "kind": "switch",
+      "label": "Growth sparkle",
+      "description": "A desk sparkles for a minute when its character grows.",
+      "default": true
+    },
+    "tab_faces": {
+      "kind": "switch",
+      "label": "Faces on tabs",
+      "description": "Each tab shows its most urgent agent's face. Off: the program's icon.",
+      "default": true
+    },
+    "window_count": {
+      "kind": "switch",
+      "label": "Count in window title",
+      "description": "How many agents need you, in the window's title and the macOS Dock badge.",
+      "default": true
+    }
+  },
   "divider": { "width": 1, "color": "border" },
   "children": [
     {

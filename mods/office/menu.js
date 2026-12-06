@@ -12,11 +12,14 @@ import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOv
 import { CASTS } from "./buddies.js";
 import { toggleFold, foldAll, sendBack } from "./data.js";
 import { places } from "./git.js";
+import { castOption } from "./options.js";
 
 
-// "shimnanyong" was the cast's first name; it is Ilhaeyong now.
+// Settings' choice while the Office layout shows (`castOption`), else the ⋯ menu's (shared
+// `office.cast`). "shimnanyong" was the cast's first name; it is Ilhaeyong now.
 export const castOf = () => {
-  const id = shared("office.cast") === "shimnanyong" ? "ilhaeyong" : shared("office.cast");
+  const raw = castOption() ?? shared("office.cast");
+  const id = raw === "shimnanyong" ? "ilhaeyong" : raw;
   return CASTS.some((c) => c.id === id) ? id : CASTS[0].id;
 };
 
@@ -91,9 +94,10 @@ export default class Menu {
           ["Close room…", () => run("space.close", { id: p.space }), { danger: true }],
         ];
       case "theme":
-        // Which cast sits at the desks, a line, and folding every room at once.
+        // Which cast sits at the desks, a line, and folding every room at once. While the Office
+        // layout shows, its Settings choose the cast: picking one here opens them.
         return [
-          ...CASTS.map((c) => [c.label, () => setShared("office.cast", c.id), { checked: castOf() === c.id }]),
+          ...CASTS.map((c) => [c.label, () => (castOption() != null ? run("app.settings", { section: "look" }) : setShared("office.cast", c.id)), { checked: castOf() === c.id }]),
           ["Fold all rooms", () => foldAll(true), { rule: true }],
           ["Unfold all rooms", () => foldAll(false)],
         ];

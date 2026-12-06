@@ -14,6 +14,7 @@ import { lamp } from "./tabs.js";
 import { WORD } from "./room.js";
 import { alpha } from "./art.js";
 import { DEMO, demoSpaces, demoToday } from "./demo.js";
+import { windowCount } from "./options.js";
 
 // The palette key as actually bound, as Herdr's status bar says it.
 function paletteHint() {
@@ -105,7 +106,8 @@ export default class Status {
       .sort((a, b) => (sinceOf(a) ?? Infinity) - (sinceOf(b) ?? Infinity));
     const tokens = DEMO ? demoToday : today(now);
     // People, as the office's chips count them (an agent with two helpers stuck is one).
-    if (!DEMO && !checking()) tell(counts.blocked ?? 0);
+    // Settings may turn the count off ("Count in window title"): Herdr's title and badge come back.
+    if (!DEMO && !checking()) tell(windowCount() ? counts.blocked ?? 0 : 0);
 
     const label = (icon, text) => h_flex().gap(6).items_center().flex_none().child(svg(`mods/workspace-chrome/${icon}.svg`).size(13)).child(text);
     const count = (k) => {

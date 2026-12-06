@@ -7,6 +7,7 @@
 import { agents, spaces, terminals, machines, shared, setShared, focused, run } from "herdr";
 import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
 import { keyOf } from "./tokens.js";
+import { backAfter } from "./options.js";
 
 export const RANK = { blocked: 4, done: 3, working: 2, idle: 1 };
 
@@ -241,11 +242,12 @@ export function queue(people, kept = null) {
 
 // Who stands in the boss's office, shared by every copy: an agent comes when it's done or
 // needs you and stays until it works again (a new task), is sent back, or, once seen, has
-// waited SEEN_FOR without a new task. { "address@created_ms": true, or when first seen (ms) },
+// waited `seenFor()` without a new task. { "address@created_ms": true, or when first seen (ms) },
 // kept across restarts.
 const LINE = "office.line";
-/** How long someone seen stands waiting for a new task before going back to their desk. */
-export const SEEN_FOR = 10 * 60000;
+/** How long someone seen stands waiting for a new task before going back to their desk
+ *  (Settings: "Back to desk after", 10 minutes by default). */
+export const seenFor = backAfter;
 
 /** Notes who joins and leaves the line from everyone's status (`snapshot().people`) and
  *  returns who stands in it: a Map of their keys to when they were first seen (null while
@@ -261,7 +263,7 @@ export function lineup(people, now = Date.now()) {
     else if (k in next && p.urgent === "idle") {
       // Seen (done turned idle): the clock starts; when it runs out, back to the desk.
       if (typeof next[k] !== "number") next[k] = now;
-      else if (now - next[k] >= SEEN_FOR) delete next[k];
+      else if (now - next[k] >= seenFor()) delete next[k];
     }
   }
   if ((machines() ?? []).every((m) => m.layout !== "loading")) {

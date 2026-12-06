@@ -13,6 +13,7 @@ import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
 import { usageLine, contextFill, nowLine } from "./tokens.js";
 import { openMenu } from "./menu.js";
+import { homeAfter, gaugeFrom } from "./options.js";
 
 export const WALL_H = 78;
 export const SEAT_GAP = 6;
@@ -31,11 +32,10 @@ function stateText(status, ms) {
   return status === "done" ? `${word} ${duration(ms)} ago` : `${word} for ${duration(ms)}`;
 }
 
-/** An agent resting this long has gone home for the day: a "HOME" note on the chair, the laptop shut. */
-export const HOME_AFTER = 4 * 3600000;
-/** Whether someone (helpers counted) has rested for HOME_AFTER, as far as their clock is known. */
-export const goneHome = (p, now = Date.now()) =>
-  p.status === "idle" && (p.urgent ?? "idle") === "idle" && p.stateSince != null && now - p.stateSince >= HOME_AFTER;
+/** Whether someone (helpers counted) has rested long enough to go home for the day (`homeAfter`,
+ *  Settings: "Go home after"), as far as their clock is known: a "HOME" note on the chair. */
+export const goneHome = (p, now = Date.now(), after = homeAfter()) =>
+  after != null && p.status === "idle" && (p.urgent ?? "idle") === "idle" && p.stateSince != null && now - p.stateSince >= after;
 
 const menu = openMenu;
 /** An agent's desk name as the room shows it (numbered when two would read the same). */
@@ -105,9 +105,11 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .children(bubble(t, s, status, 72, Math.max(0, b.top - 8), intern ? null : who.doingKind));
 
   // How full its context is (of the auto-compact window, else the model's): a thin gauge along
-  // the desk's foot, yellow and thicker from 70 %, red and pulsing from 90 %.
+  // the desk's foot, yellow and thicker from 70 %, red and pulsing from 90 %. Settings may show
+  // it only from 70 %, or not at all (`gaugeFrom`).
   const fill = intern ? null : contextFill(who);
-  if (fill != null && cast !== "doodles") {
+  const from = gaugeFrom();
+  if (fill != null && from != null && fill >= from && cast !== "doodles") {
     const gh = fill >= 0.7 ? 4.5 : 3;
     el.child(P(14, 113 - gh, 76, gh).rounded(gh / 2 * s).bg(alpha("#000000", 0.28))
       .child(P(0, 0, Math.max(3, 76 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))

@@ -19,6 +19,7 @@ import { checkouts } from "./git.js";
 import { WORD } from "./room.js";
 import { alpha } from "./art.js";
 import { DEMO, demoSpaces } from "./demo.js";
+import { tabFaces } from "./options.js";
 
 export function find(node, id) {
   if (node?.id === id) return node;
@@ -149,6 +150,7 @@ export default class Tabs {
   render() {
     const t = theme();
     const cast = castOf();
+    const faces = tabFaces(); // Settings: "Faces on tabs" (else the program's icon)
     const now = Date.now();
     const snap = snapshot(meter());
     stamp(snap.people, now);
@@ -213,7 +215,7 @@ export default class Tabs {
           } else act("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (!DEMO) openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
-        .child(lead ? portrait(cast, t, 21, lead) : icon(pane?.program, 14, t.muted) ?? div())
+        .child(lead && faces ? portrait(cast, t, 21, lead) : icon(pane?.program, 14, t.muted) ?? div())
         // A pin on a pinned agent's tab; click it to unpin (pin from the desk's menu).
         .when(pins.has(c.id), (el) => el.child(div().id(`pin-${c.id}`).flex_none().text_color("#f6d06b").tooltip("Pinned: click to unpin")
           .on_mouse_down("left", stop)
