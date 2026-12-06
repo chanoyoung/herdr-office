@@ -54,7 +54,7 @@ status bar names who has waited longest for you and counts today's tokens.
   machine is still loading), it is sent back, or ten minutes after it was seen (checked on
   render; the 30 s timers keep that moving).
   - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (10 % light) toward
-    `#3d5a80`, faint vertical stripes down to a darker skirting board (no rail or panel across it). Laid out as a room's wall: at the left (x 14)
+    `#3d5a80`, broad, soft vertical stripes (12 units wide every 24, white at 3 %, 6 % on a light theme, one `paint_path`: the one papered wall in the office, because this room is special; narrow stripes read as noise) down to a darker skirting board (no rail or panel across it). Laid out as a room's wall: at the left (x 14)
     a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
     a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
     `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out
@@ -63,11 +63,11 @@ status bar names who has waited longest for you and counts today's tokens.
   - Below it, always, a 128-unit floor: the wooden floor with a rug (`surface` mixed 30 %
     (32 % light) toward `#8c2f39`, a thin gold inner border), and at the right, 10 units in,
     your desk (`art/boss-desk.svg`, 120 × 72: dark walnut, two drawer pedestals with brass
-    pulls, a green banker's lamp glowing, a stack of papers and a pen; a brass plaque saying
+    pulls, a small green banker's lamp glowing at the desk's left end (clear of whoever sits there), a stack of papers and a pen; a brass plaque saying
     "YOU" in code) with a tufted leather chair behind it (`art/boss-chair.svg`, 60 × 64).
     Where the floor left of the desk is at least 190 units, a waiting corner at the far end:
-    a potted plant (the `plant` prop at 33 × 60, x 12) and a tufted leather bench against
-    the wall (`art/bench.svg`, 72 × 44, x 50, y 22); the line stands in front of them.
+    a potted plant (the `plant` prop at 40 × 73, x 10) and a tufted caramel leather bench (it shows on the red rug; a red one did not),
+    their feet just behind where the line stands (`art/bench.svg`, 86 × 53, x 50; higher up they floated on the rug); the line stands in front of them.
   - You sit in that chair: a buddy at its last stage (stage 7 of the character the address
     "boss" hashes to) in the peek pose, at 0.85 of a desk's scale (it stays within its desk and under the wall), the desk's top edge (18 units down
     its picture) where a seat's desk edge goes. Nobody waiting: open eyes, a smile, blinking
