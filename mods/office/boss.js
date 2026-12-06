@@ -23,6 +23,8 @@ const SLOT = 62;
 const SQUEEZE = 0.55;
 const DESK_W = 120;
 const PAD = 10;
+/** You are drawn a little smaller than a desk's buddy, to sit within your desk and under the wall. */
+const YOU = 0.85;
 /** Where the visitors' feet are. */
 const BASE = FLOOR_H - 22;
 
@@ -155,14 +157,17 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
   // You, in your chair behind your desk: its top edge (18 units down its picture) is where a
   // seat's desk edge goes, its middle a seat's middle.
   const mood = list.some((x) => x.status === "blocked") ? "blocked" : list.some((x) => x.status === "done") ? "done" : null;
-  const you = bossBuddy(cast, t, s, mood);
-  const seatAt = (els) => div().absolute().left((deskX + DESK_W / 2 - SEAT_W / 2) * s).top((FLOOR_H - 74 + 18 - EDGE) * s)
-    .w(SEAT_W * s).h(SEAT_H * s).children(els);
+  const you = bossBuddy(cast, t, s * YOU, mood);
+  const seatAt = (els) => div().absolute().left((deskX + DESK_W / 2 - SEAT_W * YOU / 2) * s).top((FLOOR_H - 74 + 18 - EDGE * YOU) * s)
+    .w(SEAT_W * YOU * s).h(SEAT_H * YOU * s).children(els);
   const waiting = list.length - list.filter((x) => x.seen).length;
   const floor = div().relative().w_full().h(FLOOR_H * s)
     .child(shape(s, 0, 0, W, 14, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.26), alpha("#000000", 0), 180)))
     .child(P(6, 8, W - 12, FLOOR_H - 14).rounded(5 * s).bg(rug))
     .child(P(11, 13, W - 22, FLOOR_H - 24).rounded(3 * s).border(1.5 * s).border_color(alpha("#f2c46b", 0.35)))
+    // A waiting room by the door, where the floor is wide enough to have one: a plant and a
+    // bench against the wall. The line stands in front of them when it reaches that far.
+    .when(deskX >= 190, (e) => e.child(pic(s, "plant", 12, 4, 33, 60)).child(pic(s, "bench", 50, 22, 72, 44)))
     .child(pic(s, "boss-chair", deskX + DESK_W / 2 - 30, FLOOR_H - 104, 60, 64))
     .child(seatAt(you.back))
     .child(pic(s, "boss-desk", deskX, FLOOR_H - 74, DESK_W, 72))
