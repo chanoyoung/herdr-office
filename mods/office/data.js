@@ -231,35 +231,45 @@ export function queue(people, kept = null) {
   const by = (a, b) => (sinceOf(a) ?? Infinity) - (sinceOf(b) ?? Infinity);
   const now = ["blocked", "done"].flatMap((k) => targets(people, k).sort(by).map((x) => ({ ...x, status: k })));
   if (!kept) return now;
-  // Then who you've seen since (done turns idle once looked at), still waiting for a new task.
+  // Then who you've seen since (done turns idle once looked at), still waiting for a new task,
+  // with when they were first seen so (`seenAt`, from `lineup`; null when not known yet).
   const seen = people.filter((p) => p.status === "idle" && p.urgent === "idle" && kept.has(keyOf(p)))
-    .map((p) => ({ person: p, status: "idle", seen: true })).sort(by);
+    .map((p) => ({ person: p, status: "idle", seen: true, seenAt: kept.get(keyOf(p)) ?? null })).sort(by);
   return [...now, ...seen];
 }
 
 // Who stands in the boss's office, shared by every copy: an agent comes when it's done or
-// needs you and stays, seen or not, until it works again (a new task) or is sent back.
-// { "address@created_ms": true }, kept across restarts.
+// needs you and stays until it works again (a new task), is sent back, or, once seen, has
+// waited SEEN_FOR without a new task. { "address@created_ms": true, or when first seen (ms) },
+// kept across restarts.
 const LINE = "office.line";
+/** How long someone seen stands waiting for a new task before going back to their desk. */
+export const SEEN_FOR = 10 * 60000;
 
 /** Notes who joins and leaves the line from everyone's status (`snapshot().people`) and
- *  returns who stands in it. Agents gone are forgotten once no machine is still loading
- *  (one still loading hasn't listed its agents yet). */
-export function lineup(people) {
+ *  returns who stands in it: a Map of their keys to when they were first seen (null while
+ *  not seen). Agents gone are forgotten once no machine is still loading (one still loading
+ *  hasn't listed its agents yet). Called from render: the copies' 30 s timers let the time run out. */
+export function lineup(people, now = Date.now()) {
   const was = shared(LINE) ?? {};
   const next = { ...was };
   for (const p of people) {
     const k = keyOf(p);
     if (p.status === "done" || p.status === "blocked") next[k] = true;
     else if (p.status === "working") delete next[k];
+    else if (k in next && p.urgent === "idle") {
+      // Seen (done turned idle): the clock starts; when it runs out, back to the desk.
+      if (typeof next[k] !== "number") next[k] = now;
+      else if (now - next[k] >= SEEN_FOR) delete next[k];
+    }
   }
   if ((machines() ?? []).every((m) => m.layout !== "loading")) {
     const here = new Set(people.map(keyOf));
     for (const k of Object.keys(next)) if (!here.has(k)) delete next[k];
   }
-  const a = Object.keys(was).sort().join(" "), b = Object.keys(next).sort().join(" ");
-  if (a !== b) setShared(LINE, next);
-  return new Set(Object.keys(next));
+  const text = (o) => JSON.stringify(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  if (text(was) !== text(next)) setShared(LINE, next);
+  return new Map(Object.entries(next).map(([k, v]) => [k, typeof v === "number" ? v : null]));
 }
 
 /** Sends someone in the line back to their desk without a new task. */

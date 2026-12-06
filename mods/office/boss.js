@@ -5,10 +5,11 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { focused } from "herdr";
 import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
-import { topOf, duration, sinceOf, visit } from "./data.js";
+import { topOf, duration, sinceOf, visit, SEEN_FOR } from "./data.js";
 import { openMenu } from "./menu.js";
 import { keyOf, nowLine } from "./tokens.js";
 
@@ -25,18 +26,23 @@ const PAD = 10;
 /** Where the visitors' feet are. */
 const BASE = FLOOR_H - 22;
 
-/** "Needs you for 5m", "Done 3m ago", "Seen, waiting for a new task for 8m". */
+/** "Needs you for 5m", "Done 3m ago", "Seen, waiting for a new task: back to its desk in 4m". */
 function heldText(x, now) {
   const since = sinceOf(x);
-  if (x.seen) return since == null ? "Seen, waiting for a new task" : `Seen, waiting for a new task for ${duration(now - since)}`;
+  if (x.seen) {
+    const left = x.seenAt == null ? SEEN_FOR : Math.max(0, SEEN_FOR - (now - x.seenAt));
+    return `Seen, waiting for a new task: back to its desk in ${duration(Math.max(60000, left))}`;
+  }
   if (since == null) return WORD[x.status];
   return x.status === "done" ? `${WORD.done} ${duration(now - since)} ago` : `${WORD[x.status]} for ${duration(now - since)}`;
 }
 
 /** One visitor in line (a queue entry: `person`, maybe `helper`, and the `status` it waits in). */
-function visitor(t, s, cast, x, left, { live, now, spaceOf }) {
+function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
   const P = painter(s);
   const who = x.helper ?? x.person;
+  // Shown now (as its desk is lit): the agent in focus, or a helper being shown.
+  const lit = x.helper ? on.includes(x.helper.address) : Boolean(x.person.focused);
   const name = x.helper ? x.helper.title : nameOf(x.person);
   const q = s * Q * (x.helper ? HELPER : 1);
   const k = s / q; // office units → the visitor's own
@@ -52,7 +58,8 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf }) {
   ].filter(Boolean).join("\n");
   return div().id(`visit-${who.address}`).absolute().left(left * s).top(0).w(SLOT * s).h(FLOOR_H * s)
     .rounded(10 * s)
-    .hover((e) => e.bg(alpha(t.foreground, 0.06)))
+    .when(lit, (e) => e.bg(alpha(t.accent, 0.16)).border(1).border_color(alpha(t.accent, 0.55)))
+    .hover((e) => e.bg(lit ? alpha(t.accent, 0.22) : alpha(t.foreground, 0.06)))
     .child(P(SLOT / 2 - 15, BASE - 3, 30, 6).rounded_full().bg(alpha("#000000", 0.22)))
     .child(body.el)
     .when(!x.seen, (e) => e.children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k)))
@@ -61,7 +68,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf }) {
       .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(blocked ? "#ffffff" : t.muted)
       .child(duration(now - since))))
     .child(P(2, FLOOR_H - 17, SLOT - 4, 13).rounded(3 * s).bg(alpha("#000000", 0.32)).flex().items_center().justify_center()
-      .child(div().px(3 * s).truncate().text_size(Math.max(8, 9 * s)).text_color(who.focused ? "#fff3c4" : "#f1dcc6").child(name)))
+      .child(div().px(3 * s).truncate().text_size(Math.max(8, 9 * s)).text_color(lit ? "#fff3c4" : "#f1dcc6").child(name)))
     .cursor_pointer()
     .tooltip(tip)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -91,7 +98,7 @@ function wall(t, s, W, list, now) {
     .bg(mix(t.raised, "#d3a748", 0.12)).border(1).border_color(alpha("#d3a748", 0.55))
     .tooltip((list.length ? `${need} ${WORD.blocked.toLowerCase()} · ${done} done · ${seen} seen, waiting for a new task\n` : "") +
       "Who waits on you comes here: who needs you first, then who is done, the longest\n" +
-      "waiting nearest your desk. Seen, they stay until they get a new task. Click one to go there.")
+      "waiting nearest your desk. Seen, they wait 10 minutes for a new task, then go back to their desks. Click one to go there.")
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp)
       .when(top === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))
     .child(div().flex_none().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child("Boss"))
@@ -141,7 +148,8 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
   const n = line.length + (rest.length ? 1 : 0);
   const pitch = n > 1 ? Math.min(SLOT, (room - SLOT) / (n - 1)) : SLOT;
   const at = (i) => deskX - 6 - SLOT - i * pitch;
-  const opts = { live, now: now.getTime(), spaceOf };
+  const f = live ? focused() : null;
+  const opts = { live, now: now.getTime(), spaceOf, on: [f?.terminal, f?.shown, f?.agent].filter(Boolean) };
 
   const rug = mix(t.surface, "#8c2f39", light ? 0.32 : 0.3);
   // You, in your chair behind your desk: its top edge (18 units down its picture) is where a
