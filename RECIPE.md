@@ -50,14 +50,17 @@ status bar names who has waited longest for you and counts today's tokens.
     left a door (open while anyone waits, else shut) with the lamp above it in the most
     urgent waiting status; then a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
     a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
-    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; the clock from 420 units, the window at the right.
+    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; a green digital clock in a dark glossy case from 420 units (the only clock in the office), the window at the right.
   - Below it, always, a 128-unit floor: the wooden floor with a rug (`surface` mixed 30 %
     (32 % light) toward `#8c2f39`, a thin gold inner border), and at the right, 10 units in,
     your desk (`art/boss-desk.svg`, 120 × 72: dark walnut, two drawer pedestals with brass
     pulls, a green banker's lamp glowing, a stack of papers and a pen; a brass plaque saying
     "YOU" in code) with a tufted leather chair behind it (`art/boss-chair.svg`, 60 × 64).
+    Where the floor left of the desk is at least 190 units, a waiting corner by the door:
+    a potted plant (the `plant` prop at 33 × 60, x 12) and a tufted leather bench against
+    the wall (`art/bench.svg`, 72 × 44, x 50, y 22); the line stands in front of them.
   - You sit in that chair: a buddy at its last stage (stage 7 of the character the address
-    "boss" hashes to) in the peek pose, at a desk's scale, the desk's top edge (18 units down
+    "boss" hashes to) in the peek pose, at 0.85 of a desk's scale (it stays within its desk and under the wall), the desk's top edge (18 units down
     its picture) where a seat's desk edge goes. Nobody waiting: open eyes, a smile, blinking
     and nodding over the papers; someone done: happy eyes and mouth; someone needs you: open
     eyes and an "oh" mouth, blinking. The Doodles cast puts a doodle typing there instead.
@@ -130,8 +133,11 @@ status bar names who has waited longest for you and counts today's tokens.
     sun and a few lit windows; night: navy, a crescent moon, stars and lit windows), a
     kanban whiteboard left of the window (aluminium frame, marker tray; a sticky note per
     agent working, needing you or done; at x W - 268) when the room is at least 470 units
-    wide, a green digital clock in a dark glossy case left of it (x W - 326) from 530 units
-    (narrowing, the clock goes first), a white-cased door with a lamp above it in the
+    wide and anyone there works, needs you or is done (a resting room posts nothing); one of four wall
+    decorations picked by the space id (`art/wall-frame.svg` a framed sunset, `wall-poster` a rocket
+    poster, `wall-shelf` books, a trophy and a succulent, `wall-cork` a pinboard) hangs in the board's
+    place meanwhile (centered on x W - 216), or left of the board (x W - 312) from 560 units,
+    a white-cased door with a lamp above it in the
     room's most urgent status color (a soft glow behind it). The door stands ajar (a dim
     hallway, the panelled door swung in) while the room is open;
   - a wooden floor (`surface` mixed 16 % toward `#b07a4f`) of boards 26 units deep, every
@@ -143,12 +149,12 @@ status bar names who has waited longest for you and counts today's tokens.
     a wooden desk (lit top edge, shadow on the floor) with a recessed plaque (pane name,
     else a named tab, else the agent's own title, else its
     program; desks that would read the same get their tab's number, or their place when
-    they share a tab), a thin gauge along the desk's foot (76 × 3 units, not for the
+    they share a tab), from half full a thin gauge along the desk's foot (76 × 3 units, not for the
     Doodles cast) showing how full the context is: of the auto-compact window Claude Code's
     settings give its model, else of the model's window (1M from the 4.6 models on, Haiku
     from 5; 200k before), in `accent`, `ansi3` and 4.5 units thick from 70 %, `blocked` and
-    pulsing (opacity 0.5..1, 1.4 s) from 90 %; a chip beside
-    the laptop counting how long it has been
+    pulsing (opacity 0.5..1, 1.4 s) from 90 % (below half it would be a line on every desk; the tooltip and pane header have the number); a chip up by
+    its head, across from the bubble, counting how long it has been
     working ("12m", `popover`) or waiting for you (in `blocked`), sometimes a steaming mug;
   - interns at small desks (62 %) right after their boss: terminals it started (`hc run`,
     a `parent` with no pane; named by `name`, else a title that says more than the
@@ -292,8 +298,8 @@ status bar names who has waited longest for you and counts today's tokens.
   bars, ported from Herdr's `tabs`, `workspace-status` and `pane` mods); `office.js` (window,
   sidebar, rail), `room.js` (walls, floors, desks), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
-  props, clock, whiteboard), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  the boss's desk and chair, props, windows by time of day, doors, clock case, whiteboard; drawn in office units and
+  props, clock, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
+  the boss's desk, chair and waiting bench, props, windows by time of day, doors, clock case, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts),
   `data.js` (one snapshot of `spaces()`,
@@ -361,7 +367,7 @@ status bar names who has waited longest for you and counts today's tokens.
 - The window opens from the palette and lists every space as a room with its agents.
 - An agent switching working → blocked → done → idle changes pose and bubble within a
   second (try `scripts/fake-agent.sh cycle`).
-- A Claude Code agent's desk shows a context gauge, its tooltip the model, effort,
+- A Claude Code agent's desk shows a context gauge once half full, its tooltip the model, effort,
   context and tokens, and its buddy's stage matches the ladder.
 - Clicking a desk focuses that agent; right-clicking opens its menu.
 - The Office layout shows the rooms in the sidebar; dragging it under 160 px shows doors.
