@@ -136,7 +136,7 @@ status bar names who has waited longest for you and counts today's tokens.
     in `ansi2`/`ansi1`, machine tag; `raised`, accent-tinted when shown; its width capped
     32 units shorter in an open room), in an open room a round "+" beside it (24 units,
     `border`, `raised` at 70 %, `dim` text; hover: `hover`, `foreground`, accent border;
-    tooltip "Hire an agent for this room": the hire popup), a white-framed window with a sill and a little potted plant, whose view follows the
+    tooltip "Hire an agent or open a terminal here": the hire popup), a white-framed window with a sill and a little potted plant, whose view follows the
     clock (day: blue sky, sun, clouds and hazy towers; dusk: violet to orange with a low
     sun and a few lit windows; night: navy, a crescent moon, stars and lit windows), a
     kanban whiteboard left of the window (aluminium frame, marker tray; a sticky note per
@@ -239,8 +239,11 @@ status bar names who has waited longest for you and counts today's tokens.
   space's machine has `machines()` layout `ready` (structural commands fail while a
   machine's layout is unavailable). `machines()` is part of the retry key: the same moves
   go out again after 5 s, or at once when a machine's state changes.
-- Hire lists the installed agents (`knownAgents`) and starts one with `tab.new {space, folder,
-  argv}` in the room's place (without `folder`, tab.new starts in the focused terminal's).
+- The hire popup (titled "New in this room") offers "Terminal" first (Herdr's `icons/shell.svg`,
+  tinted; `tab.new {space, folder}`), then below a line the installed agents (`knownAgents`),
+  each started with `tab.new {space, folder, argv}` in the room's place (without `folder`,
+  tab.new starts in the focused terminal's). The terminal stays on top so a long list
+  (it scrolls past seven rows) never hides it.
 - A status chip walks one list for its state: each agent in that state itself (`pane.focus`),
   else each of its terminal interns in it (`agent.focus`), else the agent (a Claude Code
   helper has no terminal to show). A click goes to the entry after the one in focus

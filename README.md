@@ -56,7 +56,7 @@ glance who is busy, who is waiting for you and who is done.
 - Windows show the real time of day; rooms get a plant, bookcase, water cooler, floor
   lamp or coffee corner. The furniture is drawn as SVG illustrations (`mods/office/art/`).
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
-  hire a new agent into a room with the "+" beside its name plate. A git room's menu also
+  hire a new agent (or open a terminal) in a room with the "+" beside its name plate. A git room's menu also
   makes, opens and removes worktrees.
 
 ## Install
