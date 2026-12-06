@@ -40,9 +40,11 @@ status bar names who has waited longest for you and counts today's tokens.
   helper inside it is stuck stands for that one), then who you have seen since (done turns
   idle once looked at) and has had no new task yet, only from rooms that can be reached.
   Who is in line is one record for every copy, kept across restarts in
-  `shared("office.line")` (`{ "address@created_ms": true }`, `lineup`): an agent joins when
-  it is done or needs you and leaves when it works again or its terminal is gone (once no
-  machine is still loading), or when sent back.
+  `shared("office.line")` (`{ "address@created_ms": true | first seen ms }`, `lineup`): an
+  agent joins when it is done or needs you (`true`), its clock starts when it is first found
+  idle in line (seen), and it leaves when it works again, its terminal is gone (once no
+  machine is still loading), it is sent back, or ten minutes after it was seen (checked on
+  render; the 30 s timers keep that moving).
   - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (10 % light) toward
     `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. On the
     left a door (open while anyone waits, else shut) with the lamp above it in the most
@@ -71,10 +73,13 @@ status bar names who has waited longest for you and counts today's tokens.
     bubble and, when known, how long it has waited (the desk's chip: `blocked` or
     `popover`); below, a dark name tag (the desk's name, a helper's own). Tooltip: name
     (and whose helper), room, "Needs you for 5m" / "Done 3m ago" / "Seen, waiting for a new
-    task for 8m", what it waits for your OK on (see the desk's tooltip), the last thing asked. Someone seen stands calmly (the peek body whole, open
+    task: back to its desk in 4m", what it waits for your OK on (see the desk's tooltip), the last thing asked. Someone seen stands calmly (the peek body whole, open
     eyes and a smile, blinking; a Doodle with its arms down), with no bubble.
     Click: `pane.focus` (`agent.focus` for a helper); right-click: the desk's menu (a
-    helper's intern menu), with "Back to desk" under a line for someone seen. A red border breathes around the room while someone needs you.
+    helper's intern menu), with "Back to desk" under a line for someone seen. The one in
+    focus (the focused agent, or a helper being shown: `focused()`'s terminal, shown or
+    agent) is lit as its desk is: `accent` at 16 % behind it, a 1 px `accent` border at 55 %,
+    its name tag in `#fff3c4`. A red border breathes around the room while someone needs you.
   - Their desks stay in their rooms, empty: the chair holds a yellow "BRB" note, the
     laptop is left open, the plaque and gauge stay, no time chip; the tooltip adds
     "Waiting in the boss's office". A click still goes to the agent.

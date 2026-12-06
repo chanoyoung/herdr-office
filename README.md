@@ -31,8 +31,9 @@ glance who is busy, who is waiting for you and who is done.
 - **The boss's office** sits above the rooms, you at its desk, all grown up: whoever waits on you leaves their desk (a
   "BRB" note on the empty chair) and comes to stand in line before your desk, waving if they
   need you, cheering if done; who needs you stands nearest, the longest waiting first.
-  Click one to go there: once seen they keep standing (calmly, at the back of the line)
-  until you give them a new task, or send them back from their right-click menu. With
+  Click one to go there (it lights up, as its desk does): once seen they keep standing (calmly,
+  at the back of the line) for ten minutes in case you have a new task, then go back to
+  their desks; send one back sooner from its right-click menu. With
   nobody waiting its door is shut and you read your papers.
 - **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
   agents sit at the front.
