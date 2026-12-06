@@ -1,10 +1,11 @@
 // A pane's header in the Office layout (props from Herdr: { pane, terminal }, with the
 // layout's { role: "pane" } or without). For an agent it shows who sits there: the buddy's
 // head (its face telling the status), the desk's name as the room shows it, its status and
-// for how long, its session (model and effort, a gauge of its context, tokens used; turns for
-// other agents) and its helpers (click to peek at the most urgent one); then the folder and
-// branch. Other panes look as Herdr's own header: the program's icon, its name and the
-// folder. Hovering shows split, zoom and close; a click focuses the pane.
+// for how long, its session (model and effort, a gauge of its context and how full in percent,
+// tokens used; turns for other agents) and its helpers (click to peek at the most urgent one);
+// then the folder and branch. Other panes look as Herdr's own header: the program's icon, its
+// name and the folder. Hovering shows the terminal's address (click to copy the session id),
+// split, zoom and close; a click focuses the pane.
 
 import { div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -139,7 +140,9 @@ export default class Pane {
           .when(Boolean(who.effort), (c) => c.child(div().text_color(t.dim).child(who.effort)))))
         .when(fill != null, (el) => el.child(div().w(40).h(4).flex_none().rounded(2).bg(alpha(t.foreground, 0.12))
           .child(div().w(Math.max(2, Math.round(40 * fill))).h(4).rounded(2).bg(fillColor(t, fill)))))
-        .when(who.context != null, (el) => el.child(contextText(who)))
+        // How full in percent, in the gauge's color once it calls for a look (the tokens are in the tooltip).
+        .when(fill != null, (el) => el.child(div().when(fill >= 0.7, (d) => d.font_medium().text_color(fillColor(t, fill))).child(`${Math.round(fill * 100)}%`)))
+        .when(fill == null && who.context != null, (el) => el.child(contextText(who)))
         .when(who.tokens != null, (el) => el.child(div().text_color(t.dim).child(`${formatTokens(who.tokens)} used`)))
         .when(!counted, (el) => el.child(div().text_color(t.dim).child(turns(who.turn)))));
     }
@@ -225,9 +228,10 @@ export default class Pane {
       .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.copied = null; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
-      .children([this.ident(t, p, who)].filter(Boolean))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
+      // The terminal's address only with the buttons: hc's and the session's ids are rarely wanted.
       .when(this.hovered, (el) => el
+        .children([this.ident(t, p, who)].filter(Boolean))
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
         .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))

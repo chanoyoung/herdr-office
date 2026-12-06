@@ -8,10 +8,10 @@ import { h_flex } from "gpui-base";
 import { focused } from "herdr";
 import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
-import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
+import { WALL_H, WORD, seatMenu, nameOf, agentTip } from "./room.js";
 import { topOf, duration, sinceOf, visit, seenFor, toggleBoss } from "./data.js";
 import { openMenu } from "./menu.js";
-import { keyOf, nowLine } from "./tokens.js";
+import { keyOf } from "./tokens.js";
 
 /** The floor's depth, in office units. */
 const FLOOR_H = 128;
@@ -28,17 +28,28 @@ const YOU = 0.85;
 /** Where the visitors' feet are. */
 const BASE = FLOOR_H - 22;
 
-/** "Needs you for 5m", "Done 3m ago", "Seen, waiting for a new task: back to its desk in 4m". */
+/** "Needs you for 5m", "Done 3m ago", "Seen, back to its desk in 4m". */
 function heldText(x, now) {
   const since = sinceOf(x);
   if (x.seen) {
     const back = seenFor();
     if (back == null) return "Seen, waiting for a new task";
     const left = x.seenAt == null ? back : Math.max(0, back - (now - x.seenAt));
-    return `Seen, waiting for a new task: back to its desk in ${duration(Math.max(60000, left))}`;
+    return `Seen, back to its desk in ${duration(Math.max(60000, left))}`;
   }
   if (since == null) return WORD[x.status];
   return x.status === "done" ? `${WORD.done} ${duration(now - since)} ago` : `${WORD[x.status]} for ${duration(now - since)}`;
+}
+
+/** The plate's hover: how many wait in each state (its dots say it in color only), and when
+ *  the seen ones go back to their desks (Settings: "Back to desk after"). */
+function plateTip(need, done, seen) {
+  const counts = [need ? `${need} ${need === 1 ? "needs" : "need"} you` : null, done ? `${done} done` : null, seen ? `${seen} seen` : null].filter(Boolean);
+  const back = seenFor();
+  return [
+    counts.length ? counts.join(", ") : "Nobody waiting on you",
+    back == null ? "Seen ones wait here for a new task" : back === 0 ? "Seen ones go back to their desks" : `Seen ones go back to their desks after ${duration(back)}`,
+  ].join("\n");
 }
 
 /** One visitor in line (a queue entry: `person`, maybe `helper`, and the `status` it waits in). */
@@ -54,12 +65,10 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
   const blocked = x.status === "blocked";
   const body = standing(cast, t, q, { ...who, status: x.status }, (SLOT / 2) * k, BASE * k);
   const top = body.top / k; // the head, in office units
-  const tip = [
-    `${name}${x.helper ? ` (${nameOf(x.person)}'s helper)` : ""} in ${x.person.space_name || "~"}`,
-    heldText(x, now),
-    !x.helper && !x.seen ? nowLine({ ...x.person, status: x.status }) : null,
-    !x.helper && x.person.asked ? `Last asked: “${x.person.asked}”` : null,
-  ].filter(Boolean).join("\n");
+  const where = x.person.space_name || "~";
+  const tip = x.helper
+    ? `${name} in ${where}\n${heldText(x, now)}\nHelping ${nameOf(x.person)}`
+    : agentTip({ ...x.person, status: x.status }, now, { held: heldText(x, now), where });
   return div().id(`visit-${who.address}`).absolute().left(left * s).top(0).w(SLOT * s).h(FLOOR_H * s)
     .rounded(10 * s)
     .when(lit, (e) => e.bg(alpha(t.accent, 0.16)).border(1).border_color(alpha(t.accent, 0.55)))
@@ -101,9 +110,7 @@ function wall(t, s, W, list, now, folded) {
     .flex_none().mt(16 * s).h(30 * s).max_w(Math.max(80, W - (showClock ? 240 : 170)) * s)
     .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
     .bg(mix(t.raised, "#d3a748", 0.12)).border(1).border_color(alpha("#d3a748", 0.55))
-    .tooltip((list.length ? `${need} ${WORD.blocked.toLowerCase()} · ${done} done · ${seen} seen, waiting for a new task\n` : "") +
-      "Who waits on you comes here: who needs you first, then who is done, the longest\n" +
-      "waiting nearest your desk. Seen, they wait 10 minutes for a new task, then go back to their desks. Click one to go there.")
+    .tooltip(plateTip(need, done, seen))
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp)
       .when(top === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))
     .child(div().flex_none().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child("Boss"))
@@ -197,7 +204,7 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
       .flex().items_center().justify_center()
       .child(div().px(8 * s).py(3 * s).rounded(8 * s).bg(alpha(t.popover, 0.92)).border(1).border_color(t.border)
         .text_size(Math.max(9, 11 * s)).font_medium().text_color(t.foreground).child(`+${rest.length}`))
-      .tooltip(rest.map((x) => `${x.helper ? x.helper.title : nameOf(x.person)} · ${heldText(x, opts.now)}`).join("\n"))))
+      .tooltip(rest.map((x) => `${x.helper ? x.helper.title : nameOf(x.person)} (${heldText(x, opts.now).toLowerCase()})`).join("\n"))))
     .children(line.map((x, i) => [x, i]).reverse().map(([x, i]) => visitor(t, s, cast, x, at(i), opts)));
   return alarm(el.child(floor));
 }

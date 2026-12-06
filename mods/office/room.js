@@ -11,7 +11,7 @@ import {
 } from "./art.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
-import { usageLine, contextFill, nowLine } from "./tokens.js";
+import { contextFill, nowLine } from "./tokens.js";
 import { openMenu } from "./menu.js";
 import { homeAfter, gaugeFrom } from "./options.js";
 
@@ -26,10 +26,39 @@ const MAX_INTERNS = 5;
 export const WORD = { working: "Working", blocked: "Needs you", done: "Done", idle: "Idle" };
 
 /** "Needs you for 5m", "Done 3m ago": a status and how long it has held, when known. */
-function stateText(status, ms) {
+export function stateText(status, ms) {
   const word = WORD[status] ?? status ?? "";
   if (ms == null) return word;
   return status === "done" ? `${word} ${duration(ms)} ago` : `${word} for ${duration(ms)}`;
+}
+
+/** What a hover over a room's name plate says, a line each: its name, whether it is a worktree,
+ *  commits not pushed or pulled yet (the plate's ↑↓), and `hint`. */
+export function plateTip(space, vcs, hint = null) {
+  const sync = [vcs?.ahead > 0 ? `${vcs.ahead} to push` : null, vcs?.behind > 0 ? `${vcs.behind} to pull` : null].filter(Boolean).join(", ");
+  return [space.name || "~", vcs?.kind === "linked" ? "A worktree" : null, sync ? `Commits: ${sync}` : null, hint].filter(Boolean).join("\n");
+}
+
+/** A quote short enough for one line of a tooltip (they don't wrap). */
+const QUOTE_MAX = 80;
+const clip = (s) => (s.length > QUOTE_MAX ? `${s.slice(0, QUOTE_MAX - 1).trimEnd()}…` : s);
+
+/** What a hover over an agent says (its desk, its tab, its place in the boss's line): one fact a
+ *  line, what to act on first. Its name (and room: `where`); its state and for how long (`held`:
+ *  another line in its place); what it does or waits on you for; then what it last said, or at
+ *  work what it was asked; and only what calls for a look: a context nearly full. The session's
+ *  model and counts are the pane header's. */
+export function agentTip(p, now = Date.now(), { held = null, where = null } = {}) {
+  const lines = [where ? `${nameOf(p)} in ${where}` : nameOf(p), held ?? stateText(p.status, p.stateSince ? now - p.stateSince : null)];
+  const doing = nowLine(p);
+  if (doing) lines.push(doing);
+  if (p.status === "working") { if (p.asked) lines.push(`Asked: “${clip(p.asked)}”`); }
+  else if (p.replied && !doing) lines.push(`Said: “${clip(p.replied)}”`);
+  const fill = contextFill(p);
+  if (fill != null && fill >= 0.7) lines.push(`Context ${Math.round(fill * 100)}% full`);
+  const n = p.interns?.length ?? 0;
+  if (n) lines.push(n === 1 ? `Helper: ${p.interns[0].title}` : `${n} helpers out`);
+  return lines.join("\n");
 }
 
 /** Whether someone (helpers counted) has rested long enough to go home for the day (`homeAfter`,
@@ -129,12 +158,8 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
 
   // A helper with a terminal of its own can be peeked at; one inside its boss shows in the boss's pane.
   const tip = intern
-    ? `${who.title}\nHelping ${boss ? nameOf(boss) : "its boss"} · ${WORD[status] ?? status}`
-    : `${nameOf(who)} · ${who.program?.name ?? ""} · ${stateText(status, who.stateSince ? now - who.stateSince : null)}\n` +
-      usageLine(who) +
-      (who.interns?.length ? ` · ${who.interns.length} ${who.interns.length === 1 ? "helper" : "helpers"} out` : "") +
-      (nowLine(who) ? `\n${nowLine(who)}` : "") +
-      (who.asked ? `\nLast asked: “${who.asked}”` : "");
+    ? `${who.title}\n${WORD[status] ?? status}\nHelping ${boss ? nameOf(boss) : "its boss"}`
+    : agentTip(who, now);
   // An agent's desk can be dragged onto another in its room: its tab moves there (office.js).
   const sorts = Boolean(move) && live && !intern;
   return el
@@ -143,7 +168,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       .when(move.side === "after", (l) => l.right(-(SEAT_GAP * s + 3) / 2)).when(move.side !== "after", (l) => l.left(-(SEAT_GAP * s + 3) / 2))))
     .when(sorts, (e) => e.on_mouse_move((ev, cx) => move.hover(who, ev, cx)))
     .cursor_pointer()
-    .tooltip(away ? `${tip}\nWaiting in the boss's office` : home ? `${tip}\nGone home for the day: give it a task to call it back` : tip)
+    .tooltip(away ? `${tip}\nWaiting in the boss's office` : home ? `${tip}\nGone home: give it a task to call it back` : tip)
     .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (sorts) move.start(who, offline); })
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
@@ -172,7 +197,7 @@ function crowd(t, s, boss, rest, { live = true, space = null } = {}) {
       .children(rest.slice(0, 7).map((k) => div().size(8 * s).flex_none().rounded_full().bg(t[k.status] ?? t.dim)
         .when(k.status === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))))
     .cursor_pointer()
-    .tooltip(rest.map((k) => `${k.title} · ${WORD[k.status] ?? k.status}`).join("\n"))
+    .tooltip(rest.map((k) => `${k.title} (${(WORD[k.status] ?? k.status).toLowerCase()})`).join("\n"))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) menu(seatMenu(boss, space)); })
     .on_click(() => { if (live) run("pane.focus", { pane: boss.pane }); });
@@ -255,7 +280,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp))
     // The name keeps its room (up to most of the plate); the branch gives way first.
     .child(div().flex_shrink_0().max_w(Math.max(70, plateMax * 0.62) * s).truncate().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child(space.name || "~"))
-    .when(Boolean(space.branch), (e) => e.child(div().min_w(0).max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
+    .when(Boolean(space.branch) && space.branch !== space.name, (e) => e.child(div().min_w(0).max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
     // Commits not pushed yet and not pulled yet, as the spaces list shows them.
     .when(Boolean(vcs?.ahead || vcs?.behind), (e) => e.child(h_flex().flex_none().gap(3 * s).text_size(Math.max(9, 11 * s))
       .when(vcs?.ahead > 0, (d) => d.child(div().text_color(t.ansi2).child(`↑${vcs.ahead}`)))
@@ -351,7 +376,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
   const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null });
 
   w.plate
-    .tooltip([r.space.name || "~", git?.(r.space.id)?.kind === "linked" ? "a worktree" : null, drag ? "click to go there, drag to move the room" : null].filter(Boolean).join(" · "))
+    .tooltip(plateTip(r.space, git?.(r.space.id) ?? null, drag ? "Drag to move the room" : null))
     .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); drag?.start(r.space, r.offline); })
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .on_click(select);
@@ -414,7 +439,7 @@ export function doorway(t, space, people, { live = true, number = null, offline 
     .when(Boolean(space.active), (e) => e.child(div().absolute().left(-2).top(-2).w(34).h(42).rounded_t(4).border(2).border_color(t.accent)))
     .hover((e) => e.opacity(0.85))
     .cursor_pointer()
-    .tooltip(`${space.name} · ${people.length} ${people.length === 1 ? "agent" : "agents"}${offline ? " · offline" : ""}`)
+    .tooltip([space.name || "~", `${people.length} ${people.length === 1 ? "agent" : "agents"}`, offline ? "Offline" : null].filter(Boolean).join("\n"))
     .on_mouse_down("left", () => drag?.start(space, offline))
     .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(space, ev, cx)))
     .on_click(() => { if (live) run("space.select", { id: space.id }); })

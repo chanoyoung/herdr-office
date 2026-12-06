@@ -17,6 +17,8 @@ import { DEMO } from "./demo.js";
 const RAIL = 160;
 const BUTTON = 26;
 const GAP = 4;
+/** The states whose chips the bar shows. */
+const WAITING = ["blocked", "done"];
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -80,17 +82,18 @@ export default class Brand {
       this.button(t, "office-settings", icon("settings"), "Settings", () => run("app.settings"), Boolean(updates()?.app?.ready)),
       fold,
     ];
-    // Who is reachable: an offline room's news is stale (as the office's own chips).
+    // Who is reachable: an offline room's news is stale (as the office's own chips). Only who
+    // waits on you: the status bar below counts who works and rests, and the rooms show them.
     const people = snapshot(meter()).rooms.flatMap((r) => (r.offline ? [] : r.people));
     // What fits beside the buttons: the chips first, then the name.
     const free = this.width - left - 10 - buttons.length * (BUTTON + GAP) - 20 - GAP;
-    const chipsW = stateCounts(people).reduce((w, [, n]) => w + 23 + 6 * String(n).length + GAP, 0);
+    const chipsW = stateCounts(people, WAITING).reduce((w, [, n]) => w + 23 + 6 * String(n).length + GAP, 0);
     const named = free >= chipsW + 52;
     const chipped = free >= chipsW;
     return root.pl(left).pr(10)
       .child(image("frame/welcome/herdr.png").size(20).flex_none().rounded(5))
       .when(named, (e) => e.child(div().flex_none().ml(4).mr(4).text_size(13.5).font_semibold().text_color(t.foreground).child("Herdr")))
-      .when(chipped, (e) => e.children(chips(t, people, true)))
+      .when(chipped, (e) => e.children(chips(t, people, true, WAITING)))
       .child(div().flex_1())
       .children(buttons);
   }

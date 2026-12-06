@@ -12,11 +12,11 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window as appWindow, shared, layout, settings, checking } from "herdr";
 import { snapshot, stamp, topStatus, duration, pinnedTabs, dropIndex, tidyPins } from "./data.js";
-import { meter, usageLine, nowLine } from "./tokens.js";
+import { meter } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf, openMenu } from "./menu.js";
 import { checkouts } from "./git.js";
-import { WORD } from "./room.js";
+import { agentTip, plateTip } from "./room.js";
 import { alpha } from "./art.js";
 import { DEMO, demoSpaces } from "./demo.js";
 import { tabFaces } from "./options.js";
@@ -55,14 +55,6 @@ export function lamp(t, status, size = 7) {
   if (status === "working") return dot.loop("opacity", { from: 0.35, to: 1, period: 1600 });
   if (status === "blocked") return dot.loop("opacity", { from: 0.3, to: 1, period: 700 });
   return dot;
-}
-
-/** One line about an agent for a tooltip: "Claude Code · Needs you for 3m · Opus 5.5 · 98k context · 1.2M tokens used". */
-export function about(p, now = Date.now()) {
-  const since = p.stateSince ? now - p.stateSince : null;
-  const word = WORD[p.status] ?? p.status;
-  const state = since == null ? word : p.status === "done" ? `${word} ${duration(since)} ago` : `${word} for ${duration(since)}`;
-  return [p.program?.name, state, usageLine(p)].filter(Boolean).join(" · ");
 }
 
 export default class Tabs {
@@ -138,13 +130,13 @@ export default class Tabs {
     return h_flex().id("tabs-plate").h(27).px(9).gap(7).mr(6).flex_none().items_center().rounded(7)
       .bg(t.raised).border(1).border_color(t.border).cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .tooltip(`${space.name || "~"}${git?.kind === "linked" ? " · a worktree" : ""} · the room's menu`)
+      .tooltip(plateTip(space, git, "Click for the room's menu"))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(roomMenu)
       .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); roomMenu(); })
       .child(lamp(t, top))
       .child(div().max_w(150).truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(space.name || "~"))
-      .when(Boolean(space.branch), (e) => e.child(div().max_w(110).truncate().text_size(11).text_color(t.dim).child(space.branch)));
+      .when(Boolean(space.branch) && space.branch !== space.name, (e) => e.child(div().max_w(110).truncate().text_size(11).text_color(t.dim).child(space.branch)));
   }
 
   render() {
@@ -190,11 +182,8 @@ export default class Tabs {
       const name = named ? c.name : lead ? lead.label : plainLabel(c, pane);
       const helpers = people.flatMap((p) => p.interns);
       const waited = status === "blocked" && lead?.status === "blocked" && lead.stateSince ? duration(now - lead.stateSince) : null;
-      const tip = lead
-        ? [people.length > 1 ? `${people.length} agents` : null, ...people.flatMap((p) => [`${p.label}: ${about(p, now)}`, nowLine(p) ? `  ${nowLine(p)}` : null]),
-          helpers.length ? `${helpers.length} ${helpers.length === 1 ? "helper" : "helpers"}: ${helpers.map((h) => `${h.title} (${(WORD[h.status] ?? h.status).toLowerCase()})`).join(", ")}` : null]
-          .filter(Boolean).join("\n")
-        : null;
+      // As its desk says it; a tab with more than one agent says each, most urgent first.
+      const tip = lead ? [lead, ...people.filter((p) => p !== lead)].map((p) => agentTip(p, now)).join("\n\n") : null;
       const needs = status === "blocked";
       return h_flex().id(`tab-${c.id}`).h(29).pl(lead ? 6 : 10).pr(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
         // A rename or a lamp on this or an earlier tab can push the active one out.

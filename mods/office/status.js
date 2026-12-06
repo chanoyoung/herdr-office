@@ -1,5 +1,6 @@
 // The Office layout's status bar (props { role: "status" }): the whole office in one line.
-// Left, where the shown room is (this computer or a machine) and its branch. Then who needs
+// Left, the machine the shown room is on, when it isn't this computer (its branch is on the tab
+// bar's name plate). Then who needs
 // you: the agent that has waited longest, with how long and how many more; click to go there
 // (again for the next). Then how many are done, working and idle, each a click away like the
 // office's chips. Right, the tokens this computer's Claude Code agents used today and the
@@ -12,6 +13,7 @@ import { snapshot, stamp, targets, nextTarget, visit, sinceOf, duration } from "
 import { meter, formatTokens, markToday, today, nowLine } from "./tokens.js";
 import { lamp } from "./tabs.js";
 import { WORD } from "./room.js";
+import { chipTip } from "./office.js";
 import { alpha } from "./art.js";
 import { DEMO, demoSpaces, demoToday } from "./demo.js";
 import { windowCount } from "./options.js";
@@ -76,7 +78,7 @@ export default class Status {
       const s = sinceOf(x);
       const name = x.helper ? `${x.helper.title} (${x.person.label}'s helper)` : x.person.label;
       const line = x.helper ? null : nowLine(x.person);
-      return `${name} in ${x.person.space_name}${s ? ` · ${duration(now - s)}` : ""}${line ? `\n  ${line}` : ""}`;
+      return `${name} in ${x.person.space_name}${s ? ` (${duration(now - s)})` : ""}${line ? `\n  ${line}` : ""}`;
     }).join("\n");
     return h_flex().id("status-needs").h(20).px(7).gap(6).flex_none().items_center().rounded(5)
       .bg(alpha(t.blocked, 0.16)).text_color(t.blocked).cursor_pointer()
@@ -114,7 +116,7 @@ export default class Status {
       const list = targets(people, k);
       return h_flex().id(`status-${k}`).h(20).px(5).gap(5).flex_none().items_center().rounded(5).cursor_pointer()
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip(list.length > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
+        .tooltip(chipTip(people, k))
         .on_click(() => { const next = DEMO ? null : nextTarget(list); if (next) visit(next); })
         .child(lamp(t, k, 6))
         .child(`${counts[k]} ${WORD[k].toLowerCase()}`);
@@ -122,15 +124,13 @@ export default class Status {
 
     return h_flex().id("office-status").size_full().min_w(0).px(14).gap(14).items_center().bg(t.chrome).border_t(1).border_color(t.border)
       .text_size(11.8).text_color(t.muted)
-      .child(label(space?.machine ? "server" : "monitor", space?.machine ?? "This computer"))
-      .when(Boolean(space?.branch), (e) => e.child(label("branch", space.branch)))
-      .child(div().w(1).h(14).flex_none().bg(t.border))
+      .when(Boolean(space?.machine), (e) => e.child(label("server", space.machine)).child(div().w(1).h(14).flex_none().bg(t.border)))
       .when(!people.length, (e) => e.child(div().text_color(t.dim).child("No agents at their desks")))
       .when(waiting.length > 0, (e) => e.child(this.needs(t, waiting, space?.id, now)))
       .child(h_flex().gap(4).items_center().min_w(0).overflow_hidden().children(ORDER.filter((k) => counts[k]).map(count)))
       .child(div().flex_1())
       .when(Boolean(tokens), (e) => e.child(div().id("status-tokens").flex_none().text_color(t.dim)
-        .tooltip("Tokens this computer's Claude Code agents used today (input, cache writes and output), sub-agents included")
+        .tooltip("Used today by this computer's Claude Code agents\nInput, cache writes and output, helpers included")
         .child(`${formatTokens(tokens)} tokens today`)))
       .child(div().id("palette").flex_none().text_color(t.dim).cursor_pointer().on_click(() => run("app.palette")).child(paletteHint()));
   }

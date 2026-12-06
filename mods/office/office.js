@@ -11,7 +11,7 @@ import { checkouts } from "./git.js";
 import { growth } from "./buddies.js";
 import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy, dropIndex, tidyPins } from "./data.js";
 import { alpha } from "./art.js";
-import { room, doorway, WORD } from "./room.js";
+import { room, doorway, WORD, nameOf } from "./room.js";
 import { bossRoom } from "./boss.js";
 import { castOf, openMenu } from "./menu.js";
 import { castOption, bossOffice, growthSparkle } from "./options.js";
@@ -55,24 +55,35 @@ async function listMachines() {
 }
 
 /** How many people (counted as their most urgent intern) are in each state, most urgent first. */
-export function stateCounts(people) {
+export function stateCounts(people, states = ORDER) {
   const counts = {};
   for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
-  return ORDER.filter((k) => counts[k]).map((k) => [k, counts[k]]);
+  return states.filter((k) => counts[k]).map((k) => [k, counts[k]]);
+}
+
+const NAMED = 5;
+/** A state's count in words and who is in it (a few names), and what a click does: for a chip,
+ *  whose dot says it in color only. */
+export function chipTip(people, k) {
+  const list = targets(people, k);
+  const names = [...new Set(list.map((x) => (x.helper ? x.helper.title : nameOf(x.person))))];
+  const shown = names.length > NAMED ? [...names.slice(0, NAMED - 1), `and ${names.length - NAMED + 1} more`] : names;
+  const n = people.filter((p) => p.urgent === k).length;
+  return [`${n} ${WORD[k].toLowerCase()}`, ...shown, list.length > 1 ? "Click to go to each in turn" : "Click to go there"].join("\n");
 }
 
 /** Status chips for the office's header and the sidebar's brand bar. Clicking one goes to the
  *  next place in that state after the one in focus, so clicking again walks through them
- *  (`targets` in data.js). `small`: a dot and the count only. */
-export function chips(t, people, small) {
-  return stateCounts(people).map(([k, n]) => {
+ *  (`targets` in data.js). `small`: a dot and the count only. `states`: which to show. */
+export function chips(t, people, small, states = ORDER) {
+  return stateCounts(people, states).map(([k, n]) => {
     const list = targets(people, k);
     return h_flex()
       .id(`chip-${k}`)
       .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
       .text_size(small ? 10.5 : 11.5).text_color(t.muted)
       .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-      .tooltip(list.length > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
+      .tooltip(chipTip(people, k))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => {
         const next = DEMO ? null : nextTarget(list);
