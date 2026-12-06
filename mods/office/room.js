@@ -31,7 +31,7 @@ function stateText(status, ms) {
   return status === "done" ? `${word} ${duration(ms)} ago` : `${word} for ${duration(ms)}`;
 }
 
-/** An agent resting this long has gone home for the day: its coat on the chair, the laptop shut. */
+/** An agent resting this long has gone home for the day: a "HOME" note on the chair, the laptop shut. */
 export const HOME_AFTER = 4 * 3600000;
 /** Whether someone (helpers counted) has rested for HOME_AFTER, as far as their clock is known. */
 export const goneHome = (p, now = Date.now()) =>
@@ -44,7 +44,7 @@ export const seatMenu = (p, space) => ({ menu: "seat", terminal: p.address, pane
 
 /** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent.
  *  `away`: its agent stands in the boss's office (boss.js), so the chair is empty but for a note.
- *  An agent resting for hours has gone home (`goneHome`): only its coat is left on the chair. */
+ *  An agent resting for hours has gone home (`goneHome`): a "HOME" note on the empty chair. */
 export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null, away = false } = {}) {
   const P = painter(s);
   const status = who?.status;
@@ -72,9 +72,11 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   const look = lookOf(who.address);
   const home = !away && !intern && goneHome(who, now);
   if (home) {
-    // Gone home: the coat left on the chair, the laptop shut, the mug put away.
+    // Gone home: a note on the empty chair (blue, where a short break's is yellow), the laptop shut.
     el.child(pic(s, "chair", 27, 38, 48, 46))
-      .child(pic(s, "coat", 27, 37, 48, 40))
+      .child(P(36, 47, 30, 15).rounded(1.5 * s).bg("#00000026"))
+      .child(P(35, 46, 30, 15).rounded(1.5 * s).bg("#bcd7f5").flex().items_center().justify_center()
+        .text_size(Math.max(7, 8 * s)).font_bold().text_color("#2c4a73").child("HOME"))
       .child(closedLaptop(s, 58, 72))
       .children(desk(t, s, nameOf(who), { focused: who.focused, pinned: who.pinned }));
   }
