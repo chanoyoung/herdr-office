@@ -55,7 +55,7 @@ glance who is busy, who is waiting for you and who is done.
   your Claude Code agents used today. While someone waits, the window's title (and the
   macOS Dock badge) says how many need you.
 - **Every room is finished its own way**, so you tell them apart at a glance: a wall
-  color and a door in one of four colors over the same wooden floor, all
+  color and a door in a color that suits it, over the same wooden floor, all
   picked by the space and tinted from your theme. The rooms are kept plain so the
   characters and what they are doing stand out. Windows show the real time of day; a room
   gets a plant, bookcase, water cooler, floor lamp, coffee corner, cactus, filing cabinet

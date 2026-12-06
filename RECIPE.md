@@ -138,13 +138,16 @@ status bar names who has waited longest for you and counts today's tokens.
   - its **finish** (`decor.js` `finishOf`), picked by a hash of `finish/<space id>` so rooms
     are told apart and stay the same from day to day; with the layout's `rooms_differ` off
     every room gets the first of each. It is plain on purpose (flat colors, no wallpaper).
-    A hue of eight (`#3f9a94`, `#4a78b8`, `#8a5fae`, `#5a9a4e`, `#b88a2e`, `#b8584a`,
-    `#b0508a`, `#5a68a8`) tints the wall (the base wall mixed 27 % toward it, 20 % on a
+    A hue of eight, each with the door that goes with it (teal `#3f9a94` berry, blue
+    `#4a78b8` wood, violet `#8a5fae` sage, green `#5a9a4e` wood, mustard `#b88a2e` navy,
+    brick `#b8584a` sage, rose `#b0508a` navy, indigo `#5a68a8` berry: across the color
+    wheel from the wall or plain wood, never the wall's own color; wood when rooms are alike),
+    tints the wall (the base wall mixed 27 % toward it, 20 % on a
     light theme; no tint when rooms are alike); the dado is the wall 16 % darker (35 %
     lighter on a light theme) under a thin lighter rail, with a darker skirting board; the
     floor is the same oak in every room (`surface` mixed 30 % toward `#c08a58`: the wall
-    alone tells rooms apart, the user's call); the door is
-    wood, sage, navy or berry (`art/door-open-<color>.svg`, `door-shut-<color>.svg`,
+    alone tells rooms apart, the user's call); the doors are
+    `art/door-open-<color>.svg` and `door-shut-<color>.svg`,
     recolored from the wood door by `scripts/door-colors.sh`);
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`, then the finish's tint,
     shaded under the ceiling) with the dado below a rail (27 units with the rail and a
