@@ -66,8 +66,7 @@ glance who is busy, who is waiting for you and who is done.
   or filing cabinet. The furniture is drawn as SVG illustrations (`mods/office/art/`).
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent (or open a terminal) in a room with the "+" beside its name plate (an
-  empty room offers a "Hire an agent" desk). A name too long for its desk scrolls through
-  while you point at it; double-click it to rename the desk. A git room's menu also
+  empty room offers a "Hire an agent" desk). Double-click a desk's name to rename it. A git room's menu also
   makes, opens and removes worktrees.
 
 ## Install

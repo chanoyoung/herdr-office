@@ -43,7 +43,13 @@ status bar names who has waited longest for you and counts today's tokens.
   tab bar's name. Typing keeps the desks and tabs whose desk, room, branch, machine or
   program name holds the text. ↑/↓ choose, Enter or a click goes there (`pane.focus`,
   `agent.focus` for a helper, `tab.select`), Esc closes. It opens on whoever waits
-  longest, else the desk in focus.
+  longest, else the desk in focus. Between the field and the list (a steady 360 px, so the
+  dialog doesn't jump) a 26 px segmented control, as the desk filter looks: "All",
+  "Waiting 3" (the count `blocked`: the boss's line), "Working 3", "Pinned 1"; a click or
+  Tab / Shift+Tab picks one, always starting at All. Waiting lists only the line (no
+  rooms); Working and Pinned keep those desks in their rooms (no tabs without an agent).
+  Empty: "Nothing here by that name." when typed, else "Nobody is waiting on you.",
+  "Nobody is working.", "No pinned agents. Pin one from its desk's menu.", "No desks yet.".
 - Under the header, the desk filter: a 24 px segmented control (`foreground` at 6 %, the
   chosen one on `raised`) with "All", "Pinned 1", "Waiting 3" (the count `blocked`). In the
   window it sits in the header before "+ Room"; in the sidebar it takes its own row,
@@ -206,11 +212,8 @@ status bar names who has waited longest for you and counts today's tokens.
     pulsing (opacity 0.5..1, 1.4 s) from 90 %; sometimes a steaming mug. How long it has
     been working or waiting for you is written in its bubble after the sign ("✎ 12m" in
     `muted`, "! 4m" in white on `blocked`; the bubble widens to the left, and only the "!"
-    blinks so the time stays readable). The plaque's name, when it runs longer than the
-    plaque (estimated: a CJK letter or emoji about its font size wide, others 0.56 of it),
-    scrolls from its start to its end and back while the pointer is on the plaque (`loop` on
-    `left`, at least 2.4 s; the hovered plaque is one module variable, so only a hover
-    re-renders), and a double click on it renames the desk (`pane.rename`; not a helper's);
+    blinks so the time stays readable). A double click on the plaque renames the desk
+    (`pane.rename`; not a helper's);
   - interns at small desks (62 %) right after their boss: terminals it started (`hc run`,
     a `parent` with no pane; named by `name`, else a title that says more than the
     program) and the helpers Claude Code runs inside itself (the Task tool), which its
