@@ -19,11 +19,18 @@ status bar names who has waited longest for you and counts today's tokens.
   side, wrapping, 14 px apart on `canvas`. A room is drawn at full size from 360 office
   units; it may shrink to 85 % to fit one more room beside it (the 760 px window shows
   two columns), and narrower space scales the whole room down (to half at most).
-- **Sidebar** (Office layout): the rooms stacked in one column, 10 px padding, under a
-  41 px header ("Office" in 11.5 px `dim`, compact count chips, "+", "⧉", "⋯"). Below 160 px
-  the sidebar is a rail of doors: one 30 × 40 wooden door per room (the shut door's picture, an
+- **Sidebar** (Office layout): the rooms stacked in one column, 10 px padding, running to the
+  sidebar's foot (no footer), under the sidebar's own bar (`brand.js`, a 46 px block that drags
+  the window, in place of Herdr's `workspace-chrome` above and below): Herdr's mark
+  (`frame/welcome/herdr.png`, 20 px), "Herdr" in 13.5 px semibold, compact count chips, then
+  26 px buttons with `workspace-chrome`'s icons: search (`mod.open picker`), "+" (new room),
+  "⋯" (the Cast menu, plus Open as a window and Add machine…), settings (`app.settings`, an
+  `accent` dot when an update is ready) and fold (the sidebar toggle, sharing
+  `sidebar.width`/`sidebar.collapsed` with Herdr's). Narrow, the name goes first, then the
+  chips. Below 160 px the sidebar is a rail of doors (the bar keeps only fold, none on
+  macOS): one 30 × 40 wooden door per room (the shut door's picture, an
   `accent` outline on the shown space's) with its lamp and its space's number on its upper panel (as Alt+1…9 go), and "»" at the bottom to unfold the sidebar again
-  (back to `shared("sidebar.width")`, as the brand bar's toggle does).
+  (back to `shared("sidebar.width")`, as the bar's toggle does).
 - Under the header, the desk filter: a 24 px segmented control (`foreground` at 6 %, the
   chosen one on `raised`) with "All", "Pinned 1", "Waiting 3" (the count `blocked`). In the
   window it sits in the header before "+ Room"; in the sidebar it takes its own row,
@@ -236,8 +243,14 @@ status bar names who has waited longest for you and counts today's tokens.
   helper has no terminal to show). A click goes to the entry after the one in focus
   (`focused()`'s `terminal`, `shown` or `agent` for an intern, the agent's `focused`
   otherwise), so clicking again walks through them. "⋯" opens the Cast menu (which cast
-  sits at the desks, then Fold all rooms and Unfold all rooms); in the sidebar, "⧉" opens
-  the office as a window.
+  sits at the desks, then Fold all rooms and Unfold all rooms); from the sidebar's bar it
+  adds Open as a window and Add machine… (`mod.open machine-add`).
+- Notifications (the layout root's `"toast": "office"`, every one: Herdr's and `notify()`'s)
+  look like Herdr's `toast` (title, one muted line, the login line with Copy) on `popover`,
+  with a 3 px bar in the level's color (error `blocked`, warning `working`, success `done`,
+  info `accent`) inset 10 px top and bottom. One whose action names an agent or helper
+  (`args.terminal`, as Herdr's agent toasts do with `agent.focus`, or `args.pane`) shows its
+  34 px `portrait` in place of the dot. A click runs the action and dismisses it.
 - Drag a name plate (a door in the rail) onto another room of the same machine and let go:
   `space.move {id, index}` puts it there, as the spaces list's rows do. While dragging, the
   room fades to 50 % and a 3 px `accent` line marks the side of the target it lands on
@@ -303,9 +316,11 @@ status bar names who has waited longest for you and counts today's tokens.
   resizable from 44 to 640. The tab bar is `{ mod: "office", props: { role: "tabs" } }`, the
   status bar `{ mod: "office", props: { role: "status" } }` and the pane frame's header
   `{ content: { mod: "office", props: { role: "pane" } }, height: 30 }` (Herdr adds `pane`
-  and `terminal` to those props). Keeps `workspace-chrome`, `files`, `changes` and the node
-  ids they and the tab bar look for (`sidebar`, `panel`, `panel-body`). Preview
-  `layouts/office.svg`, title "Office". Its `options` (Settings → Look, read with
+  and `terminal` to those props). The sidebar's bar is `{ mod: "office", props: { role:
+  "brand" } }` (46 px, `window_drag`) and there is no footer; the root has
+  `"toast": "office"`, and the pane frame `"veil": 0.25` (panes other than the selected one
+  fade a little). Keeps `files`, `changes` and the node ids they and the tab bar look for
+  (`sidebar`, `panel`, `panel-body`). Preview `layouts/office.svg`, title "Office". Its `options` (Settings → Look, read with
   `layoutOptions()` in `mods/office/options.js`; another layout has none, so the defaults
   hold): `characters` (ilhaeyong, doodles; wins over the ⋯ menu's shared `office.cast` and is
   copied into it, and the menu's cast items then open `app.settings {section: "look"}`),
@@ -314,9 +329,11 @@ status bar names who has waited longest for you and counts today's tokens.
   (1h, 4h, 8h, off), `context_gauge` (always, filling: from 70 %, off), `growth_sparkle`,
   `tab_faces` (off: the program's icon on tabs), `window_count` (off: Herdr's own title and
   no Dock badge); switches default on.
-- `mods/office/`: `main.js` picks a role from props (office, menu, tabs, status, pane; props
-  with a `pane` and no role are a header); `tabs.js`, `status.js`, `pane.js` (the layout's
-  bars, ported from Herdr's `tabs`, `workspace-status` and `pane` mods); `office.js` (window,
+- `mods/office/`: `main.js` picks a role from props (office, menu, tabs, status, pane, brand,
+  toast; props with a `pane` and no role are a header, with a `level` or `title` a
+  notification); `tabs.js`, `status.js`, `pane.js` (the layout's bars, ported from Herdr's
+  `tabs`, `workspace-status` and `pane` mods), `brand.js` (the sidebar's bar, from
+  `workspace-chrome`), `toast.js` (notifications, from `toast`); `office.js` (window,
   sidebar, rail), `room.js` (walls, floors, desks), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   props, clock, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,

@@ -85,7 +85,11 @@ Then open it:
 - **As a layout:** `Ctrl+Shift+L` cycles layouts, or pick **Office** in Settings.
   The office fills the sidebar and keeps the shown room in view; folded to a narrow
   rail it becomes a row of numbered doors (Alt+1…9 go to them). The tab bar, pane
-  headers and status bar are the office's too.
+  headers and status bar are the office's too, and so is the sidebar's top bar: the
+  status chips beside search, new room, ⋯ (cast, fold all, open as a window, add a
+  machine), settings and the sidebar toggle, with no footer below the rooms.
+  Notifications about an agent show its face, and panes you aren't in fade a little.
+  Colors come from whatever theme you pick.
 
 ## Settings
 
