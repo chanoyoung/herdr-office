@@ -138,18 +138,19 @@ status bar names who has waited longest for you and counts today's tokens.
   - its **finish** (`decor.js` `finishOf`), picked by a hash of `finish/<space id>` so rooms
     are told apart and stay the same from day to day; with the layout's `rooms_differ` off
     every room gets the first of each. It is plain on purpose (flat colors, no wallpaper).
-    A hue of six, each with the door that goes with it (teal `#3f9a94` berry, blue
-    `#4a78b8` wood, violet `#8a5fae` sage, green `#5a9a4e` wood, brick `#b8584a` sage, rose
-    `#b0508a` navy: wood on the cooler walls, else a muted color from across the wheel,
-    never the wall's own; wood when rooms are alike. Six because eight ran together: blue
-    and indigo, brick and rose, and mustard into the oak floor),
+    A hue of six (teal `#3f9a94`, blue `#4a78b8`, violet `#8a5fae`, green `#5a9a4e`, brick
+    `#b8584a`, rose `#b0508a`), and the door painted a deeper shade of the same hue, so a
+    room reads as one color (the user's call: doors from across the wheel looked random);
+    a wood door when rooms are alike. Six because eight ran together: blue and indigo, brick
+    and rose, and mustard into the oak floor),
     tints the wall (the base wall mixed 27 % toward it, 20 % on a
     light theme; no tint when rooms are alike); the wall is one flat color down to a darker
     skirting board, with no rail or dado across the middle (the user's call); the
     floor is the same oak in every room (`surface` mixed 30 % toward `#c08a58`: the wall
     alone tells rooms apart, the user's call); the doors are
-    `art/door-open-<color>.svg` and `door-shut-<color>.svg`,
-    recolored from the wood door by `scripts/door-colors.sh`);
+    `art/door-open-<hue>.svg` and `door-shut-<hue>.svg`, the wood door repainted by
+    `scripts/door-colors.sh`: the leaf the hue at 80 % brightness, its lit middle 16 % toward
+    white, its shaded edge 90 %, outlines 55 %, the bright edge 55 % toward white);
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`, then the finish's tint,
     shaded under the ceiling) down to a 5-unit
     skirting board); on it a name plate
@@ -387,7 +388,7 @@ status bar names who has waited longest for you and counts today's tokens.
   sidebar, rail), `room.js` (walls, floors, desks), `decor.js` (a room's finish: wall color, floor, door color), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   many polygons as one cached path with `pattern`, props, clock, door lamp, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in four colors, clock face, whiteboard, four wall decorations; drawn in office units and
+  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in wood and the six wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts),
   `data.js` (one snapshot of `spaces()`,

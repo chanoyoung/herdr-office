@@ -9,13 +9,14 @@
 import { painter, shape, pattern, box, mix, alpha, isLight, hash, gradient } from "./art.js";
 import { roomsDiffer } from "./options.js";
 
-// A wall hue and the door that goes with it (art/door-open<it>.svg, art/door-shut<it>.svg). Six
-// hues a good way apart on the color wheel: with eight, blue and indigo, and brick and rose,
-// were hard to tell apart, and mustard ran into the oak floor. The door is plain wood on the
-// cooler walls, else a muted color from across the wheel, never the wall's own.
+// A wall hue and its door (art/door-open-<name>.svg, door-shut-<name>.svg): the door is painted
+// a deeper shade of the wall's own hue (scripts/door-colors.sh), so a room reads as one color
+// (the user's call: doors picked from across the wheel looked random). Six hues a good way
+// apart on the color wheel: with eight, blue and indigo, and brick and rose, were hard to tell
+// apart, and mustard ran into the oak floor.
 const FINISHES = [
-  ["#3f9a94", "-berry"], ["#4a78b8", ""], ["#8a5fae", "-sage"],
-  ["#5a9a4e", ""], ["#b8584a", "-sage"], ["#b0508a", "-navy"],
+  ["#3f9a94", "teal"], ["#4a78b8", "blue"], ["#8a5fae", "violet"],
+  ["#5a9a4e", "green"], ["#b8584a", "brick"], ["#b0508a", "rose"],
 ];
 const OAK = "#c08a58";
 
@@ -29,7 +30,7 @@ export function finishOf(t, id) {
   const base = mix(t.surface, t.foreground, 0.05);
   const differ = roomsDiffer();
   const h = differ ? hash(`finish/${id}`) : 0;
-  const [hue, door] = differ ? FINISHES[h % FINISHES.length] : [null, ""];
+  const [hue, door] = differ ? FINISHES[h % FINISHES.length] : [null, null];
   const wall = differ ? mix(base, hue, light ? 0.2 : 0.27) : base;
   return {
     light, wall,
@@ -60,4 +61,4 @@ export function flooring(s, W, H, fin) {
 }
 
 /** The door's picture for a finish: open or shut. */
-export const doorArt = (fin, shut) => `door-${shut ? "shut" : "open"}${fin.door}`;
+export const doorArt = (fin, shut) => `door-${shut ? "shut" : "open"}${fin.door ? `-${fin.door}` : ""}`;
