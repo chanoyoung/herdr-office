@@ -58,8 +58,15 @@ github.com/&lt;owner&gt;/herdr-office"), or copy it yourself:
 ```sh
 git clone https://github.com/<owner>/herdr-office
 cd herdr-office
-bash scripts/install.sh        # copies mods/ and layouts/ into ~/.config/herdr-app
+bash scripts/install.sh --switch   # copy into ~/.config/herdr-app, check, switch to Office
 ```
+
+Herdr must be installed and started once first (that creates `~/.config/herdr-app`
+and, on macOS, the `herdr-app` command). On Windows run the script in Git Bash.
+To update later: `git pull && bash scripts/install.sh`. The script mirrors the mod
+folder, so files the repo dropped are removed too. `bash scripts/install.sh --remove`
+takes it out again. Nothing else on the machine needs setting up: token counting
+reads Claude Code's files under `~/.claude` wherever they are.
 
 Then open it:
 

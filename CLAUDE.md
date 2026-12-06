@@ -24,7 +24,7 @@ Office 레이아웃에서는 탭 바(방의 책상들), 패인 머리(그 책상
 설치본을 직접 고치면 다음 설치 때 덮인다.
 
 ```bash
-bash scripts/install.sh      # 저장소 → ~/.config/herdr-app 복사 + herdr-app check. Herdr는 저장하면 바로 다시 불러온다
+bash scripts/install.sh      # 저장소 → ~/.config/herdr-app 미러(지운 파일도 지운다, 앱이 쓰는 d.ts는 둔다) + herdr-app check. --switch, --remove
 herdr-app status             # 지금 레이아웃, 열린 창(overlays), 파일·모드 오류(errors)
 herdr-app shot <file.png>    # 앱 화면 캡처(가려져 있어도 된다). 3840x2088 실제 픽셀
 herdr-app do mod.open '{"name":"office"}'      # 떠 있는 창 열기/닫기(토글)
@@ -88,7 +88,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 | `mods/office/demo.js` | 가짜 데이터와 `DEMO` 스위치 |
 | `mods/office/cast.js`, `cast/*.png` | `scripts/import-shimnanyong.ps1`이 만든다. 직접 고치지 않는다 |
 | `layouts/office.json`, `office.svg` | Herdr의 `main`을 본뜬 레이아웃. 사이드바의 spaces·agents 자리에 `{mod:"office", props:{view:"sidebar"}}` 하나. 탭 바는 `{mod:"office", props:{role:"tabs"}}`, 상태 표시줄은 `{role:"status"}`, 패인 머리는 `{role:"pane"}`(Herdr가 `pane`, `terminal`을 더해 준다). 노드 id(`sidebar`, `panel`, `panel-body` 등)는 `workspace-chrome`과 탭 바가 찾으니 바꾸지 않는다. `office.svg`는 설정 화면의 레이아웃 그림 |
-| `scripts/install.sh` | 설치와 검사 |
+| `scripts/install.sh` | 설치와 검사(미러, DEMO는 늘 false로, herdr-app이 없으면 검사만 건너뜀). `--switch`는 레이아웃 전환, `--remove`는 제거 |
 | `scripts/fake-agent.sh` | 가짜 에이전트 |
 | `scripts/import-shimnanyong.ps1` | Shimnanyong 워치페이스(`C:\projects\Shimnanyong`)의 캐릭터 그림을 절반 크기로 가져오고 `cast.js`(얼굴 자리, 크기)를 만든다 |
 

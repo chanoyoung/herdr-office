@@ -1,19 +1,74 @@
 #!/usr/bin/env bash
-# Copies this repo's mods and layouts into the Herdr app's home.
+# Installs this repo's mods and layout into the Herdr app's home (~/.config/herdr-app).
 # Herdr reloads them on save, so run this after every change while developing.
+#
+#   bash scripts/install.sh            # install or update, then check
+#   bash scripts/install.sh --switch   # ...and switch the open window to the Office layout
+#   bash scripts/install.sh --remove   # take it out again
+#
+# Works in macOS/Linux shells and in Git Bash on Windows.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 home="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+mode="${1:-install}"
+
+# Files Herdr writes into every mod folder: kept when mirroring.
+keep() { case "$1" in gpui-kit.d.ts|jsconfig.json) return 0 ;; esac; return 1; }
+
+have_app() { command -v herdr-app >/dev/null 2>&1; }
+
+case "$mode" in
+  install|--switch) ;;
+  --remove)
+    for dir in "$root"/mods/*/; do rm -rf "$home/mods/$(basename "$dir")"; done
+    for f in "$root"/layouts/*; do rm -f "$home/layouts/$(basename "$f")"; done
+    rm -f "$home/layouts/.state/office.json"
+    echo "Removed. Ctrl+Shift+L switches to another layout if Office was open."
+    exit 0 ;;
+  *) echo "usage: $0 [--switch | --remove]" >&2; exit 2 ;;
+esac
+
+if [ ! -d "$home" ]; then
+  echo "No Herdr home at $home. Install Herdr (https://herdr.dev) and start it once." >&2
+  exit 1
+fi
+
 for dir in "$root"/mods/*/; do
   name="$(basename "$dir")"
-  mkdir -p "$home/mods/$name"
-  cp -r "$dir". "$home/mods/$name/"
+  dest="$home/mods/$name"
+  mkdir -p "$dest"
+  # Mirror: drop files this repo no longer has, so renamed art doesn't linger.
+  (cd "$dest" && find . -type f | sed 's|^\./||') | while IFS= read -r rel; do
+    if [ ! -e "$dir$rel" ] && ! keep "$rel"; then rm -f "$dest/$rel"; fi
+  done
+  find "$dest" -mindepth 1 -type d -empty -delete
+  # The app's own gpui-kit.d.ts / jsconfig.json are the current ones: don't copy over them.
+  tar -C "$dir" --exclude=./gpui-kit.d.ts --exclude=./jsconfig.json -cf - . | tar -C "$dest" -xf -
+  # The repo always ships DEMO = false; make sure a stray local edit can't install fake rooms.
+  if [ -f "$dest/demo.js" ] && grep -q 'DEMO = true' "$dest/demo.js"; then
+    sed -i.bak 's/DEMO = true/DEMO = false/' "$dest/demo.js" && rm -f "$dest/demo.js.bak"
+    echo "note: demo.js had DEMO = true; installed it as false" >&2
+  fi
 done
-if [ -d "$root/layouts" ]; then
-  mkdir -p "$home/layouts"
-  cp "$root"/layouts/*.json "$home/layouts/" 2>/dev/null || true
-  cp "$root"/layouts/*.svg "$home/layouts/" 2>/dev/null || true
+
+mkdir -p "$home/layouts"
+for f in "$root"/layouts/*.json "$root"/layouts/*.svg; do
+  [ -e "$f" ] && cp "$f" "$home/layouts/"
+done
+
+if ! have_app; then
+  echo "Installed to $home, but herdr-app is not on PATH, so it was not checked." >&2
+  echo "Start Herdr (on macOS it adds ~/.local/bin/herdr-app on launch) and run this again." >&2
+  exit 0
 fi
+
 for dir in "$root"/mods/*/; do
   herdr-app check "$home/mods/$(basename "$dir")"
 done
+
+if [ "$mode" = "--switch" ]; then
+  herdr-app do layout.switch '{"name":"office"}' >/dev/null && echo "Switched to the Office layout."
+else
+  echo "Installed. Open it: Ctrl+Shift+L (or Settings) for the Office layout,"
+  echo "or the command palette → Office for a floating window."
+fi
