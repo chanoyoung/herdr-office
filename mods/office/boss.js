@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused } from "herdr";
-import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble, doorLamp } from "./art.js";
+import { painter, pic, mix, alpha, isLight, shape, gradient, pattern, box, WOOD, windowArt, daylight, clock, bubble, doorLamp } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf, agentTip } from "./room.js";
 import { topOf, duration, sinceOf, visit, seenFor, toggleBoss } from "./data.js";
@@ -119,9 +119,10 @@ function wall(t, s, W, list, now, folded) {
     .children([["blocked", need], ["done", done], ["idle", seen]].filter(([, n]) => n).map(([k, n]) => h_flex().flex_none().gap(4 * s).items_center()
       .text_size(Math.max(9, 11 * s)).text_color(k === "blocked" ? t.blocked : t.muted)
       .child(div().size(7 * s).flex_none().rounded_full().bg(t[k] ?? t.dim)).child(String(n))));
-  const stripes = Math.floor(W / 14);
   return div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
-    .children(Array.from({ length: stripes }, (_, i) => P(i * 14 + 4, 0, 6, WALL_H - 5).bg(alpha("#ffffff", light ? 0.05 : 0.025))))
+    // Broad, soft stripes: the one papered wall in the office (narrow ones read as noise).
+    .child(pattern(s, 0, 0, W, WALL_H - 5, "boss-stripes", () => Array.from({ length: Math.ceil(W / 24) }, (_, i) => box(i * 24 + 6, 0, 12, WALL_H - 5)),
+      alpha("#ffffff", light ? 0.06 : 0.03)))
     .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
     .child(P(0, WALL_H - 5, W, 5).bg(mix(wallC, "#000000", light ? 0.14 : 0.3)))
     .child(windowArt(s, W - 154, 9, daylight(now)))
@@ -182,8 +183,9 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
     .child(P(6, 8, W - 12, FLOOR_H - 14).rounded(5 * s).bg(rug))
     .child(P(11, 13, W - 22, FLOOR_H - 24).rounded(3 * s).border(1.5 * s).border_color(alpha("#f2c46b", 0.35)))
     // A waiting corner at the far end, where the floor is wide enough to have one: a plant and a
-    // bench against the wall. The line stands in front of them when it reaches that far.
-    .when(deskX >= 190, (e) => e.child(pic(s, "plant", 12, 4, 33, 60)).child(pic(s, "bench", 50, 22, 72, 44)))
+    // bench, their feet just behind where the line stands (higher up they floated on the rug).
+    // The line stands in front of them when it reaches that far.
+    .when(deskX >= 190, (e) => e.child(pic(s, "plant", 10, BASE - 76, 40, 73)).child(pic(s, "bench", 50, BASE - 56, 86, 53)))
     .child(pic(s, "boss-chair", deskX + DESK_W / 2 - 30, FLOOR_H - 104, 60, 64))
     .child(seatAt(you.back))
     .child(pic(s, "boss-desk", deskX, FLOOR_H - 74, DESK_W, 72))
