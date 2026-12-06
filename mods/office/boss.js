@@ -126,9 +126,9 @@ function wall(t, s, W, list, now) {
       .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
       .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
       .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))
-    // The plate, and the clock centered in the wall between it and the window (as a room's wall hangs things).
+    // The plate, and the clock up against the window (as a room's wall hangs things).
     .child(h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().child(plate)
-      .child(h_flex().flex_1().min_w(0).h_full().items_start().justify_center()
+      .child(h_flex().flex_1().min_w(0).h_full().items_start().justify_end()
         .when(showClock, (e) => e.child(div().relative().flex_none().mt(25.5 * s).w(50 * s).h(24 * s).children(clock(t, s, 3, 2.5, now))))));
 }
 

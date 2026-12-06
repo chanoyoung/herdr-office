@@ -205,14 +205,14 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   const light = daylight(now);
-  // Right to left: the door, the window, then the whiteboard while anyone works, waits or has
-  // finished (a resting room has nothing to post). Something of the room's own hangs in the
-  // board's place meanwhile, or left of the board where the wall is wide. The time is on the
+  // Right to left: the door, the window, then the whiteboard, empty or not (the user's call:
+  // a resting room keeps its board), then, where the wall is wide, something of the room's
+  // own. The time is on the
   // boss's wall only: a clock in every room said the same thing over and over.
   const counts = {};
   for (const p of people) counts[p.urgent ?? p.status] = (counts[p.urgent ?? p.status] ?? 0) + 1;
-  const showBoard = W >= 470 && Boolean(counts.working || counts.blocked || counts.done);
-  const showDecor = W >= 470 && (!showBoard || W >= 560);
+  const showBoard = W >= 470;
+  const showDecor = W >= 560;
 
   const windowEl = windowArt(s, W - 154, 9, light);
 
@@ -253,9 +253,9 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   // Wood panelling below a rail, a skirting board, and shade under the ceiling.
   const panel = mix(mix(wallC, WOOD, 0.2), "#000000", isLight(wallC) ? 0.03 : 0.1);
   const panels = Math.max(1, Math.round(W / 58)), pw = W / panels;
-  // The plate, and what hangs between it and the window, centered in the wall left over
-  // (anchored by the window it left a wide bare gap after a short name: the user's note).
-  const hung = h_flex().flex_1().min_w(0).h_full().items_start().justify_center().gap(10 * s)
+  // The plate, and what hangs left of the window, up against it (centered between the two
+  // it sat differently in every room: the user's note).
+  const hung = h_flex().flex_1().min_w(0).h_full().items_start().justify_end().gap(10 * s)
     .when(showDecor, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], 29)))
     .when(showBoard, (e) => e.child(div().relative().flex_none().mt(12 * s).w(108 * s).h(60 * s).children(whiteboard(t, s, 2, 2, counts))));
   // Put together once the caller has hung its handlers on the plate (an element added to a parent is spent).
