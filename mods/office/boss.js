@@ -9,7 +9,7 @@ import { focused } from "herdr";
 import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
-import { topOf, duration, sinceOf, visit, SEEN_FOR } from "./data.js";
+import { topOf, duration, sinceOf, visit, SEEN_FOR, toggleBoss } from "./data.js";
 import { openMenu } from "./menu.js";
 import { keyOf, nowLine } from "./tokens.js";
 
@@ -85,7 +85,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
 
 /** The back wall, laid out as a room's: the name plate at the left, then a clock, the window
  *  and the door at the right (a door on the left pushed the plate in: the user's note). */
-function wall(t, s, W, list, now) {
+function wall(t, s, W, list, now, folded) {
   const P = painter(s);
   const light = isLight(t.surface);
   const wallC = mix(mix(t.surface, t.foreground, 0.04), "#3d5a80", light ? 0.1 : 0.16);
@@ -119,8 +119,13 @@ function wall(t, s, W, list, now) {
     .child(P(0, WALL_H - 27, W, 3).bg(mix(panel, "#d3a748", 0.35)))
     .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
     .child(windowArt(s, W - 154, 9, daylight(now)))
-    // The door, ajar while anyone waits, with a lamp in the color of the news.
-    .child(pic(s, list.length ? "door-open" : "door-shut", W - 64, 14, 48, 64))
+    // The door, ajar while the office is open (shutting it folds the office to this wall, as a
+    // room's does), with a lamp in the color of the news.
+    .child(P(W - 64, 14, 48, WALL_H - 14).id("boss-door").child(pic(s, folded ? "door-shut" : "door-open", 0, 0, 48, 64))
+      .cursor_pointer().hover((e) => e.opacity(0.85))
+      .tooltip(folded ? "Open the door: whoever waits on you lines up here" : "Shut the door: fold the boss's office, everyone waits at their desk")
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => toggleBoss()))
     .child(P(W - 58, 2, 36, 14)
       .child(P(0, 0, 36, 14).rounded_full().bg(alpha(lamp, top ? 0.22 : 0)))
       .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
@@ -133,15 +138,21 @@ function wall(t, s, W, list, now) {
 }
 
 /** The boss's office, `roomPx` wide at scale `s`: the line (`list`, from `queue`) before your
- *  desk, where you sit (`bossBuddy`). `spaceOf(id)`: a room's space, for desk menus. */
-export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date(), spaceOf = () => null } = {}) {
+ *  desk, where you sit (`bossBuddy`). `spaceOf(id)`: a room's space, for desk menus.
+ *  `folded`: only its wall, the door shut (office.js keeps everyone at their desks then). */
+export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date(), spaceOf = () => null, folded = false } = {}) {
   const W = roomPx / s;
   const P = painter(s);
   const light = isLight(t.surface);
   const el = div().id("boss-room").relative().w(roomPx).flex_none().flex().flex_col()
     .rounded(14 * s).overflow_hidden().border(1).border_color(t.border).shadow_md()
     .bg(mix(t.surface, WOOD, 0.16))
-    .child(wall(t, s, W, list, now));
+    .child(wall(t, s, W, list, now, folded));
+  const urgent = list.some((x) => x.status === "blocked");
+  const alarm = (e) => e.when(urgent, (d) => d.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
+    .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));
+  // Folded: only the wall. Its plate still counts who waits, and the border still calls.
+  if (folded) return alarm(el);
 
   // The line, from the desk leftward: as many as fit, squeezing up when crowded;
   // the rest are a "+N" at its end.
@@ -186,8 +197,5 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
         .text_size(Math.max(9, 11 * s)).font_medium().text_color(t.foreground).child(`+${rest.length}`))
       .tooltip(rest.map((x) => `${x.helper ? x.helper.title : nameOf(x.person)} · ${heldText(x, opts.now)}`).join("\n"))))
     .children(line.map((x, i) => [x, i]).reverse().map(([x, i]) => visitor(t, s, cast, x, at(i), opts)));
-  const urgent = list.some((x) => x.status === "blocked");
-  return el.child(floor)
-    .when(urgent, (e) => e.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
-      .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));
+  return alarm(el.child(floor));
 }

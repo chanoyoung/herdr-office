@@ -312,3 +312,9 @@ export function foldAll(fold) {
   const ids = (DEMO ? demoSpaces() : spaces()).map((s) => s.id);
   setShared(FOLDED, fold ? Object.fromEntries(ids.map((id) => [id, true])) : {});
 }
+
+// The boss's office folded to its wall (its door shut), shared by the window and the sidebar.
+// A key of its own: `office.folded` forgets ids that aren't spaces, and folding all rooms isn't about it.
+const BOSS_SHUT = "office.bossShut";
+export const bossShut = () => Boolean(shared(BOSS_SHUT));
+export const toggleBoss = () => setShared(BOSS_SHUT, !bossShut());

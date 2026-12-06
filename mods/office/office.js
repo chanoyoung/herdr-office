@@ -9,7 +9,7 @@ import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, sp
 import { meter, keyOf } from "./tokens.js";
 import { checkouts } from "./git.js";
 import { growth } from "./buddies.js";
-import { snapshot, foldedRooms, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
+import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
 import { alpha } from "./art.js";
 import { room, doorway, WORD } from "./room.js";
 import { bossRoom } from "./boss.js";
@@ -430,9 +430,11 @@ export default class Office {
     // their desks left empty, and stays once seen until given a new task (`lineup`). An
     // offline room's news is stale: its agents stay put.
     const line = queue(awake, DEMO ? demoLine() : checking() ? null : lineup(snap.people));
-    const gone = new Set(line.map((x) => (x.helper ?? x.person).address));
+    // With the boss's door shut there is no line to stand in: everyone waits at their own desk.
+    const shut = bossShut();
+    const gone = new Set(shut ? [] : line.map((x) => (x.helper ?? x.person).address));
     const boss = div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
-      live: !DEMO, now, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
+      live: !DEMO, now, folded: shut, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
     }));
     return root
       .child(this.header(t, awake, people))
