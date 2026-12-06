@@ -1,4 +1,4 @@
-# Herdr Office
+. 책상과 탭의 순서 맞춤(`pinnedTabs`, `dropIndex`: 놓을 자리, 고정 탭 묶음을 넘지 않게. `tidyPins`: 고정한 에이전트의 탭을 그 방 탭들의 맨 앞으로, 사본들이 함께 쓰는 5초 간격) |이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로), 책상을 같은 방의 다른 책상에 끌어 놓아 탭 순서 바꾸기(`move`·`moveEnd`, `tab.move`. 고정 여부가 같은 책상끼리만) |# Herdr Office
 
 [Herdr](https://herdr.dev) 앱(터미널과 코딩 에이전트를 위한 데스크톱 앱)의 레이아웃과 모드.
 스페이스마다 사무실 방이 하나 있고, 에이전트마다 책상에 캐릭터가 앉아 상태를 몸짓으로 보여 준다.
@@ -74,7 +74,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 |---|---|
 | `mods/office/mod.json` | 떠 있는 창 설정(`overlay`: window, key `office`, keep)과 명령 팔레트 항목 "Office" |
 | `mods/office/main.js` | 진입점. props로 역할을 고른다: 없음 또는 `{view:"sidebar"}`는 사무실, `{role:"menu"}`는 팝업, `{role:"tabs"}`·`{role:"status"}`·`{role:"pane"}`(또는 role 없이 `pane`이 있는 props)은 레이아웃의 탭 바·상태 표시줄·패인 머리. `herdr-app check`는 props 없이 사무실만 그리므로 check 중에는 세 역할도 render 안에서 한 번 그려 오류가 check에 걸리게 한다(빈 데이터로 닿는 길만: 패인 머리 본문, 탭, Needs you는 앱에서 봐야 한다). `close`를 역할에 넘긴다(그래서 `menu.js`의 팝업 닫기는 `dismiss`다). 사무실·탭 바·상태 표시줄 사본 수를 세어 마지막이 닫히면 `forgetStamps`(그사이 일은 못 보니까) |
-| `mods/office/tabs.js` | 탭 바(Herdr `tabs`를 옮겨 왔다: 클릭, 끌어 옮기기, 두 번 눌러 이름 바꾸기, 우클릭 메뉴, 휠, +, Files/Changes와 방별 패널 기억(모드의 `localStorage`), 창 버튼, macOS 신호등 여백). 앞에 방 이름표(누르면 방 메뉴), 탭마다 가장 급한 에이전트의 얼굴(`portrait`)·책상 이름·인턴 수·상태 등(`lamp`)·기다린 시간, 기다리는 탭은 붉게. `lamp`, `about`(툴팁 한 줄)을 내보낸다 |
+| `mods/office/tabs.js` | 탭 바(Herdr `tabs`를 옮겨 왔다: 클릭, 끌어 옮기기, 두 번 눌러 이름 바꾸기, 우클릭 메뉴, 휠, +, Files/Changes와 방별 패널 기억(모드의 `localStorage`), 창 버튼, macOS 신호등 여백). 앞에 방 이름표(누르면 방 메뉴), 고정한 에이전트의 탭에는 핀(누르면 고정 해제), 탭 끌기는 `dropIndex`로(고정 탭은 앞 묶음 안에서만), 탭마다 가장 급한 에이전트의 얼굴(`portrait`)·책상 이름·인턴 수·상태 등(`lamp`)·기다린 시간, 기다리는 탭은 붉게. `lamp`, `about`(툴팁 한 줄)을 내보낸다 |
 | `mods/office/status.js` | 상태 표시줄(Herdr `workspace-status`를 옮겨 왔다): 기기·브랜치, 가장 오래 기다린 에이전트(누르면 그리로, 다시 누르면 다음), 끝남·일함·쉼 수(누르면 차례로), 오늘 토큰(`today`), 팔레트 키. 30초 타이머에서 계량기(`meter().refresh`)와 `markToday`. 기다리는 수를 창 제목과 macOS Dock 배지에 바뀔 때만 적고(`tell`), 닫힐 때 되돌린다 |
 | `mods/office/pane.js` | 패인 머리(Herdr `pane`을 옮겨 왔다: 누르면 focus, 올리면 나누기·확대·닫기). 에이전트면 얼굴, 책상 이름, 상태 칩과 시간, 모델과 effort, 컨텍스트 게이지와 "460k / 500k", 쓴 토큰(못 세면 turn. 툴팁에 정확한 값, 한도 대비 %, 마지막 요청), 인턴 수(누르면 가장 급한 인턴 peek), 터미널 주소(`t2h`. 툴팁에 Claude Code 세션 id, 누르면 세션 id(없으면 주소) 복사), 폴더·브랜치. 460px 미만이면 이 세션 정보, 360px 미만이면 인턴과 주소를 뺀다 |
 | `mods/office/office.js` | 사무실 화면: 창(방을 옆으로, 기본 폭에서 2열), 사이드바(위아래), 160px 미만이면 번호 달린 문 목록(rail)과 ». 헤더, 상태 칩(누를 때마다 그 상태의 다음 에이전트나 인턴), 책상 필터(`filters`: All·Pinned·Waiting. 사이드바에서는 머리글 아래 한 줄. 남는 책상이 없는 방은 흐린 벽만, 그 문은 All로), 보스룸(`boss.js`)을 방들 위(스크롤 밖, 방 격자 폭)에 두고 그 줄(`queue`)에 선 사람의 책상을 비운다(`gone`), 헤더 아래 기기 안내(`notes`: 로그인 필요, 연결 중. `hc machine ls`는 사본들이 한 결과를 나눠 쓴다), 30초 타이머(토큰, git 체크아웃, 기기 목록), 보이는 방으로 스크롤(`reveal`), 성장 반짝임(`celebrate`), 사이드바에서 `setAgentOrder`(고정한 에이전트 먼저)와 워크트리 방 정렬(`arrange`), 이름표 끌어 방 옮기기(`drag`, `space.move`. 방 밖에서 놓으면 그대로) |
@@ -135,7 +135,7 @@ herdr-app do layout.switch '{"name":"office"}' # Office 레이아웃으로 (Ctrl
 
 ## 남은 일과 정할 것
 
-- 클릭 동작(책상, 우클릭 메뉴, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴, 이름표 끌기, 탭 바의 방 이름표·탭 끌기·Files/Changes, 상태 표시줄의 Needs you, 패인 머리의 인턴·버튼, 책상 필터, 보스룸의 줄 선 사람(클릭·우클릭), 필터로 가려진 방의 문, 보스룸 문 접기)을 실제로 눌러 본 적이 없다. 필터는 임시 모드에서 `setShared("office.filter", …)`로 모양만 봤다. 끌기는 설치본에서 `this.dragging`을 고정해 모양만 봤다. 메뉴는 창으로 띄워 모양만 봤다.
+- 클릭 동작(책상, 우클릭 메뉴, 책상 끌어 탭 순서 바꾸기, 탭의 핀, 고용, ⧉, ⋯, 상태 칩, 문 접기, 레일의 », 워크트리 메뉴, 이름표 끌기, 탭 바의 방 이름표·탭 끌기·Files/Changes, 상태 표시줄의 Needs you, 패인 머리의 인턴·버튼, 책상 필터, 보스룸의 줄 선 사람(클릭·우클릭), 필터로 가려진 방의 문, 보스룸 문 접기)을 실제로 눌러 본 적이 없다. 필터는 임시 모드에서 `setShared("office.filter", …)`로 모양만 봤다. 끌기는 설치본에서 `this.dragging`을 고정해 모양만 봤다. 메뉴는 창으로 띄워 모양만 봤다.
 - 기본 사이드바에 있고 아직 없는 것: 기기별 묶음(로그인 안내와 연결 중 표시는 머리글 아래 한 줄로 있다), 키보드 조작.
 - 공개 전에 사용자가 정할 것: 라이선스, `cast/`(Shimnanyong 캐릭터 그림, 약 5MB)를 공개 저장소에 넣을지, 레이아웃·창 이름("Office")을 Ilhaeyong으로 바꿀지.
   공유는 GitHub 공개 저장소에 토픽 `herdr-layout`을 붙이면 herdr.dev/layouts에 한 시간 안에 올라온다.

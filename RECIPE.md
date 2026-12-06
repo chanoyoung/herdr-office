@@ -246,6 +246,17 @@ status bar names who has waited longest for you and counts today's tokens.
   rail (`on_hover(false)` on the scroll area) forgets the target: letting go over a
   terminal or the header moves nothing. A move with no button held forgets a drag let go
   outside the window. Rooms on an offline machine can't be picked up.
+- Desks and tabs keep one order. Drag an agent's desk onto another desk of its room and let
+  go: `tab.move {id, index}` puts its tab in that desk's tab's place (the dragged desk fades to
+  50 %, a 3 px `accent` line stands in the gap on the side it lands; same release and
+  forgetting as rooms; a desk hears `on_mouse_move` before its room, which clears the target
+  only for moves no desk answered, told apart by the pointer position). Tabs of pinned agents
+  come first: a drop, on a desk or in the tab bar, never crosses that line (desks of the other
+  kind and desks sharing the dragged tab are no targets; the tab bar clamps the index), and
+  whenever a pinned tab sits behind one without a pin, every copy sends the `tab.move`s that
+  bring pinned tabs up front in their order (ready machines only, the same moves at most
+  once in 5 s, not during a drag). A pinned tab shows Herdr's `workspace-chrome/pin.svg` in
+  `#f6d06b` after the face; clicking it unpins the tab's agents (`terminal.pin`).
 - Folds are shared by every copy in `shared("office.folded")` (`{ space id: true }`). Folding
   drops rooms that are gone, once no machine is still `loading` (an offline machine still
   lists its spaces).
