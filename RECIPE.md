@@ -198,13 +198,13 @@ status bar names who has waited longest for you and counts today's tokens.
     they work. Those are always hatchlings (stage 1). More than five helpers: four desks
     and a "+N" desk with a light per remaining helper (up to seven), whose right-click is
     its boss's desk menu;
-  - props set back behind the first row of desks as decoration, not standing in the row
-    (the user's call): one, and another for every three desks, three at most, never the
-    same twice, drawn before the desks so whoever sits there covers part of them. Each has
-    a spot of its own (the middle of a gap between two desks, or just past the row's end
-    where the row leaves room) and, by the space id, stands either just behind the desks
-    (85 %, its foot 22 units up the floor from theirs) or right back by the wall (72 %, 42
-    units up; drawn first): a plant in a cream pot (its leaves within its
+  - props standing just behind the first row of desks as decoration, not in the row (the
+    user's call): one, and a second from four desks on, never the same twice, drawn before
+    the desks at 90 % with the foot 10 units up the floor from theirs, so a desk or whoever
+    sits there covers part of them (further back and smaller they floated at head height,
+    next to the faces and bubbles). The first takes the row's end where the row leaves room
+    (2 units tucked behind the last desk), else the middle of a gap between two desks
+    (picked by the space id); the second a gap: a plant in a cream pot (its leaves within its
     44-unit box), a bookcase, a water cooler, a floor lamp casting light, a coffee corner (a
     cabinet with a coffee maker and a steaming cup), a flowering cactus, or a filing
     cabinet with a globe on it.
