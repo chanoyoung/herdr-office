@@ -237,7 +237,13 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
-  const plateMax = W - (W >= 470 ? 294 : 170);
+  // An open room keeps a "+" beside its plate: hiring without the right-click menu.
+  const hire = folded ? null : div().id(`room-hire-${space.id}`).flex_none().mt(19 * s).size(24 * s).rounded_full()
+    .flex().items_center().justify_center().border(1).border_color(t.border).bg(alpha(t.raised, 0.7))
+    .text_size(Math.max(11, 15 * s)).text_color(t.dim).cursor_pointer()
+    .hover((e) => e.bg(t.hover).text_color(t.foreground).border_color(t.accent))
+    .child("+");
+  const plateMax = W - (W >= 470 ? 294 : 170) - (hire ? 32 : 0);
   const plate = h_flex()
     .id(`plate-${space.id}`)
     .flex_none().mt(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
@@ -272,8 +278,8 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .when(showBoard, (e) => e.child(div().relative().flex_none().mt(12 * s).w(108 * s).h(60 * s).children(whiteboard(t, s, 2, 2, counts))))
     .when(showDecor, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], 29)));
   // Put together once the caller has hung its handlers on the plate (an element added to a parent is spent).
-  const row = () => h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().child(plate).child(hung);
-  return { plate, row, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
+  const row = () => h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().gap(8 * s).child(plate).when(Boolean(hire), (e) => e.child(hire)).child(hung);
+  return { plate, hire, row, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
     .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
     .child(P(0, WALL_H - 24, W, 24).bg(panel))
     .children(Array.from({ length: panels }, (_, i) => P(i * pw + 5, WALL_H - 19, pw - 10, 10).rounded(2 * s)
@@ -342,7 +348,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
   const w = wall(t, s, r.space, r.people, W, now, shut, git?.(r.space.id) ?? null, r.offline);
   const top = r.offline ? null : topStatus(r.people);
   const select = () => { if (live) run("space.select", { id: r.space.id }); };
-  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null, folded });
+  const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null });
 
   w.plate
     .tooltip([r.space.name || "~", git?.(r.space.id)?.kind === "linked" ? "a worktree" : null, drag ? "click to go there, drag to move the room" : null].filter(Boolean).join(" · "))
@@ -353,6 +359,11 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .tooltip(screened ? "Nobody here fits the filter: show every desk" : folded ? "Open the door: unfold the room" : "Shut the door: fold the room")
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click(() => { if (screened) unscreen?.(); else toggleFold(r.space.id); });
+  w.hire
+    ?.tooltip("Hire an agent for this room")
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
+    .on_click(() => { if (live) menu({ menu: "hire", space: r.space.id, machine: r.space.machine ?? null }); });
 
   const el = div()
     .id(`room-${r.space.id}`)

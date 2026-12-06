@@ -2,7 +2,8 @@
 //   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague (and send it back
 //           from the boss's office, seen there)
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
-//   room    a space: go there, hire, new tab, worktrees (git rooms), fold, rename, close
+//   room    a space: hire, new tab, worktrees (git rooms), rename, close (going there and
+//           folding are the plate's and the door's clicks)
 //   hire    start an installed agent in a room (knownAgents)
 //   theme   which cast sits at the desks; fold or unfold every room (from the brand bar, with
 //           { sidebar: true }: also open the office as a window, add a machine)
@@ -11,7 +12,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay, spaces } from "herdr";
 import { CASTS } from "./buddies.js";
-import { toggleFold, foldAll, sendBack } from "./data.js";
+import { foldAll, sendBack } from "./data.js";
 import { places } from "./git.js";
 import { castOption } from "./options.js";
 
@@ -81,17 +82,15 @@ export default class Menu {
         ];
       case "room":
         return [
-          ["Go to room", () => run("space.select", { id: p.space })],
           ["Hire an agent…", () => this.hire(p.space, p.machine)],
           ["New tab", () => run("tab.new", { space: p.space, ...inFolder(p.space) })],
           // A git room can branch off into a worktree room of its own (Herdr's worktree dialog).
           ...(p.git ? [
-            ["New worktree…", () => worktree(p.space, "new")],
+            ["New worktree…", () => worktree(p.space, "new"), { rule: true }],
             ["Open worktree…", () => worktree(p.space, "open")],
           ] : []),
           ...(p.git === "linked" ? [["Remove worktree…", () => worktree(p.space, "remove")]] : []),
-          [p.folded ? "Unfold room" : "Fold room", () => toggleFold(p.space)],
-          ["Rename room…", () => run("space.rename", { id: p.space })],
+          ["Rename room…", () => run("space.rename", { id: p.space }), { rule: true }],
           ["Close room…", () => run("space.close", { id: p.space }), { danger: true }],
         ];
       case "theme":
@@ -158,7 +157,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
+const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 4 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */

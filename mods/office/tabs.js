@@ -11,7 +11,7 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window as appWindow, shared, layout, settings, checking } from "herdr";
-import { snapshot, stamp, topStatus, duration, foldedRooms, pinnedTabs, dropIndex, tidyPins } from "./data.js";
+import { snapshot, stamp, topStatus, duration, pinnedTabs, dropIndex, tidyPins } from "./data.js";
 import { meter, usageLine, nowLine } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf, openMenu } from "./menu.js";
@@ -133,7 +133,7 @@ export default class Tabs {
     const git = checkouts().info(space.id);
     const roomMenu = () => {
       if (DEMO) return;
-      openMenu({ menu: "room", space: space.id, machine: space.machine ?? null, name: space.name, git: git?.kind ?? null, folded: Boolean(foldedRooms()[space.id]) });
+      openMenu({ menu: "room", space: space.id, machine: space.machine ?? null, name: space.name, git: git?.kind ?? null });
     };
     return h_flex().id("tabs-plate").h(27).px(9).gap(7).mr(6).flex_none().items_center().rounded(7)
       .bg(t.raised).border(1).border_color(t.border).cursor_pointer()
