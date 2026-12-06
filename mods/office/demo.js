@@ -23,7 +23,7 @@ export const demoAgents = () => [
   ag("t3", "s1", "idle", "3"),
   ag("t4", "s2", "working", "room layout", { tokens: 950e3, model: "claude-opus-5-5", effort: "xhigh", context: 370e3, limit: 500e3, limitBy: "compact", doing: "Search for “ROOM_UNITS”", doingKind: "search" }),
   ag("t5", "s2", "working", "seat art", { pinned: true }),
-  ag("t6", "s3", "done", "november post", { tokens: 2.1e6, model: "claude-fable-5-2", effort: "high", context: 312e3, limit: 1e6, limitBy: "window" }),
+  ag("t6", "s3", "done", "november post", { tokens: 2.1e6, model: "claude-fable-5-2", effort: "high", context: 312e3, limit: 1e6, limitBy: "window", asked: "Draft the November post from the changelog", replied: "The November post is drafted in posts/2026-11.md, with the three features up front and the fixes in a list below." }),
   ag("t7", "s3", "working", "fresh start"),
 ];
 

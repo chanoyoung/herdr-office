@@ -54,9 +54,9 @@ const CONTEXT_KEYS = ["input_tokens", "cache_creation_input_tokens", "cache_read
 const ASKED_MAX = 160;
 
 /** What the person typed, from a user line of the log, or null for anything else (tool results,
- *  slash commands and their output, notes Claude Code adds). */
+ *  slash commands and their output, notes Claude Code adds, the summary a compaction leaves). */
 function askedIn(line) {
-  if (line.includes('"isMeta":true') || line.includes('"tool_result"') || line.includes('"isSidechain":true')) return null;
+  if (line.includes('"isMeta":true') || line.includes('"tool_result"') || line.includes('"isSidechain":true') || line.includes('"isCompactSummary":true')) return null;
   let m;
   try { m = JSON.parse(line)?.message; } catch { return null; }
   if (m?.role !== "user") return null;
@@ -64,6 +64,23 @@ function askedIn(line) {
     : Array.isArray(m.content) ? m.content.filter((b) => b?.type === "text").map((b) => b.text).join(" ") : "";
   const one = text.replace(/\s+/g, " ").trim();
   if (!one || one.startsWith("<")) return null;
+  return one.length > ASKED_MAX ? `${one.slice(0, ASKED_MAX - 1)}…` : one;
+}
+
+/** Whether a log line may be the agent's own words (a reply's text block, one line per block). */
+const sayingLine = (line) => line.includes('"role":"assistant"') && line.includes('"type":"text"') && !line.includes('"type":"tool_use"')
+  && !line.startsWith('{"type":"api-request-blob"') && !line.includes('"isSidechain":true');
+
+/** What the agent said, from a `sayingLine`: its first paragraph on one line, without markdown's
+ *  bold and code marks (its replies tend to open with the gist), or null. */
+function repliedIn(line) {
+  let o;
+  try { o = JSON.parse(line); } catch { return null; }
+  if (o?.type !== "assistant" || o.isSidechain || !Array.isArray(o.message?.content)) return null;
+  const text = o.message.content.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n").trim();
+  const first = text.split(/\n\s*\n/).find((x) => x.trim()) ?? "";
+  const one = first.replace(/\*\*|`/g, "").replace(/^#+\s*/, "").replace(/\s+/g, " ").trim();
+  if (!one) return null;
   return one.length > ASKED_MAX ? `${one.slice(0, ASKED_MAX - 1)}…` : one;
 }
 
@@ -121,7 +138,7 @@ export function modelName(id) {
 }
 
 /** What each `office.tokens` entry keeps about its session now, beside the count. */
-const SESSION = ["model", "effort", "context", "limit", "limitBy", "asked", "doing", "doingKind", "pending"];
+const SESSION = ["model", "effort", "context", "limit", "limitBy", "asked", "replied", "doing", "doingKind", "pending"];
 
 /** A model's context window: 1M from the 4.6 models on (Haiku from 5), 200k before. */
 export function windowOf(id) {
@@ -279,7 +296,7 @@ export class TokenMeter {
     if (total == null) return null;
     const c = this.logs[log];
     const main = {
-      model: c.model ?? null, effort: c.effort ?? null, context: c.context ?? null, asked: c.asked ?? null,
+      model: c.model ?? null, effort: c.effort ?? null, context: c.context ?? null, asked: c.asked ?? null, replied: c.replied ?? null,
       doing: c.doing ?? null, doingKind: c.doingKind ?? null, pending: c.doing ? !c.useDone : null,
     };
     // The session's sub-agents (Task tool) write their own logs beside it. One that can't
@@ -327,14 +344,16 @@ export class TokenMeter {
     if (!c || text.length < c.length) {
       // Read anew (the log was rewritten): what it counted is no longer counted.
       for (const id of c?.ids ?? []) counted.delete(id);
-      c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null, doing: null, doingKind: null, useId: null, useDone: false };
+      c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null, replied: null, doing: null, doingKind: null, useId: null, useDone: false };
     }
     const end = text.lastIndexOf("\n") + 1;
     if (end <= c.length) return c.total;
     // The last tool call read (parsed once, after the loop: tool lines can be long) and whether
     // its result came back: one still out is what an agent waiting on you asks to do.
-    let use = null;
+    // The agent's last words likewise.
+    let use = null, said = null;
     for (const line of text.slice(c.length, end).split("\n")) {
+      if (sayingLine(line)) said = line;
       if (line.includes('"type":"tool_use"') && line.includes('"role":"assistant"') && !line.startsWith('{"type":"api-request-blob"') && !line.includes('"isSidechain":true')) {
         const ids = [...line.matchAll(/"type":"tool_use","id":"([^"]+)"/g)];
         if (ids.length) { use = line; c.useId = ids[ids.length - 1][1]; c.useDone = false; }
@@ -343,8 +362,8 @@ export class TokenMeter {
       if (at < 0) {
         if (line.includes('"role":"user"')) {
           const asked = askedIn(line);
-          // A new ask starts afresh: the last turn's tool is not what it does now.
-          if (asked) { c.asked = asked; c.doing = c.doingKind = c.useId = null; c.useDone = false; use = null; }
+          // A new ask starts afresh: the last turn's tool and words are not what it does or says now.
+          if (asked) { c.asked = asked; c.replied = c.doing = c.doingKind = c.useId = null; c.useDone = false; use = said = null; }
         }
         continue;
       }
@@ -378,6 +397,7 @@ export class TokenMeter {
       c.doing = d?.text ?? null;
       c.doingKind = d?.kind ?? null;
     }
+    if (said) c.replied = repliedIn(said) ?? c.replied;
     c.length = end;
     return c.total;
   }
@@ -390,8 +410,6 @@ export const meter = () => (one ??= new TokenMeter());
 /** A terminal's identity across restarts: addresses are reused, start times aren't. */
 export const keyOf = (p) => `${p.address}@${p.created ?? 0}`;
 
-const turns = (n) => `${n ?? 0} ${n === 1 ? "turn" : "turns"}`;
-
 /** How full a person's context is, 0..1 of its limit (see `limitOf`), or null when unknown. */
 export function contextFill(p) {
   if (p.context == null || !(p.limit > 0)) return null;
@@ -403,16 +421,6 @@ export function contextText(p) {
   if (p.context == null) return "";
   if (contextFill(p) == null) return `${formatTokens(p.context)} context`;
   return `${formatTokens(p.context)} / ${formatTokens(p.limit)}`;
-}
-
-/** One line about what a person's session holds, for tooltips: "Opus 5.5 high · 98k / 500k ·
- *  2.3M tokens used", or its turns when its tokens aren't counted (another agent, not read yet). */
-export function usageLine(p) {
-  const out = [];
-  if (p.model) out.push([modelName(p.model), p.effort].filter(Boolean).join(" "));
-  if (p.context != null) out.push(contextText(p));
-  out.push(p.tokens != null ? `${formatTokens(p.tokens)} tokens used` : turns(p.turn));
-  return out.join(" · ");
 }
 
 export function formatTokens(n) {
