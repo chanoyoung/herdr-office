@@ -4,7 +4,8 @@
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
 //   room    a space: go there, hire, new tab, worktrees (git rooms), fold, rename, close
 //   hire    start an installed agent in a room (knownAgents)
-//   theme   which cast sits at the desks; fold or unfold every room
+//   theme   which cast sits at the desks; fold or unfold every room (from the brand bar, with
+//           { sidebar: true }: also open the office as a window, add a machine)
 
 import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
@@ -100,6 +101,11 @@ export default class Menu {
           ...CASTS.map((c) => [c.label, () => (castOption() != null ? run("app.settings", { section: "look" }) : setShared("office.cast", c.id)), { checked: castOf() === c.id }]),
           ["Fold all rooms", () => foldAll(true), { rule: true }],
           ["Unfold all rooms", () => foldAll(false)],
+          // From the sidebar's brand bar, which took the place of Herdr's own bar and footer.
+          ...(p.sidebar ? [
+            ["Open as a window", () => openWindow(), { rule: true }],
+            ["Add machine…", () => run("mod.open", { name: "machine-add" })],
+          ] : []),
         ];
       case "hire": {
         if (this.known === null) return [["Looking for agents…", null, { dim: true }]];
@@ -152,7 +158,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: 4 };
+const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 6 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */

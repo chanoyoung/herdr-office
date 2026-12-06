@@ -13,7 +13,7 @@ import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, que
 import { alpha } from "./art.js";
 import { room, doorway, WORD } from "./room.js";
 import { bossRoom } from "./boss.js";
-import { castOf, openMenu, openWindow } from "./menu.js";
+import { castOf, openMenu } from "./menu.js";
 import { castOption, bossOffice, growthSparkle } from "./options.js";
 import { DEMO, demoCheckouts, demoLine } from "./demo.js";
 
@@ -52,6 +52,35 @@ async function listMachines() {
     remotes.busy = 0;
     remotes.at = Date.now();
   }
+}
+
+/** How many people (counted as their most urgent intern) are in each state, most urgent first. */
+export function stateCounts(people) {
+  const counts = {};
+  for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
+  return ORDER.filter((k) => counts[k]).map((k) => [k, counts[k]]);
+}
+
+/** Status chips for the office's header and the sidebar's brand bar. Clicking one goes to the
+ *  next place in that state after the one in focus, so clicking again walks through them
+ *  (`targets` in data.js). `small`: a dot and the count only. */
+export function chips(t, people, small) {
+  return stateCounts(people).map(([k, n]) => {
+    const list = targets(people, k);
+    return h_flex()
+      .id(`chip-${k}`)
+      .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
+      .text_size(small ? 10.5 : 11.5).text_color(t.muted)
+      .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(list.length > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => {
+        const next = DEMO ? null : nextTarget(list);
+        if (next) visit(next);
+      })
+      .child(div().size(7).flex_none().rounded_full().bg(t[k] ?? t.dim))
+      .child(small ? String(n) : `${WORD[k]} ${n}`);
+  });
 }
 
 /** Back to the width the sidebar had before the brand bar's toggle folded it (as that toggle does). */
@@ -137,29 +166,6 @@ export default class Office {
     openMenu({ menu: "theme" });
   }
 
-  // Status counts (a person counts as their most urgent intern). Clicking one goes to the
-  // next place in that state after the one in focus, so clicking again walks through them
-  // (`targets` in data.js).
-  chips(t, people, small) {
-    const counts = {};
-    for (const p of people) counts[p.urgent] = (counts[p.urgent] ?? 0) + 1;
-    return ORDER.filter((k) => counts[k]).map((k) => {
-      const list = targets(people, k);
-      return h_flex()
-        .id(`chip-${k}`)
-        .gap(5 * (small ? 0.8 : 1)).px(small ? 4 : 6).h(small ? 18 : 22).rounded(6).items_center()
-        .text_size(small ? 10.5 : 11.5).text_color(t.muted)
-        .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip(list.length > 1 ? `Go to the next agent: ${WORD[k].toLowerCase()}` : `Go to the agent: ${WORD[k].toLowerCase()}`)
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => {
-          const next = DEMO ? null : nextTarget(list);
-          if (next) visit(next);
-        })
-        .child(div().size(7).flex_none().rounded_full().bg(t[k] ?? t.dim))
-        .child(small ? String(counts[k]) : `${WORD[k]} ${counts[k]}`);
-    });
-  }
 
   // Which desks the rooms show: everyone, pinned agents, or who waits on you (one choice for
   // the window and the sidebar). `fill`: stretched across the row (the sidebar).
@@ -193,26 +199,18 @@ export default class Office {
   }
 
   // `people` the reachable ones (chips), `everyone` all at desks; the filter only with rooms.
+  // In the sidebar the brand bar above (brand.js) has the chips and buttons: only the filter
+  // is left here, and nothing without rooms.
   header(t, people, everyone = null) {
     const overlay = props()?.overlay;
     const newRoom = () => { if (!DEMO) run("space.new", {}); };
     if (this.sidebar) {
-      const top = h_flex().px(12).h(41).pt(10).flex_none().gap(6).items_center()
-        .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Office"))
-        .children(this.chips(t, people, true))
-        .child(div().flex_1())
-        .child(this.button(t, "office-new", "+", "New room (space)", newRoom))
-        .child(this.button(t, "office-window", "⧉", "Open as a window", () => { if (!DEMO) openWindow(); }))
-        .child(this.button(t, "office-theme", "⋯", "Cast and rooms", () => this.options()));
-      if (!everyone) return top;
-      // Too narrow beside the chips: the filter gets a row of its own.
-      return v_flex().flex_none().child(top)
-        .child(h_flex().px(10).pt(4).flex_none().child(this.filters(t, everyone, people, true)));
+      return everyone ? h_flex().px(10).pt(2).flex_none().child(this.filters(t, everyone, people, true)) : div();
     }
     return h_flex().h(42).px(14).flex_none().gap(8).items_center()
       .border_b(1).border_color(t.border).bg(t.chrome)
       .child(div().text_size(13).font_semibold().text_color(t.foreground).mr(4).child("Office"))
-      .children(this.chips(t, people, false))
+      .children(chips(t, people, false))
       .child(div().flex_1())
       .when(Boolean(everyone), (e) => e.child(this.filters(t, everyone, people, false)))
       .child(this.button(t, "office-new", "+ Room", "New room (space)", newRoom))
