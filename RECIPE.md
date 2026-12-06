@@ -49,7 +49,7 @@ status bar names who has waited longest for you and counts today's tokens.
     `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. Laid out as a room's wall: at the left (x 14)
     a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
     a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
-    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; a green digital clock in a dark glossy case from 420 units (the only clock in the office), centered between the plate and the window as a room's hangings are, the window (x W - 154), and at the right (x W - 64) a door (open while anyone waits, else shut) with the lamp above it in the most urgent waiting status.
+    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; a green digital clock in a dark glossy case from 420 units (the only clock in the office), up against the window as a room's hangings are, the window (x W - 154), and at the right (x W - 64) a door (open while anyone waits, else shut) with the lamp above it in the most urgent waiting status.
   - Below it, always, a 128-unit floor: the wooden floor with a rug (`surface` mixed 30 %
     (32 % light) toward `#8c2f39`, a thin gold inner border), and at the right, 10 units in,
     your desk (`art/boss-desk.svg`, 120 × 72: dark walnut, two drawer pedestals with brass
@@ -132,12 +132,12 @@ status bar names who has waited longest for you and counts today's tokens.
     sun and a few lit windows; night: navy, a crescent moon, stars and lit windows), a
     kanban whiteboard left of the window (aluminium frame, marker tray; a sticky note per
     agent working, needing you or done) when the room is at least 470 units
-    wide and anyone there works, needs you or is done (a resting room posts nothing); one of four wall
+    wide, empty or not; from 560 units one of four wall
     decorations picked by the space id (`art/wall-frame.svg` a framed sunset, `wall-poster` a rocket
-    poster, `wall-shelf` books, a trophy and a succulent, `wall-cork` a pinboard) hangs in the board's
-    place meanwhile, or left of the board (10 units apart) from 560 units; what hangs is centered in
-    the wall between the plate's end and the window (a flex row from x 14 to W - 162: the plate, then
-    a `flex_1` box centering the hangings), so a short name leaves no wide bare gap,
+    poster, `wall-shelf` books, a trophy and a succulent, `wall-cork` a pinboard) hangs
+    left of the board (10 units apart); what hangs sits up against the window, right-aligned in
+    the wall between the plate and the window (a flex row from x 14 to W - 162: the plate, then
+    a `flex_1` box with `justify_end`),
     a white-cased door with a lamp above it in the
     room's most urgent status color (a soft glow behind it). The door stands ajar (a dim
     hallway, the panelled door swung in) while the room is open;
