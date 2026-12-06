@@ -170,14 +170,15 @@ status bar names who has waited longest for you and counts today's tokens.
     decoration, which drops to a hidden second line when it doesn't fit),
     a white-cased door in the finish's color with a lamp above it (a small dome on a dark
     bracket) in the room's most urgent status color, glowing softly while there is news.
-    The door stands ajar (a hallway lit by a ceiling lamp, the panelled door swung in)
+    The door stands ajar (a dim, plain hallway with no lamp or light beam, which drew the eye: the user's call; the panelled door swung in)
     while the room is open;
   - the oak floor, plain: a faint line between boards 15 units
     deep (one `paint_path`, black at 14 %, 8 % on a light theme); the
     wall's shadow along the top. No light patches, no patterns: the eye should go to who
     sits there and what they are doing;
   - desks in rows (104 × 118 units each, 6 apart), pinned agents first: a slate office
-    chair, buddy, a silver laptop seen from
+    chair (only its back: the picture stops at the desk top, so no leg shows under the desk),
+    buddy, a silver laptop seen from
     behind (32 × 16 units, low enough to leave the face clear) with the agent program's icon
     on the lid, a wooden desk (lit top edge, a front that reaches the floor and hides the
     chair's legs: the user's call; shadow on the floor) with a recessed plaque (pane name,
@@ -197,11 +198,13 @@ status bar names who has waited longest for you and counts today's tokens.
     they work. Those are always hatchlings (stage 1). More than five helpers: four desks
     and a "+N" desk with a light per remaining helper (up to seven), whose right-click is
     its boss's desk menu;
-  - one prop, set back as decoration rather than standing in the row of desks (the user's
-    call): drawn before the desks at 90 %, its foot 10 units up the floor from theirs, just
-    past the first row's end where the row leaves room (2 units tucked behind the last
-    desk), else centered on a gap between two of its desks (picked by the space id), so
-    whoever sits there covers part of it: a plant in a cream pot (its leaves within its
+  - props set back behind the first row of desks as decoration, not standing in the row
+    (the user's call): one, and another for every three desks, three at most, never the
+    same twice, drawn before the desks so whoever sits there covers part of them. Each has
+    a spot of its own (the middle of a gap between two desks, or just past the row's end
+    where the row leaves room) and, by the space id, stands either just behind the desks
+    (90 %, its foot 10 units up the floor from theirs) or right back by the wall (78 %, 30
+    units up; drawn first): a plant in a cream pot (its leaves within its
     44-unit box), a bookcase, a water cooler, a floor lamp casting light, a coffee corner (a
     cabinet with a coffee maker and a steaming cup), a flowering cactus, or a filing
     cabinet with a globe on it.

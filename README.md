@@ -58,7 +58,7 @@ glance who is busy, who is waiting for you and who is done.
   color and a door in a color that suits it, over the same wooden floor, all
   picked by the space and tinted from your theme. The rooms are kept plain so the
   characters and what they are doing stand out. Windows show the real time of day; a room
-  gets one thing set back behind the desks: a plant, bookcase, water cooler, floor lamp,
+  gets a few things set back behind the desks: a plant, bookcase, water cooler, floor lamp,
   coffee corner, cactus or filing cabinet. The furniture is drawn as SVG illustrations (`mods/office/art/`).
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent (or open a terminal) in a room with the "+" beside its name plate. A git room's menu also
