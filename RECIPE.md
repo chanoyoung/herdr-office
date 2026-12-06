@@ -53,15 +53,15 @@ status bar names who has waited longest for you and counts today's tokens.
   idle in line (seen), and it leaves when it works again, its terminal is gone (once no
   machine is still loading), it is sent back, or ten minutes after it was seen (checked on
   render; the 30 s timers keep that moving).
-  - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (10 % light) toward
-    `#3d5a80`, broad, soft vertical stripes (12 units wide every 24, white at 3 %, 6 % on a light theme, one `paint_path`: the one papered wall in the office, because this room is special; narrow stripes read as noise) down to a darker skirting board (no rail or panel across it). Laid out as a room's wall: at the left (x 14)
+  - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (20 % light) toward
+    `#3d5a80`, broad, soft vertical stripes (12 units wide every 24, white at 3 %, on a light theme `#3d5a80` at 10 % since white does not show there, one `paint_path`: the one papered wall in the office, because this room is special; narrow stripes read as noise) down to a darker skirting board (no rail or panel across it). Laid out as a room's wall: at the left (x 14)
     a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
     a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
     `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out
     ("2 need you, 1 done, 1 seen") over when the seen go back ("Seen ones go back to their desks
     after 10m", per the setting); a round wall clock (44 units across, hung 5 units from the ceiling: a wooden rim and a cream face with a mark at each hour from `art/clock.svg`, the hour and minute hands drawn over it as `paint_path` polygons, a red pin in the middle; a small digital one did not read as a clock: the user's note) from 420 units (the only clock in the office), up against the window as a room's hangings are, the window (x W - 154), and at the right (x W - 64) a door with the lamp above it in the most urgent waiting status. The door stands ajar while the office is open; clicking it folds the office to this wall, door shut (shared `office.bossShut`, tooltips "Shut the door: fold the boss's office, everyone waits at their desk" / "Open the door: whoever waits on you lines up here"): folded, nobody leaves their desk (no "BRB"), the plate still counts who waits and the red border still pulses. It never folds by itself.
   - Below it, always, a 128-unit floor: the wooden floor with a rug (`surface` mixed 30 %
-    (32 % light) toward `#8c2f39`, a thin gold inner border), and at the right, 10 units in,
+    (32 % light) toward `#8c2f39`, a thin gold inner border, a deeper gold on a light theme), and at the right, 10 units in,
     your desk (`art/boss-desk.svg`, 120 × 72: dark walnut, two drawer pedestals with brass
     pulls, a small green banker's lamp glowing at the desk's left end (clear of whoever sits there), a stack of papers and a pen; a brass plaque saying
     "YOU" in code) with a tufted leather chair behind it (`art/boss-chair.svg`, 60 × 64).

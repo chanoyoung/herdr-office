@@ -80,7 +80,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
       .bg(blocked ? t.blocked : alpha(t.popover, 0.9)).border_color(blocked ? t.blocked : t.border)
       .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(blocked ? "#ffffff" : t.muted)
       .child(duration(now - since))))
-    .child(P(2, FLOOR_H - 17, SLOT - 4, 13).rounded(3 * s).bg(alpha("#000000", 0.32)).flex().items_center().justify_center()
+    .child(P(2, FLOOR_H - 17, SLOT - 4, 13).rounded(3 * s).bg(alpha("#000000", isLight(t.surface) ? 0.55 : 0.32)).flex().items_center().justify_center()
       .child(div().px(3 * s).truncate().text_size(Math.max(8, 9 * s)).text_color(lit ? "#fff3c4" : "#f1dcc6").child(name)))
     .cursor_pointer()
     .tooltip(tip)
@@ -99,7 +99,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
 function wall(t, s, W, list, now, folded) {
   const P = painter(s);
   const light = isLight(t.surface);
-  const wallC = mix(mix(t.surface, t.foreground, 0.04), "#3d5a80", light ? 0.1 : 0.16);
+  const wallC = mix(mix(t.surface, t.foreground, 0.04), "#3d5a80", light ? 0.2 : 0.16);
   const top = topOf(list.map((x) => x.status));
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   const need = list.filter((x) => x.status === "blocked").length;
@@ -122,7 +122,7 @@ function wall(t, s, W, list, now, folded) {
   return div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
     // Broad, soft stripes: the one papered wall in the office (narrow ones read as noise).
     .child(pattern(s, 0, 0, W, WALL_H - 5, "boss-stripes", () => Array.from({ length: Math.ceil(W / 24) }, (_, i) => box(i * 24 + 6, 0, 12, WALL_H - 5)),
-      alpha("#ffffff", light ? 0.06 : 0.03)))
+      light ? alpha("#3d5a80", 0.1) : alpha("#ffffff", 0.03)))
     .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
     .child(P(0, WALL_H - 5, W, 5).bg(mix(wallC, "#000000", light ? 0.14 : 0.3)))
     .child(windowArt(s, W - 154, 9, daylight(now)))
@@ -181,7 +181,7 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
   const floor = div().relative().w_full().h(FLOOR_H * s)
     .child(shape(s, 0, 0, W, 14, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.26), alpha("#000000", 0), 180)))
     .child(P(6, 8, W - 12, FLOOR_H - 14).rounded(5 * s).bg(rug))
-    .child(P(11, 13, W - 22, FLOOR_H - 24).rounded(3 * s).border(1.5 * s).border_color(alpha("#f2c46b", 0.35)))
+    .child(P(11, 13, W - 22, FLOOR_H - 24).rounded(3 * s).border(1.5 * s).border_color(light ? alpha("#a8792a", 0.5) : alpha("#f2c46b", 0.35)))
     // A waiting corner at the far end, where the floor is wide enough to have one: a plant and a
     // bench, their feet just behind where the line stands (higher up they floated on the rug).
     // The line stands in front of them when it reaches that far.
