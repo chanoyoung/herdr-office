@@ -9,11 +9,13 @@
 import { painter, shape, pattern, box, mix, alpha, isLight, hash, gradient } from "./art.js";
 import { roomsDiffer } from "./options.js";
 
-// A wall hue and the door that goes with it (art/door-open<it>.svg, art/door-shut<it>.svg):
-// across the color wheel from the wall or plain wood, never the wall's own color.
+// A wall hue and the door that goes with it (art/door-open<it>.svg, art/door-shut<it>.svg). Six
+// hues a good way apart on the color wheel: with eight, blue and indigo, and brick and rose,
+// were hard to tell apart, and mustard ran into the oak floor. The door is plain wood on the
+// cooler walls, else a muted color from across the wheel, never the wall's own.
 const FINISHES = [
-  ["#3f9a94", "-berry"], ["#4a78b8", ""], ["#8a5fae", "-sage"], ["#5a9a4e", ""],
-  ["#b88a2e", "-navy"], ["#b8584a", "-sage"], ["#b0508a", "-navy"], ["#5a68a8", "-berry"],
+  ["#3f9a94", "-berry"], ["#4a78b8", ""], ["#8a5fae", "-sage"],
+  ["#5a9a4e", ""], ["#b8584a", "-sage"], ["#b0508a", "-navy"],
 ];
 const OAK = "#c08a58";
 
