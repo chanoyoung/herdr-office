@@ -1,4 +1,4 @@
-// How a room is finished: the color of its wall and of its door, over one wooden floor
+// How a room is finished: the color of its wall and a door to go with it, over one wooden floor
 // for all (the user's call: the wall alone tells rooms apart). A room draws
 // its own from its id, so rooms are told apart at a glance and stay the same from day to
 // day; with the layout's "Rooms differ" off they all get the first of each. It is kept
@@ -9,9 +9,12 @@
 import { painter, shape, pattern, box, mix, alpha, isLight, hash, gradient } from "./art.js";
 import { roomsDiffer } from "./options.js";
 
-const HUES = ["#3f9a94", "#4a78b8", "#8a5fae", "#5a9a4e", "#b88a2e", "#b8584a", "#b0508a", "#5a68a8"];
-/** The door pictures' endings: art/door-open<it>.svg, art/door-shut<it>.svg. */
-const DOORS = ["", "-sage", "-navy", "-berry"];
+// A wall hue and the door that goes with it (art/door-open<it>.svg, art/door-shut<it>.svg):
+// across the color wheel from the wall or plain wood, never the wall's own color.
+const FINISHES = [
+  ["#3f9a94", "-berry"], ["#4a78b8", ""], ["#8a5fae", "-sage"], ["#5a9a4e", ""],
+  ["#b88a2e", "-navy"], ["#b8584a", "-sage"], ["#b0508a", "-navy"], ["#5a68a8", "-berry"],
+];
 const OAK = "#c08a58";
 
 /** The height of the wall, and of the dado at its foot (rail and skirting included). */
@@ -25,14 +28,13 @@ export function finishOf(t, id) {
   const base = mix(t.surface, t.foreground, 0.05);
   const differ = roomsDiffer();
   const h = differ ? hash(`finish/${id}`) : 0;
-  const pick = (list, shift) => (differ ? list[(h >>> shift) % list.length] : list[0]);
-  const hue = pick(HUES, 0);
+  const [hue, door] = differ ? FINISHES[h % FINISHES.length] : [null, ""];
   const wall = differ ? mix(base, hue, light ? 0.2 : 0.27) : base;
   return {
     light, wall,
     dadoC: mix(wall, light ? "#ffffff" : "#000000", light ? 0.35 : 0.16),
     floorC: mix(t.surface, OAK, light ? 0.34 : 0.3),
-    door: pick(DOORS, 17),
+    door,
   };
 }
 
