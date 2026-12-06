@@ -83,7 +83,8 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
     .on_click(() => { if (live) visit(x); });
 }
 
-/** The back wall: a door on the left where the line comes in, the name plate, a window and a clock. */
+/** The back wall, laid out as a room's: the name plate at the left, then a clock, the window
+ *  and the door at the right (a door on the left pushed the plate in: the user's note). */
 function wall(t, s, W, list, now) {
   const P = painter(s);
   const light = isLight(t.surface);
@@ -95,7 +96,7 @@ function wall(t, s, W, list, now) {
   const seen = list.length - need - done;
   const showClock = W >= 420;
   const plate = h_flex().id("boss-plate")
-    .absolute().left(72 * s).top(16 * s).h(30 * s).max_w(Math.max(80, W - (showClock ? 300 : 170)) * s)
+    .absolute().left(14 * s).top(16 * s).h(30 * s).max_w(Math.max(80, W - (showClock ? 240 : 170)) * s)
     .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
     .bg(mix(t.raised, "#d3a748", 0.12)).border(1).border_color(alpha("#d3a748", 0.55))
     .tooltip((list.length ? `${need} ${WORD.blocked.toLowerCase()} · ${done} done · ${seen} seen, waiting for a new task\n` : "") +
@@ -117,11 +118,11 @@ function wall(t, s, W, list, now) {
     .child(P(0, WALL_H - 24, W, 24).bg(panel))
     .child(P(0, WALL_H - 27, W, 3).bg(mix(panel, "#d3a748", 0.35)))
     .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
-    .child(windowArt(s, W - 90, 9, daylight(now)))
-    .when(showClock, (e) => e.children(clock(t, s, W - 150, 28, now)))
-    // The door the line comes in by, ajar while anyone waits, with a lamp in the color of the news.
-    .child(pic(s, list.length ? "door-open" : "door-shut", 16, 14, 48, 64))
-    .child(P(22, 2, 36, 14)
+    .child(windowArt(s, W - 154, 9, daylight(now)))
+    .when(showClock, (e) => e.children(clock(t, s, W - 214, 28, now)))
+    // The door, ajar while anyone waits, with a lamp in the color of the news.
+    .child(pic(s, list.length ? "door-open" : "door-shut", W - 64, 14, 48, 64))
+    .child(P(W - 58, 2, 36, 14)
       .child(P(0, 0, 36, 14).rounded_full().bg(alpha(lamp, top ? 0.22 : 0)))
       .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
       .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
@@ -140,7 +141,7 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
     .bg(mix(t.surface, WOOD, 0.16))
     .child(wall(t, s, W, list, now));
 
-  // The line, from the desk back toward the door: as many as fit, squeezing up when crowded;
+  // The line, from the desk leftward: as many as fit, squeezing up when crowded;
   // the rest are a "+N" at its end.
   const deskX = W - PAD - DESK_W;
   const room = deskX - 6 - PAD;
@@ -165,7 +166,7 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
     .child(shape(s, 0, 0, W, 14, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.26), alpha("#000000", 0), 180)))
     .child(P(6, 8, W - 12, FLOOR_H - 14).rounded(5 * s).bg(rug))
     .child(P(11, 13, W - 22, FLOOR_H - 24).rounded(3 * s).border(1.5 * s).border_color(alpha("#f2c46b", 0.35)))
-    // A waiting room by the door, where the floor is wide enough to have one: a plant and a
+    // A waiting corner at the far end, where the floor is wide enough to have one: a plant and a
     // bench against the wall. The line stands in front of them when it reaches that far.
     .when(deskX >= 190, (e) => e.child(pic(s, "plant", 12, 4, 33, 60)).child(pic(s, "bench", 50, 22, 72, 44)))
     .child(pic(s, "boss-chair", deskX + DESK_W / 2 - 30, FLOOR_H - 104, 60, 64))
