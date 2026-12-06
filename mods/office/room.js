@@ -44,8 +44,10 @@ export const seatMenu = (p, space) => ({ menu: "seat", terminal: p.address, pane
 
 /** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent.
  *  `away`: its agent stands in the boss's office (boss.js), so the chair is empty but for a note.
- *  An agent resting for hours has gone home (`goneHome`): a "HOME" note on the empty chair. */
-export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null, away = false } = {}) {
+ *  An agent resting for hours has gone home (`goneHome`): a "HOME" note on the empty chair.
+ *  `move`: desks being reordered by dragging (office.js `move`), or null; the dragged desk
+ *  fades and the one it is over gets a line on the side it will land. */
+export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null, away = false, move = null, offline = false } = {}) {
   const P = painter(s);
   const status = who?.status;
   const el = div()
@@ -131,10 +133,16 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       (who.interns?.length ? ` · ${who.interns.length} ${who.interns.length === 1 ? "helper" : "helpers"} out` : "") +
       (nowLine(who) ? `\n${nowLine(who)}` : "") +
       (who.asked ? `\nLast asked: “${who.asked}”` : "");
+  // An agent's desk can be dragged onto another in its room: its tab moves there (office.js).
+  const sorts = Boolean(move) && live && !intern;
   return el
+    .when(sorts && move.from === who.address && move.over != null, (e) => e.opacity(0.5))
+    .when(sorts && move.over === who.address, (e) => e.child(div().absolute().top(8 * s).bottom(8 * s).w(3).rounded(2).bg(t.accent)
+      .when(move.side === "after", (l) => l.right(-(SEAT_GAP * s + 3) / 2)).when(move.side !== "after", (l) => l.left(-(SEAT_GAP * s + 3) / 2))))
+    .when(sorts, (e) => e.on_mouse_move((ev, cx) => move.hover(who, ev, cx)))
     .cursor_pointer()
     .tooltip(away ? `${tip}\nWaiting in the boss's office` : home ? `${tip}\nGone home for the day: give it a task to call it back` : tip)
-    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); if (sorts) move.start(who, offline); })
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
       if (!live) return;
@@ -318,12 +326,13 @@ function dropMark(el, t, id, drag) {
  *  (asked when the room appears or its place moves; `repo` is the shared git folder). Here
  *  kind picks the menu's worktree items and the plate's tooltip; ahead/behind show on the plate.
  *  `folded`: only its wall, the door shut. `drag`: a room being dragged (office.js), or null.
+ *  `move`: a desk being dragged onto another (office.js), or null.
  *  `floorSelects`: whether clicking the bare floor goes to the space.
  *  `shown`: the people whose desks are on the floor (the office's filter), all by default; the
  *  wall still tells about everyone. `screened`: the filter leaves no desk here; the room is
  *  only its wall, faded, and its door shows everyone again (`unscreen`). `gone`: addresses of
  *  who stands in the boss's office (boss.js) instead of at their desks. */
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, floorSelects = true, shown = null, screened = false, unscreen = null, gone = null } = {}) {
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, move = null, floorSelects = true, shown = null, screened = false, unscreen = null, gone = null } = {}) {
   const W = roomPx / s;
   const floorC = mix(t.surface, WOOD, 0.16);
   const P = painter(s);
@@ -360,13 +369,14 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     // drags the window, and letting go would count as a click.
     .when(floorSelects, (e) => e.on_click(select))
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
-    .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(r.space, ev, cx)))
+    // A desk being dragged that is over the room itself, between desks, has no target.
+    .when(Boolean(drag || move), (e) => e.on_mouse_move((ev, cx) => { drag?.move(r.space, ev, cx); move?.hover(null, ev, cx); }))
     .when(screened, (e) => e.opacity(0.6))
     .child(w.el.child(w.door).child(w.row()));
 
   if (!shut) {
     const inner = W - FLOOR_PAD * 2;
-    const items = floorItems(t, s, cast, shown ? { ...r, people: shown } : r, { live, now: now.getTime(), gone }, inner);
+    const items = floorItems(t, s, cast, shown ? { ...r, people: shown } : r, { live, now: now.getTime(), gone, move, offline: Boolean(r.offline) }, inner);
     const rows = rowsOf(items.map((i) => i.w), inner);
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))

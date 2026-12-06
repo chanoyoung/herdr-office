@@ -11,7 +11,7 @@
 import { div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window as appWindow, shared, layout, settings, checking } from "herdr";
-import { snapshot, stamp, topStatus, duration, foldedRooms } from "./data.js";
+import { snapshot, stamp, topStatus, duration, foldedRooms, pinnedTabs, dropIndex, tidyPins } from "./data.js";
 import { meter, usageLine, nowLine } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf, openMenu } from "./menu.js";
@@ -164,6 +164,9 @@ export default class Tabs {
       if (active >= 0) this.scroll.scroll_to_item(active);
     }
     const roomPeople = snap.people.filter((p) => p.space === space?.id);
+    // Pinned agents' tabs lead, as their desks do in the room (not in the middle of a drag).
+    const pins = space ? pinnedTabs(space, roomPeople) : new Set();
+    if (!checking() && this.pressed === null) tidyPins(snap.people);
     this.waiting = roomPeople.some((p) => p.urgent === "blocked");
     const stop = (_e, cx) => cx.stop_propagation();
     const button = (id, label, tip, action) => div().id(id).size(26).flex_none().flex().items_center().justify_center().rounded(6).text_color(t.dim)
@@ -203,11 +206,19 @@ export default class Tabs {
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) act("tab.rename", { id: c.id }); })
         .on_mouse_up("left", () => {
           const from = this.pressed; this.pressed = null;
-          if (from !== null && from !== i) act("tab.move", { id: shown[from].id, index: space.tabs.findIndex((x) => x.id === c.id) + 1 });
-          else act("tab.select", { id: c.id });
+          if (from !== null && from !== i) {
+            // Into this tab's place, but a pinned tab stays up front and others behind them.
+            const index = shown[from] ? dropIndex(space, roomPeople, shown[from].id, c.id) : null;
+            if (index) act("tab.move", { id: shown[from].id, index });
+          } else act("tab.select", { id: c.id });
         })
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (!DEMO) openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: c.id, space: space.id } } }); })
         .child(lead ? portrait(cast, t, 21, lead) : icon(pane?.program, 14, t.muted) ?? div())
+        // A pin on a pinned agent's tab; click it to unpin (pin from the desk's menu).
+        .when(pins.has(c.id), (el) => el.child(div().id(`pin-${c.id}`).flex_none().text_color("#f6d06b").tooltip("Pinned: click to unpin")
+          .on_mouse_down("left", stop)
+          .on_click((_e, cx) => { cx.stop_propagation(); for (const p of people) if (p.pinned) act("terminal.pin", { terminal: p.address, pinned: false }); })
+          .child(svg("mods/workspace-chrome/pin.svg").size(11))))
         .child(div().max_w(170).truncate().child(c.zoomed ? `${name} Z` : name))
         .when(people.length > 1, (el) => el.child(div().text_size(10.5).text_color(t.dim).child(`×${people.length}`)))
         .when(helpers.length > 0, (el) => el.child(div().px(4).h(15).flex().items_center().rounded(4).bg(alpha(t.foreground, 0.08)).text_size(10).text_color(t.muted).child(`+${helpers.length}`)))

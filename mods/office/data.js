@@ -116,7 +116,8 @@ export function snapshot(meter = null) {
   // A person is as urgent as their most urgent intern: a helper stuck on a question needs you too.
   for (const p of people) p.urgent = topOf([p.status, ...p.interns.map((k) => k.status)]);
 
-  // Pinned agents sit at the front of their room.
+  // Pinned agents sit at the front of their room, then everyone as their tabs go (agents come
+  // in tab order; `tidyPins` brings the pinned tabs up front too, so the two orders agree).
   const pinnedFirst = (list) => [...list.filter((p) => p.pinned), ...list.filter((p) => !p.pinned)];
   // A room on a machine this connection can't reach shows what it last knew: its lights go off.
   const down = new Set((DEMO ? [] : machines() ?? []).filter((m) => m.layout === "unavailable").map((m) => m.name));
@@ -277,6 +278,57 @@ export function sendBack(key) {
   const next = { ...(shared(LINE) ?? {}) };
   delete next[key];
   setShared(LINE, next);
+}
+
+// Desks and tabs keep one order: a room's desks follow its tabs, and the tabs of pinned
+// agents come first (plain terminals count as not pinned). Dragging a desk or a tab moves
+// the tab within its own group, and a pin made anywhere pulls its tab up front (`tidyPins`).
+
+/** The ids of a space's tabs that hold a pinned agent. */
+export const pinnedTabs = (space, people) =>
+  new Set(people.filter((p) => p.pinned && p.space === space.id).map((p) => p.tab));
+
+/** Where `tab.move` should put tab `from` when it is dropped on tab `to` (1 = first), or null
+ *  when nothing would move. It lands in `to`'s place, but never leaves its own group: a
+ *  pinned tab stays among the pinned ones up front, another one behind them. */
+export function dropIndex(space, people, from, to) {
+  const ids = (space?.tabs ?? []).map((tab) => tab.id);
+  const a = ids.indexOf(from), b = ids.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return null;
+  const pinned = pinnedTabs(space, people);
+  const count = ids.filter((id) => pinned.has(id)).length;
+  const at = pinned.has(from) ? Math.min(b, count - 1) : Math.max(b, count);
+  return at === a ? null : at + 1;
+}
+
+let tidied = null; // { key, at }: the pin moves last sent, by any copy
+/** Moves the tabs of pinned agents to the front of their spaces, in the order they have,
+ *  wherever one sits behind a tab without a pin (pinned from the agents list, another
+ *  client, or before this). Only on machines that are ready, and the same moves go out
+ *  again only after the last ones had time to land. */
+export function tidyPins(people) {
+  if (DEMO) return;
+  const ms = machines() ?? [];
+  const moves = [];
+  for (const s of spaces()) {
+    if (!ms.some((m) => m.name === (s.machine ?? null) && m.layout === "ready")) continue;
+    const pinned = pinnedTabs(s, people);
+    if (!pinned.size) continue;
+    const now = (s.tabs ?? []).map((tab) => tab.id);
+    const want = [...now.filter((id) => pinned.has(id)), ...now.filter((id) => !pinned.has(id))];
+    // Played out on a copy so later indexes include earlier moves.
+    for (let i = 0; i < want.length; i++) {
+      const from = now.indexOf(want[i]);
+      if (from === i) continue;
+      moves.push({ id: want[i], index: i + 1 });
+      now.splice(i, 0, now.splice(from, 1)[0]);
+    }
+  }
+  if (!moves.length) { tidied = null; return; }
+  const key = JSON.stringify(moves);
+  if (tidied?.key === key && Date.now() - tidied.at < 5000) return;
+  tidied = { key, at: Date.now() };
+  for (const m of moves) run("tab.move", m);
 }
 
 // Which desks the office shows, shared by the window and the sidebar: everyone, pinned

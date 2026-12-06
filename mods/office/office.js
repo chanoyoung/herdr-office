@@ -9,7 +9,7 @@ import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, sp
 import { meter, keyOf } from "./tokens.js";
 import { checkouts } from "./git.js";
 import { growth } from "./buddies.js";
-import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy } from "./data.js";
+import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy, dropIndex, tidyPins } from "./data.js";
 import { alpha } from "./art.js";
 import { room, doorway, WORD } from "./room.js";
 import { bossRoom } from "./boss.js";
@@ -70,6 +70,7 @@ export default class Office {
     this.arranging = null; // { key, at }: the worktree moves last sent
     this.revealed = null;
     this.dragging = null; // { from, machine, over }: a room being dragged by its name plate
+    this.moving = null; // { from, tab, space, pinned, over }: a desk being dragged onto another in its room
     this.copied = null;
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, token counts follow the
@@ -287,13 +288,58 @@ export default class Office {
   // The release is heard anywhere in the window, so leaving the rooms (for a terminal, the
   // header) forgets the target: letting go there moves nothing. Back over a room picks one again.
   dragOut(hovered, cx) {
+    const m = this.moving;
+    if (!hovered && m && m.over != null) { m.over = null; cx.notify(); }
     const d = this.dragging;
     if (hovered || !d || d.over == null) return;
     d.over = null;
     cx.notify();
   }
 
+  // Desks move as the tab bar's tabs do, and it is the tab that moves: press a desk, drag it
+  // over another desk of its room and let go; a line shows on which side it will land. Only
+  // among desks of its own kind (pinned ones sit up front, see data.js), and a desk sharing
+  // its tab is no target. Helpers' desks follow their agent.
+  move(people) {
+    const m = this.moving;
+    const at = (address) => people.findIndex((p) => p.address === address);
+    const over = m && m.over !== m.from ? m.over : null;
+    return {
+      from: m?.from ?? null,
+      over,
+      side: over ? (at(m.from) < at(over) ? "after" : "before") : null,
+      start: (p, offline = false) => { if (!DEMO && !offline) this.moving = { from: p.address, tab: p.tab, space: p.space, pinned: Boolean(p.pinned), over: p.address }; },
+      // `p` null: the pointer is on the room. The room hears the moves over its desks too
+      // (after them), so a move a desk just answered is not the room's to clear.
+      hover: (p, e, cx) => {
+        const m = this.moving;
+        if (!m) return;
+        if (e.pressed_button !== "left") { this.moving = null; if (m.over !== m.from) cx.notify(); return; }
+        const pos = `${e.position?.x},${e.position?.y}`;
+        if (!p && m.pos === pos) return;
+        m.pos = p ? pos : null;
+        const fits = p && p.space === m.space && Boolean(p.pinned) === m.pinned && (p.tab !== m.tab || p.address === m.from);
+        const next = fits ? p.address : null;
+        if (next !== m.over) { m.over = next; cx.notify(); }
+      },
+    };
+  }
+
+  moveEnd(cx) {
+    const m = this.moving;
+    if (!m) return;
+    this.moving = null;
+    if (!m.over || m.over === m.from) return;
+    const people = snapshot().people;
+    const to = people.find((p) => p.address === m.over);
+    const space = spaces().find((s) => s.id === m.space);
+    const index = to && space ? dropIndex(space, people, m.tab, to.tab) : null;
+    if (index) run("tab.move", { id: m.tab, index });
+    cx.notify();
+  }
+
   dragEnd(cx) {
+    this.moveEnd(cx);
     const d = this.dragging;
     if (!d) return;
     this.dragging = null;
@@ -375,6 +421,8 @@ export default class Office {
     const ids = rooms.map((r) => r.space.id).sort().join(" ");
     if (ids !== this.roomIds && !DEMO && !checking()) { this.roomIds = ids; this.checkouts.update(spaces(), cx); }
     this.celebrate(people);
+    // A pinned agent's tab leads its space, as its desk leads its room (not in the middle of a drag).
+    if (!DEMO && !checking() && !this.moving) tidyPins(snap.people);
 
     if (this.sidebar && !DEMO && !checking()) {
       this.arrange();
@@ -389,9 +437,10 @@ export default class Office {
       .on_size_change((size, cx) => this.measure(size, cx))
       .on_window_mouse_up("left", (_e, cx) => this.dragEnd(cx))
       // Let go outside the window, then back over the header or a gap: forget it at once.
-      .when(Boolean(this.dragging), (e) => e.on_window_mouse_move((ev, cx) => {
-        if (ev.pressed_button === "left" || !this.dragging) return;
+      .when(Boolean(this.dragging || this.moving), (e) => e.on_window_mouse_move((ev, cx) => {
+        if (ev.pressed_button === "left" || !(this.dragging || this.moving)) return;
         this.dragging = null;
+        this.moving = null;
         cx.notify();
       }));
 
@@ -418,6 +467,7 @@ export default class Office {
     this.reveal(rooms, "floor");
     const folded = foldedRooms();
     const drag = this.drag(rooms, cols > 1 ? "x" : "y");
+    const move = this.move(people);
     // The filter keeps some desks; a room left with none shows only its wall. Who waits in an
     // offline room is old news, so that filter leaves it bare.
     const filter = officeFilter();
@@ -446,7 +496,7 @@ export default class Office {
         .on_hover((hovered, cx) => this.dragOut(hovered, cx))
         .children(rooms.map((r, i) => room(t, s, cast, r, roomPx, {
           live: !DEMO, now, git: DEMO ? (id) => demoCheckouts().get(id) ?? null : (id) => this.checkouts.info(id),
-          folded: Boolean(folded[r.space.id]), drag, floorSelects: this.sidebar,
+          folded: Boolean(folded[r.space.id]), drag, move, floorSelects: this.sidebar,
           shown: shown[i], screened: filter !== "all" && !shown[i].length, unscreen: () => setOfficeFilter("all"), gone,
         }))));
   }
