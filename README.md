@@ -8,8 +8,9 @@ glance who is busy, who is waiting for you and who is done.
 
 - **Working** agents peek over their laptops, nodding and blinking; a Claude Code agent's
   thought bubble shows what kind of thing it is doing (editing, running a command, reading,
-  searching, handing off to a helper), and its desk's tooltip says exactly what.
-- **Blocked** agents wave at you, a red clock counts how long they've waited, and their
+  searching, handing off to a helper) and for how long ("✎ 12m"), and its desk's tooltip
+  says exactly what.
+- **Blocked** agents wave at you, their red bubble counts how long they've waited ("! 4m"), and their
   room's door lamp and border pulse red. A Claude Code agent's tooltip (and the status
   bar) says what it waits for your OK on, or what it asks.
 - **Done** agents cheer under falling confetti; hover one to read how its last reply began.
@@ -64,7 +65,9 @@ glance who is busy, who is waiting for you and who is done.
   stand behind the desks: a plant, bookcase, water cooler, floor lamp, coffee corner, cactus
   or filing cabinet. The furniture is drawn as SVG illustrations (`mods/office/art/`).
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
-  hire a new agent (or open a terminal) in a room with the "+" beside its name plate. A git room's menu also
+  hire a new agent (or open a terminal) in a room with the "+" beside its name plate (an
+  empty room offers a "Hire an agent" desk). A name too long for its desk scrolls through
+  while you point at it; double-click it to rename the desk. A git room's menu also
   makes, opens and removes worktrees.
 
 ## Install
@@ -95,7 +98,8 @@ Then open it:
   The office fills the sidebar and keeps the shown room in view; folded to a narrow
   rail it becomes a row of numbered doors (Alt+1…9 go to them). The tab bar, pane
   headers and status bar are the office's too, and so is the sidebar's top bar: chips for
-  who waits on you (needs you, done) beside search, new room, ⋯ (cast, fold all, open as a window, add a
+  who waits on you (needs you, done) beside search (every desk by its name, who waits on
+  you first), new room, ⋯ (cast, fold all, open as a window, add a
   machine), settings and the sidebar toggle, with no footer below the rooms.
   Notifications about an agent show its face, and panes you aren't in fade a little.
   Colors come from whatever theme you pick.

@@ -24,7 +24,7 @@ status bar names who has waited longest for you and counts today's tokens.
   the window, in place of Herdr's `workspace-chrome` above and below): Herdr's mark
   (`frame/welcome/herdr.png`, 20 px), "Herdr" in 13.5 px semibold, compact count chips for
   who waits on you only (needs you, done: the status bar counts the rest), then
-  26 px buttons with `workspace-chrome`'s icons: search (`mod.open picker`), "+" (new room),
+  26 px buttons with `workspace-chrome`'s icons: search ("Go to a desk", see below), "+" (new room),
   "⋯" (the Cast menu, plus Open as a window and Add machine…), settings (`app.settings`, an
   `accent` dot when an update is ready) and fold (the sidebar toggle, sharing
   `sidebar.width`/`sidebar.collapsed` with Herdr's). Narrow, the name goes first, then the
@@ -32,6 +32,18 @@ status bar names who has waited longest for you and counts today's tokens.
   macOS): one 30 × 40 wooden door per room (the shut door's picture, an
   `accent` outline on the shown space's) with its lamp and its space's number on its upper panel (as Alt+1…9 go), and "»" at the bottom to unfold the sidebar again
   (back to `shared("sidebar.width")`, as the bar's toggle does).
+- The bar's search opens "Go to a desk" (props `{ role: "find" }`, a 600 px dialog; Herdr's
+  own picker lists tab names, a bare number for a tab nobody named): "Go to…" with an
+  "Esc" button, a 36 px search field (`accent` border) and a list up to 360 px high, 34 px
+  rows on `hover` when chosen. Unfiltered it starts with "Waiting on you" (the boss's line
+  order: needs you, then done, longest first; a helper as itself, "helping drowsy faces"),
+  then each room under a head (its lamp, name and branch, 11 px `dim`): its desks by the
+  name the room gives them (the 22 px `portrait`, the name, helpers "+2", then a lamp and
+  "Needs you 4m" / "Working 12m" / "Done 7m" / "Idle") and its tabs without an agent by the
+  tab bar's name. Typing keeps the desks and tabs whose desk, room, branch, machine or
+  program name holds the text. ↑/↓ choose, Enter or a click goes there (`pane.focus`,
+  `agent.focus` for a helper, `tab.select`), Esc closes. It opens on whoever waits
+  longest, else the desk in focus.
 - Under the header, the desk filter: a 24 px segmented control (`foreground` at 6 %, the
   chosen one on `raised`) with "All", "Pinned 1", "Waiting 3" (the count `blocked`). In the
   window it sits in the header before "+ Room"; in the sidebar it takes its own row,
@@ -82,8 +94,8 @@ status bar names who has waited longest for you and counts today's tokens.
     the cheering pose hopping when done; characters without those poses, and eggs, show
     their whole peek body with the face for the status (an egg shakes or hops); Doodles
     get a round body on two feet, an arm waving or both up and hopping. Above it the status
-    bubble and, when known, how long it has waited (the desk's chip: `blocked` or
-    `popover`); below, a dark name tag (the desk's name, a helper's own). Tooltip: the desk's
+    bubble with, when known, how long it has waited written after its sign ("! 4m",
+    "✓ 7m", as on the desks); below, a dark name tag (the desk's name, a helper's own). Tooltip: the desk's
     (see "Hovering a desk"), its first line adding the room ("egg lids in Lab A") and its
     second saying how it waits: "Needs you for 5m" / "Done 3m ago" / "Seen, back to its desk in
     4m"; a helper's: its name and room, that line, "Helping drowsy faces". Someone seen stands calmly (the peek body whole, open
@@ -94,7 +106,7 @@ status bar names who has waited longest for you and counts today's tokens.
     agent) is lit as its desk is: `accent` at 16 % behind it, a 1 px `accent` border at 55 %,
     its name tag in `#fff3c4`. A red border breathes around the room while someone needs you.
   - Their desks stay in their rooms, empty: the chair holds a yellow "BRB" note, the
-    laptop is left open, the plaque and gauge stay, no time chip; the tooltip adds
+    laptop is left open, the plaque and gauge stay, no bubble; the tooltip adds
     "Waiting in the boss's office". A click still goes to the agent.
 - Under the header, a line per remote machine whose rooms can't show: "gpu-box needs a
   login: hc machine login gpu-box" (`blocked`, with a Copy button; from `hc machine ls
@@ -191,9 +203,14 @@ status bar names who has waited longest for you and counts today's tokens.
     Doodles cast) showing how full the context is: of the auto-compact window Claude Code's
     settings give its model, else of the model's window (1M from the 4.6 models on, Haiku
     from 5; 200k before), in `accent`, `ansi3` and 4.5 units thick from 70 %, `blocked` and
-    pulsing (opacity 0.5..1, 1.4 s) from 90 %; a chip up by
-    its head, across from the bubble, counting how long it has been
-    working ("12m", `popover`) or waiting for you (in `blocked`), sometimes a steaming mug;
+    pulsing (opacity 0.5..1, 1.4 s) from 90 %; sometimes a steaming mug. How long it has
+    been working or waiting for you is written in its bubble after the sign ("✎ 12m" in
+    `muted`, "! 4m" in white on `blocked`; the bubble widens to the left, and only the "!"
+    blinks so the time stays readable). The plaque's name, when it runs longer than the
+    plaque (estimated: a CJK letter or emoji about its font size wide, others 0.56 of it),
+    scrolls from its start to its end and back while the pointer is on the plaque (`loop` on
+    `left`, at least 2.4 s; the hovered plaque is one module variable, so only a hover
+    re-renders), and a double click on it renames the desk (`pane.rename`; not a helper's);
   - interns at small desks (62 %) right after their boss: terminals it started (`hc run`,
     a `parent` with no pane; named by `name`, else a title that says more than the
     program) and the helpers Claude Code runs inside itself (the Task tool), which its
@@ -211,7 +228,9 @@ status bar names who has waited longest for you and counts today's tokens.
     44-unit box), a bookcase, a water cooler, a floor lamp casting light, a coffee corner (a
     cabinet with a coffee maker and a steaming cup), a flowering cactus, or a filing
     cabinet with a globe on it.
-  - A room with no agents has an empty desk labelled "Hire…".
+  - A room with no agents has an empty desk asking to be filled: a dashed `accent` outline
+    (55 %, a 6 % `accent` wash, stronger on hover), a round `accent` "+" (30 units) on the
+    empty chair and the plaque "Hire an agent".
   - A room on a machine this connection can't reach (`machines()` layout `unavailable`)
     keeps its last news with its lamp dark, its floor at 45 % opacity and "· offline" on
     its machine tag.
@@ -253,7 +272,7 @@ status bar names who has waited longest for you and counts today's tokens.
   Other agents grow with finished turns: 1, 2, 4, 7, 11, 16, 24.
 - Click a desk: `pane.focus`; a terminal intern: `terminal.peek`; a Claude Code helper:
   its boss's pane; a name plate or (in the sidebar) the bare floor: `space.select`; the door: fold or
-  unfold; "Hire…" and the wall's "+": the hire popup. Right-click a desk (or a Claude Code helper): Go to
+  unfold; the empty room's "Hire an agent" and the wall's "+": the hire popup. Right-click a desk (or a Claude Code helper): Go to
   agent, Peek, Pin/Unpin, Rename desk, Hire a colleague. A terminal intern: Peek, Give it
   a desk. A room: Hire an agent, New tab, then (a line above) New worktree and Open
   worktree (in a git checkout), Remove worktree (in a linked worktree), then (a line above)
