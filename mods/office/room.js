@@ -21,10 +21,10 @@ export const SEAT_GAP = 6;
 export const FLOOR_PAD = 10;
 const INTERN = 0.62;
 const PROP_W = 44;
-/** A prop stands behind the desks, [how much smaller, how far up the floor from their feet]:
- *  just behind them, or right back by the wall. */
-const NEAR = [0.85, 22];
-const FAR = [0.72, 42];
+/** A prop stands just behind the desks: this much smaller, its foot this far up the floor from
+ *  theirs. Further back it floated at head height, next to the faces and bubbles. */
+const PROP_BACK = 0.9;
+const PROP_RISE = 10;
 const FOLDED_DOTS = 6;
 const MAX_INTERNS = 5;
 
@@ -222,39 +222,31 @@ function floorItems(t, s, cast, room, opts, inner) {
   return items;
 }
 
-/** The room's props, set back behind the first row of desks as decoration (drawn before the
- *  desks, so whoever sits there covers part of them): one, and another for every three desks,
- *  three at most, never the same twice. Each stands in a spot of its own, past the row's end
- *  where the row leaves room or behind a gap between two desks, and by the room's id either
- *  just behind the desks (`NEAR`) or right back by the wall, smaller (`FAR`).
+/** The room's props, standing just behind the first row of desks as decoration (drawn before
+ *  the desks, so a desk or whoever sits there covers part of them): one, and a second from
+ *  four desks on, never the same twice. The first takes the row's end where the row leaves
+ *  room (clear of every face and bubble), else a gap between two desks; the second a gap.
  *  `widths`: the floor items' widths, `inner`: the row's. */
 function backdrop(t, s, id, widths, inner) {
   const h = hash(id);
+  const k = PROP_BACK, pw = PROP_W * k;
   // The first row: the middles of the gaps between its desks, and its end.
   let x = 0, desks = 0;
-  const spots = [];
+  const gaps = [];
   for (const w of widths) {
     if (x > 0 && x + w > inner) break;
-    if (x > 0) spots.push(x - SEAT_GAP / 2);
+    if (x > 0) gaps.push(x - SEAT_GAP / 2);
     x += w + SEAT_GAP;
     desks++;
   }
   const end = x - SEAT_GAP;
-  if (inner - end >= PROP_W * NEAR[0] - 6) spots.push(end - 2 + (PROP_W * NEAR[0]) / 2);
-  if (!spots.length) spots.push(inner - PROP_W / 2);
-  const n = Math.min(spots.length, 3, 1 + Math.floor(desks / 3));
-  const step = Math.max(1, Math.floor(spots.length / n));
-  const out = [];
-  for (let j = 0; j < n; j++) {
-    const far = ((h >>> (12 + j)) & 1) === 1;
-    const [k, rise] = far ? FAR : NEAR;
-    const mid = spots[((h >>> 8) + j * step) % spots.length];
-    const el = div().absolute().left((FLOOR_PAD + mid - (PROP_W * k) / 2) * s).top((FLOOR_PAD + SEAT_H * (1 - k) - rise) * s)
-      .child(prop(t, s * k, PROPS[(h + j * 3) % PROPS.length]));
-    // Those by the wall first: the nearer ones stand in front of them.
-    if (far) out.unshift(el); else out.push(el);
-  }
-  return out;
+  const mids = [];
+  if (inner - end >= pw - 6) mids.push(end - 2 + pw / 2);
+  const g = (h >>> 8) % Math.max(1, gaps.length);
+  if (gaps.length && (!mids.length || desks >= 4)) mids.push(gaps[g]);
+  if (!mids.length) mids.push(inner - pw / 2);
+  return mids.map((mid, j) => div().absolute().left((FLOOR_PAD + mid - pw / 2) * s).top((FLOOR_PAD + SEAT_H * (1 - k) - PROP_RISE) * s)
+    .child(prop(t, s * k, PROPS[(h + j * 3) % PROPS.length])));
 }
 
 /** How many rows `widths` wrap into across `inner` units. */
