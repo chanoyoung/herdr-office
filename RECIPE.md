@@ -128,9 +128,10 @@ status bar names who has waited longest for you and counts today's tokens.
     a white-framed window with a sill and a little potted plant, whose view follows the
     clock (day: blue sky, sun, clouds and hazy towers; dusk: violet to orange with a low
     sun and a few lit windows; night: navy, a crescent moon, stars and lit windows), a
-    green digital clock in a dark glossy case when the room is at least 400 units wide, a
-    kanban whiteboard (aluminium frame, marker tray; a sticky note per agent working,
-    needing you or done) from 520 units, a white-cased door with a lamp above it in the
+    kanban whiteboard left of the window (aluminium frame, marker tray; a sticky note per
+    agent working, needing you or done; at x W - 268) when the room is at least 470 units
+    wide, a green digital clock in a dark glossy case left of it (x W - 326) from 530 units
+    (narrowing, the clock goes first), a white-cased door with a lamp above it in the
     room's most urgent status color (a soft glow behind it). The door stands ajar (a dim
     hallway, the panelled door swung in) while the room is open;
   - a wooden floor (`surface` mixed 16 % toward `#b07a4f`) of boards 26 units deep, every

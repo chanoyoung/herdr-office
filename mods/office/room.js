@@ -204,8 +204,9 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
   const light = daylight(now);
-  const showClock = W >= 400;
-  const showBoard = W >= 520;
+  // Right to left: the door, the window, the whiteboard, the clock; narrowing, the clock goes first.
+  const showBoard = W >= 470;
+  const showClock = W >= 530;
   const counts = {};
   for (const p of people) counts[p.urgent ?? p.status] = (counts[p.urgent ?? p.status] ?? 0) + 1;
 
@@ -222,7 +223,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
     .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 
-  const plateMax = W - (showBoard ? 344 : showClock ? 230 : 170);
+  const plateMax = W - (showClock ? 354 : showBoard ? 294 : 170);
   const plate = h_flex()
     .id(`plate-${space.id}`)
     .absolute().left(14 * s).top(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
@@ -259,8 +260,8 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
     .child(P(0, WALL_H - 6, W, 1).bg(alpha("#ffffff", 0.1)))
     .child(windowEl)
-    .when(showClock, (e) => e.children(clock(t, s, W - 210, 28, now)))
-    .when(showBoard, (e) => e.children(whiteboard(t, s, W - 330, 14, counts)))
+    .when(showClock, (e) => e.children(clock(t, s, W - 326, 28, now)))
+    .when(showBoard, (e) => e.children(whiteboard(t, s, W - 268, 14, counts)))
     .child(doorLamp) };
 }
 
