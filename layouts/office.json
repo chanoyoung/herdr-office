@@ -7,6 +7,7 @@
   "background": "canvas",
   "terminal_padding": [14, 12],
   "preview": "layouts/office.svg",
+  "toast": "office",
   "options": {
     "characters": {
       "kind": "choice",

@@ -7,6 +7,7 @@
 //   { role: "status" }             the Office layout's status bar: who needs you, tokens today (status.js)
 //   { role: "pane" } / { pane }    a pane's header: who sits there and how they're doing (pane.js)
 //   { role: "brand" }              the Office layout's sidebar bar: chips and buttons (brand.js)
+//   { title, body, level, … }      a notification, as the Office layout's "toast" (toast.js)
 
 import { View } from "gpui-kit";
 import { props, checking } from "herdr";
@@ -16,9 +17,10 @@ import Tabs from "./tabs.js";
 import Status from "./status.js";
 import Pane from "./pane.js";
 import Brand from "./brand.js";
+import Toast from "./toast.js";
 import { forgetStamps } from "./data.js";
 
-const ROLES = { menu: Menu, tabs: Tabs, status: Status, pane: Pane, brand: Brand };
+const ROLES = { menu: Menu, tabs: Tabs, status: Status, pane: Pane, brand: Brand, toast: Toast };
 
 // Copies that keep the status record current while they're up: the office, the tab bar and
 // the status bar (each goes with its layout slot or window and says goodbye then). When the
@@ -28,14 +30,15 @@ let watching = 0;
 export default class Main extends View {
   init(p, cx) {
     const pr = props() ?? p ?? {};
-    // A pane header gets { pane, terminal } from Herdr, with the layout's props or without.
-    const role = pr.role ?? (pr.pane ? "pane" : null);
+    // A pane header gets { pane, terminal } from Herdr, with the layout's props or without; a
+    // notification its title, body, level and action (with the layout's "toast": "office").
+    const role = pr.role ?? (pr.pane ? "pane" : "level" in pr || "title" in pr ? "toast" : null);
     this.role = new (ROLES[role] ?? Office)();
     this.role.init(pr, cx);
     this.watches = !checking() && (role == null || role === "tabs" || role === "status");
     if (this.watches) watching++;
     // `herdr-app check` draws only the office: the bars are drawn once too, so their mistakes show there.
-    this.extra = checking() ? [Tabs, Status, Pane, Brand].map((R) => { const r = new R(); r.init({}, cx); return r; }) : [];
+    this.extra = checking() ? [Tabs, Status, Pane, Brand, Toast].map((R) => { const r = new R(); r.init({}, cx); return r; }) : [];
   }
 
   render(cx) {
