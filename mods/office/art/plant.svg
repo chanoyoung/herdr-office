@@ -8,6 +8,7 @@
     <path id="vein" d="M1 0 L21 0 M7 0 L11 -3.5 M7 0 L11 3.5 M13 0 L16.5 -3 M13 0 L16.5 3" fill="none" stroke-width=".55" stroke-linecap="round"/>
   </defs>
   <ellipse cx="22" cy="78" rx="14" ry="2" fill="#000" opacity=".4" filter="url(#soft)"/>
+  <g transform="translate(22 58) scale(.64) translate(-22 -58)">
   <g fill="url(#lb)">
     <use href="#leaf" transform="translate(9 47) rotate(-155) scale(.9)"/>
     <use href="#leaf" transform="translate(35 46) rotate(-28) scale(.9)"/>
@@ -36,6 +37,7 @@
     <use href="#vein" transform="translate(33 41) rotate(-50) scale(.95)"/>
     <use href="#vein" transform="translate(8 49) rotate(-160) scale(.85)"/>
     <use href="#vein" transform="translate(37 50) rotate(-18) scale(.85)"/>
+  </g>
   </g>
   <path d="M11.5 59 H32.5 L30 76.5 A2 2 0 0 1 28 78 H16 A2 2 0 0 1 14 76.5Z" fill="url(#pot)"/>
   <rect x="10" y="56" width="24" height="5" rx="2" fill="url(#pot)"/>

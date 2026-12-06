@@ -246,7 +246,7 @@ export function desk(t, s, label, { focused = false, pinned = false } = {}) {
   const P = painter(s);
   return [
     pic(s, "desk", 0, 74, 104, 44),
-    P(13, 89.2, 78, 15).flex().items_center().justify_center().rounded(3 * s)
+    P(8.5, 91.6, 87, 17).flex().items_center().justify_center().rounded(3 * s)
       .when(pinned, (e) => e.border(1).border_color("#f6d06b"))
       .child(div().px(3 * s).truncate().text_size(Math.max(9, 10 * s)).text_color(focused ? "#fff3c4" : "#f1dcc6").child(label)),
   ];
@@ -254,9 +254,9 @@ export function desk(t, s, label, { focused = false, pinned = false } = {}) {
 
 // ---- props on the floor (44 units wide, standing on the floor line at 116)
 
-export const PROPS = ["plant", "shelf", "cooler", "lamp", "coffee", "cactus", "cabinet", "beanbag"];
+export const PROPS = ["plant", "shelf", "cooler", "lamp", "coffee", "cactus", "cabinet"];
 // Each picture's height and where its top goes in the 118-unit box.
-const PROP_ART = { plant: [38, 80], shelf: [42, 76], cooler: [42, 76], lamp: [38, 80], coffee: [38, 80], cactus: [38, 80], cabinet: [42, 76], beanbag: [38, 80] };
+const PROP_ART = { plant: [38, 80], shelf: [42, 76], cooler: [42, 76], lamp: [38, 80], coffee: [38, 80], cactus: [38, 80], cabinet: [42, 76] };
 
 export function prop(t, s, kind) {
   const box = div().relative().w(44 * s).h(118 * s).flex_none();

@@ -20,10 +20,10 @@ export { WALL_H };
 export const SEAT_GAP = 6;
 export const FLOOR_PAD = 10;
 const INTERN = 0.62;
-/** Where the desk's front panel ends (art/desk.svg), and the room a body's wings get around the seat. */
-const PANEL_FOOT = 106;
-const CUT_PAD = 34;
 const PROP_W = 44;
+/** A prop stands behind the desks: this much smaller, and this far up the floor from their feet. */
+const PROP_BACK = 0.9;
+const PROP_RISE = 10;
 const FOLDED_DOTS = 6;
 const MAX_INTERNS = 5;
 
@@ -126,11 +126,8 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }));
   }
   const b = away || home ? null : buddy(cast, t, s, who);
-  // The desk's front panel stops short of the floor: whoever sits behind it is cut off at the
-  // panel's foot (a body's picture runs lower), wings and ears free on every other side.
   if (b) el.child(pic(s, "chair", 28, 38, 48, 80))
-    .child(div().absolute().left(-CUT_PAD * s).top(-CUT_PAD * s).w((SEAT_W + CUT_PAD * 2) * s).h((CUT_PAD + PANEL_FOOT) * s).overflow_hidden()
-      .child(div().absolute().left(CUT_PAD * s).top(CUT_PAD * s).w(SEAT_W * s).h(SEAT_H * s).children(b.back)))
+    .children(b.back)
     // The open screen lights the face of whoever works at it.
     .when(status === "working" && b.laptop, (e) => e.child(P(30, 52, 44, 20).rounded_full().bg(alpha("#bfe3ff", 0.1))))
     .child(b.laptop ? laptop(t, s, who.program, status, 36, 61) : closedLaptop(s, 58, 72))
@@ -140,15 +137,15 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
     .children(bubble(t, s, status, 72, Math.max(0, b.top - 8), intern ? null : who.doingKind));
 
-  // How full its context is (of the auto-compact window, else the model's): a thin gauge
-  // between the desk's legs, as its stretcher, yellow and thicker from 70 %, red and pulsing
+  // How full its context is (of the auto-compact window, else the model's): a thin gauge along
+  // the desk's foot, yellow and thicker from 70 %, red and pulsing
   // from 90 %. Settings may show it only from 70 %, or not at all (`gaugeFrom`).
   const fill = intern ? null : contextFill(who);
   const from = gaugeFrom();
   if (fill != null && from != null && fill >= from && cast !== "doodles") {
     const gh = fill >= 0.7 ? 4.5 : 3;
-    el.child(P(11.5, 111 - gh / 2, 81, gh).rounded(gh / 2 * s).bg(alpha("#000000", isLight(t.surface) ? 0.2 : 0.4))
-      .child(P(0, 0, Math.max(3, 81 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
+    el.child(P(14, 113 - gh, 76, gh).rounded(gh / 2 * s).bg(alpha("#000000", 0.28))
+      .child(P(0, 0, Math.max(3, 76 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
         .when(fill >= 0.9, (e) => e.loop("opacity", { from: 0.5, to: 1, period: 1400 }))));
   }
 
@@ -221,12 +218,30 @@ function floorItems(t, s, cast, room, opts, inner) {
     if (shown.length < p.interns.length) items.push({ w: SEAT_W * INTERN, el: crowd(t, s * INTERN, p, p.interns.slice(shown.length), { ...opts, space: room.space }) });
   }
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
-  // A prop only where the last row has room for it: it never makes the room taller.
-  const widths = items.map((i) => i.w);
-  if (rowsOf([...widths, PROP_W], inner) === rowsOf(widths, inner)) {
-    items.push({ w: PROP_W, el: prop(t, s, PROPS[hash(room.space.id) % PROPS.length]) });
-  }
   return items;
+}
+
+/** The room's one prop, set back against the wall behind the first row of desks (drawn before
+ *  them, a little smaller and higher up the floor): past the row's end where the row leaves
+ *  room, else peeking out between two desks, so whoever sits there covers part of it.
+ *  `widths`: the floor items' widths, `inner`: the row's. Its left edge is in floor units. */
+function backdrop(t, s, id, widths, inner) {
+  const h = hash(id);
+  const k = PROP_BACK, pw = PROP_W * k;
+  // The first row: where it ends and the middles of the gaps between its desks.
+  let x = 0;
+  const gaps = [];
+  for (const w of widths) {
+    if (x > 0 && x + w > inner) break;
+    if (x > 0) gaps.push(x - SEAT_GAP / 2);
+    x += w + SEAT_GAP;
+  }
+  const end = x - SEAT_GAP;
+  const left = inner - end >= pw - 6 ? end - 2
+    : gaps.length ? gaps[(h >>> 8) % gaps.length] - pw / 2
+      : inner - pw;
+  return div().absolute().left((FLOOR_PAD + left) * s).top((FLOOR_PAD + SEAT_H * (1 - k) - PROP_RISE) * s)
+    .child(prop(t, s * k, PROPS[h % PROPS.length]));
 }
 
 /** How many rows `widths` wrap into across `inner` units. */
@@ -386,6 +401,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
       .children(flooring(s, W, floorH, fin))
+      .child(backdrop(t, s, r.space.id, items.map((i) => i.w), inner))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
         .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));
   }
