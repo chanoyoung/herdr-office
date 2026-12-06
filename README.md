@@ -87,6 +87,19 @@ Then open it:
   rail it becomes a row of numbered doors (Alt+1…9 go to them). The tab bar, pane
   headers and status bar are the office's too.
 
+## Settings
+
+With the Office layout showing, Settings → Look lists its options:
+
+- **Characters**: Ilhaeyong or Doodles (the "⋯" menu then opens Settings to change it).
+- **Boss's office**: off, everyone waits at their own desk.
+- **Back to desk after**: 5, 10 or 30 minutes for someone seen to stand in the boss's office.
+- **Go home after**: 1, 4 or 8 hours of rest before a "HOME" note, or never.
+- **Context gauge**: always, from 70%, or off.
+- **Growth sparkle**, **Faces on tabs**, **Count in window title** (and the Dock badge): on or off.
+
+The Office window over another layout uses the defaults (and the "⋯" menu's cast).
+
 ## Token counting
 
 For Claude Code agents the office reads Claude Code's own files under `~/.claude`
@@ -104,7 +117,7 @@ older ones.
 
 The default buddies are **Ilhaeyong**, "let's get to work" dragons borrowed from the
 Shimnanyong watch face (`mods/office/cast/`).
-"⋯" → **Doodles** switches to simple drawn critters instead. To refresh the cast from
+"⋯" → **Doodles** (or Settings → Characters in the Office layout) switches to simple drawn critters instead. To refresh the cast from
 the watch face's source:
 
 ```powershell

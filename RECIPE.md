@@ -305,7 +305,15 @@ status bar names who has waited longest for you and counts today's tokens.
   `{ content: { mod: "office", props: { role: "pane" } }, height: 30 }` (Herdr adds `pane`
   and `terminal` to those props). Keeps `workspace-chrome`, `files`, `changes` and the node
   ids they and the tab bar look for (`sidebar`, `panel`, `panel-body`). Preview
-  `layouts/office.svg`.
+  `layouts/office.svg`, title "Office". Its `options` (Settings → Look, read with
+  `layoutOptions()` in `mods/office/options.js`; another layout has none, so the defaults
+  hold): `characters` (ilhaeyong, doodles; wins over the ⋯ menu's shared `office.cast` and is
+  copied into it, and the menu's cast items then open `app.settings {section: "look"}`),
+  `boss_office` (switch: off hides the boss's office and nobody leaves their desk),
+  `back_to_desk` (5, 10, 30 minutes: how long someone seen stands in line), `home_after`
+  (1h, 4h, 8h, off), `context_gauge` (always, filling: from 70 %, off), `growth_sparkle`,
+  `tab_faces` (off: the program's icon on tabs), `window_count` (off: Herdr's own title and
+  no Dock badge); switches default on.
 - `mods/office/`: `main.js` picks a role from props (office, menu, tabs, status, pane; props
   with a `pane` and no role are a header); `tabs.js`, `status.js`, `pane.js` (the layout's
   bars, ported from Herdr's `tabs`, `workspace-status` and `pane` mods); `office.js` (window,
