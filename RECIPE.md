@@ -138,11 +138,12 @@ status bar names who has waited longest for you and counts today's tokens.
   - its **finish** (`decor.js` `finishOf`), picked by a hash of `finish/<space id>` so rooms
     are told apart and stay the same from day to day; with the layout's `rooms_differ` off
     every room gets the first of each. It is plain on purpose (flat colors, no wallpaper).
-    A hue of six (teal `#3f9a94`, blue `#4a78b8`, violet `#8a5fae`, green `#5a9a4e`, brick
-    `#b8584a`, rose `#b0508a`), and the door painted a deeper shade of the same hue, so a
-    room reads as one color (the user's call: doors from across the wheel looked random);
-    a wood door when rooms are alike. Six because eight ran together: blue and indigo, brick
-    and rose, and mustard into the oak floor),
+    A hue of five (teal `#3f9a94`, blue `#4a78b8`, violet `#8a5fae`, green `#5a9a4e`, brick
+    `#b8584a`), and the door painted a deeper shade of the same hue, so a room reads as one
+    color (the user's call: doors from across the wheel looked random); a wood door when
+    rooms are alike. Five because more ran together: with eight, blue and indigo, brick and
+    rose, and mustard into the oak floor; with six, rose, violet and brick all came out a
+    pale pink on a light theme),
     tints the wall (the base wall mixed 27 % toward it, 20 % on a
     light theme; no tint when rooms are alike); the wall is one flat color down to a darker
     skirting board, with no rail or dado across the middle (the user's call); the
@@ -388,7 +389,7 @@ status bar names who has waited longest for you and counts today's tokens.
   sidebar, rail), `room.js` (walls, floors, desks), `decor.js` (a room's finish: wall color, floor, door color), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   many polygons as one cached path with `pattern`, props, clock, door lamp, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in wood and the six wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
+  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in wood and the five wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts),
   `data.js` (one snapshot of `spaces()`,

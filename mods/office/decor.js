@@ -11,12 +11,13 @@ import { roomsDiffer } from "./options.js";
 
 // A wall hue and its door (art/door-open-<name>.svg, door-shut-<name>.svg): the door is painted
 // a deeper shade of the wall's own hue (scripts/door-colors.sh), so a room reads as one color
-// (the user's call: doors picked from across the wheel looked random). Six hues a good way
+// (the user's call: doors picked from across the wheel looked random). Five hues a good way
 // apart on the color wheel: with eight, blue and indigo, and brick and rose, were hard to tell
-// apart, and mustard ran into the oak floor.
+// apart, and mustard ran into the oak floor; with six, rose, violet and brick all came out a
+// pale pink on a light theme, so rose went too.
 const FINISHES = [
   ["#3f9a94", "teal"], ["#4a78b8", "blue"], ["#8a5fae", "violet"],
-  ["#5a9a4e", "green"], ["#b8584a", "brick"], ["#b0508a", "rose"],
+  ["#5a9a4e", "green"], ["#b8584a", "brick"],
 ];
 const OAK = "#c08a58";
 

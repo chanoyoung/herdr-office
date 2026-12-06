@@ -32,5 +32,4 @@ mk blue   "#4a78b8"
 mk violet "#8a5fae"
 mk green  "#5a9a4e"
 mk brick  "#b8584a"
-mk rose   "#b0508a"
 ls "$A" | grep door
