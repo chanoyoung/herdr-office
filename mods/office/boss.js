@@ -119,14 +119,11 @@ function wall(t, s, W, list, now, folded) {
     .children([["blocked", need], ["done", done], ["idle", seen]].filter(([, n]) => n).map(([k, n]) => h_flex().flex_none().gap(4 * s).items_center()
       .text_size(Math.max(9, 11 * s)).text_color(k === "blocked" ? t.blocked : t.muted)
       .child(div().size(7 * s).flex_none().rounded_full().bg(t[k] ?? t.dim)).child(String(n))));
-  const panel = mix(mix(wallC, "#5a2f1a", 0.3), "#000000", light ? 0.03 : 0.1);
   const stripes = Math.floor(W / 14);
   return div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
-    .children(Array.from({ length: stripes }, (_, i) => P(i * 14 + 4, 0, 6, WALL_H - 27).bg(alpha("#ffffff", light ? 0.05 : 0.025))))
+    .children(Array.from({ length: stripes }, (_, i) => P(i * 14 + 4, 0, 6, WALL_H - 5).bg(alpha("#ffffff", light ? 0.05 : 0.025))))
     .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
-    .child(P(0, WALL_H - 24, W, 24).bg(panel))
-    .child(P(0, WALL_H - 27, W, 3).bg(mix(panel, "#d3a748", 0.35)))
-    .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
+    .child(P(0, WALL_H - 5, W, 5).bg(mix(wallC, "#000000", light ? 0.14 : 0.3)))
     .child(windowArt(s, W - 154, 9, daylight(now)))
     // The door, ajar while the office is open (shutting it folds the office to this wall, as a
     // room's does), with a lamp in the color of the news.
@@ -139,7 +136,7 @@ function wall(t, s, W, list, now, folded) {
     // The plate, and the clock up against the window (as a room's wall hangs things).
     .child(h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().child(plate)
       .child(h_flex().flex_1().min_w(0).h_full().items_start().justify_end()
-        .when(showClock, (e) => e.child(div().relative().flex_none().mt(25.5 * s).w(50 * s).h(24 * s).children(clock(t, s, 3, 2.5, now))))));
+        .when(showClock, (e) => e.child(div().relative().flex_none().mt(5 * s).mr(4 * s).w(44 * s).h(44 * s).children(clock(t, s, 0, 0, now))))));
 }
 
 /** The boss's office, `roomPx` wide at scale `s`: the line (`list`, from `queue`) before your

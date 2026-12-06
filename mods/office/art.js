@@ -290,14 +290,23 @@ export function doorLamp(s, x, y, color, lit, pulse = false) {
     .when(pulse, (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
 }
 
-/** A small flip clock in a 44 × 18 box: hours and minutes, ticking colon. */
+/** A hand of the clock as a polygon in percent of its box: `turn` of a full turn from twelve,
+ *  `len` and `wide` in percent, a short tail past the middle. */
+function hand(turn, len, wide) {
+  const a = turn * 2 * Math.PI, dx = Math.sin(a), dy = -Math.cos(a);
+  const px = -dy * wide / 2, py = dx * wide / 2;
+  const at = (d, k) => [50 + dx * d + px * k, 50 + dy * d + py * k];
+  return [at(-5, 1), at(len, 0.6), at(len, -0.6), at(-5, -1)];
+}
+
+/** A round wall clock in a 44 × 44 box: the picture, then the hour and minute hands. */
 export function clock(t, s, x, y, now = new Date()) {
   const P = painter(s);
-  const hh = String(now.getHours()).padStart(2, "0");
-  const mm = String(now.getMinutes()).padStart(2, "0");
-  return [pic(s, "clock", x - 3, y - 2.5, 50, 24),
-    P(x, y, 44, 18).flex().items_center().justify_center().text_size(Math.max(9, 10.5 * s)).font_bold().text_color("#4a3220")
-      .child(div().child(hh)).child(div().child(":").loop("opacity", { from: 0.2, to: 1, period: 1000 })).child(div().child(mm))];
+  const m = now.getMinutes(), h = (now.getHours() % 12) + m / 60;
+  return [pic(s, "clock", x, y, 44, 44),
+    shape(s, x, y, 44, 44, hand(h / 12, 19, 5), "#4a3220"),
+    shape(s, x, y, 44, 44, hand(m / 60, 29, 3.6), "#4a3220"),
+    P(x + 20.4, y + 20.4, 3.2, 3.2).rounded_full().bg("#b8584a")];
 }
 
 /** A whiteboard with a little kanban: a sticky note per agent working, blocked or done. */

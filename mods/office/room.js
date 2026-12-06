@@ -23,8 +23,8 @@ const INTERN = 0.62;
 const PROP_W = 44;
 /** A prop stands behind the desks, [how much smaller, how far up the floor from their feet]:
  *  just behind them, or right back by the wall. */
-const NEAR = [0.9, 10];
-const FAR = [0.78, 30];
+const NEAR = [0.85, 22];
+const FAR = [0.72, 42];
 const FOLDED_DOTS = 6;
 const MAX_INTERNS = 5;
 

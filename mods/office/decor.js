@@ -17,9 +17,8 @@ const FINISHES = [
 ];
 const OAK = "#c08a58";
 
-/** The height of the wall, and of the dado at its foot (rail and skirting included). */
+/** The height of the wall. */
 export const WALL_H = 78;
-const DADO_H = 27;
 const BOARD = 15;
 
 /** A room's finish, from its space id: the colors `wallBack` and `flooring` draw with. */
@@ -32,23 +31,19 @@ export function finishOf(t, id) {
   const wall = differ ? mix(base, hue, light ? 0.2 : 0.27) : base;
   return {
     light, wall,
-    dadoC: mix(wall, light ? "#ffffff" : "#000000", light ? 0.35 : 0.16),
     floorC: mix(t.surface, OAK, light ? 0.34 : 0.3),
     door,
   };
 }
 
 /** The wall behind everything hung on it, `W` units wide: a soft shade under the ceiling,
- *  then a rail, the dado (the wall a shade deeper) and the skirting board. The wall's color
+ *  and a skirting board at its foot: no rail or dado across the middle (the user's call). The wall's color
  *  is the caller's background (`fin.wall`). */
 export function wallBack(s, W, fin) {
   const P = painter(s);
-  const top = WALL_H - DADO_H;
   return [
     shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.12), alpha("#000000", 0), 180)),
-    P(0, top, W, DADO_H).bg(fin.dadoC),
-    P(0, top, W, 2.4).bg(mix(fin.dadoC, "#ffffff", fin.light ? 0.5 : 0.14)),
-    P(0, WALL_H - 5, W, 5).bg(mix(fin.dadoC, "#000000", fin.light ? 0.12 : 0.24)),
+    P(0, WALL_H - 5, W, 5).bg(mix(fin.wall, "#000000", fin.light ? 0.14 : 0.3)),
   ];
 }
 

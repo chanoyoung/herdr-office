@@ -1,14 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="200" height="96" viewBox="0 0 50 24">
+<svg xmlns="http://www.w3.org/2000/svg" width="176" height="176" viewBox="0 0 44 44">
   <defs>
     <linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c58e5a"/><stop offset="1" stop-color="#9a643b"/></linearGradient>
     <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#efe5d2"/></linearGradient>
-    <filter id="soft" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="1"/></filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1"/></filter>
   </defs>
-  <rect x="1.6" y="2.8" width="47" height="21" rx="6" fill="#000" opacity=".38" filter="url(#soft)"/>
-  <!-- a wooden case, a cream face with two flip cards -->
-  <rect x="1" y="1" width="48" height="21" rx="6" fill="url(#c)" stroke="#5f3a1c" stroke-width=".5"/>
-  <rect x="5" y="1.7" width="40" height=".7" rx=".35" fill="#fff" opacity=".4"/>
-  <rect x="4" y="4" width="42" height="15" rx="3.4" fill="url(#g)" stroke="#7d5330" stroke-width=".4"/>
-  <rect x="4.4" y="4.3" width="41.2" height="1.2" rx=".6" fill="#6b4222" opacity=".16"/>
-  <rect x="4.4" y="11.3" width="41.2" height=".4" fill="#6b4222" opacity=".12"/>
+  <circle cx="22.5" cy="23.6" r="19.6" fill="#000" opacity=".36" filter="url(#soft)"/>
+  <!-- a round wall clock: a wooden rim, a cream face, a mark at each hour -->
+  <circle cx="22" cy="22" r="20" fill="url(#c)" stroke="#5f3a1c" stroke-width=".5"/>
+  <path d="M8.4 9.6 A18.6 18.6 0 0 1 35.6 9.6" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width=".7" stroke-linecap="round"/>
+  <circle cx="22" cy="22" r="16.2" fill="url(#g)" stroke="#7d5330" stroke-width=".4"/>
+  <g stroke="#6b4222" stroke-linecap="round">
+    <path d="M22 7.6 V11 M36.4 22 H33 M22 36.4 V33 M7.6 22 H11" stroke-width="1.5"/>
+    <path d="M29.2 9.53 L28.2 11.26 M34.47 14.8 L32.74 15.8 M34.47 29.2 L32.74 28.2 M29.2 34.47 L28.2 32.74 M14.8 34.47 L15.8 32.74 M9.53 29.2 L11.26 28.2 M9.53 14.8 L11.26 15.8 M14.8 9.53 L15.8 11.26" stroke-width=".8" opacity=".6"/>
+  </g>
 </svg>
