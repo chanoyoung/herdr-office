@@ -10,7 +10,7 @@ import { h_flex } from "gpui-base";
 import { run, theme, settings, shared, setShared, layout, updates, window as appWindow } from "herdr";
 import { snapshot } from "./data.js";
 import { meter } from "./tokens.js";
-import { openMenu } from "./menu.js";
+import { openMenu, openFind } from "./menu.js";
 import { chips, stateCounts } from "./office.js";
 import { DEMO } from "./demo.js";
 
@@ -76,7 +76,7 @@ export default class Brand {
     // Room for the traffic lights on macOS, unless full screen.
     const left = mac && !appWindow()?.fullscreen ? 76 : 14;
     const buttons = [
-      this.button(t, "office-search", icon("search"), "Search", () => run("mod.open", { name: "picker" })),
+      this.button(t, "office-search", icon("search"), "Go to a desk", openFind),
       this.button(t, "office-new", "+", "New room (space)", () => run("space.new", {})),
       this.button(t, "office-more", "⋯", "Cast, rooms, window, machines", () => openMenu({ menu: "theme", sidebar: true })),
       this.button(t, "office-settings", icon("settings"), "Settings", () => run("app.settings"), Boolean(updates()?.app?.ready)),

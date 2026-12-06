@@ -34,7 +34,7 @@ export function find(node, id) {
 const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").replace(/^\[ [!.] \] /, "").trim();
 
 // A tab without agents is called as Herdr's tab bar calls it: its name, else its program.
-function plainLabel(tab, lead) {
+export function plainLabel(tab, lead) {
   const prog = lead?.program?.name;
   const base = tab.named ? tab.name : prog ?? "Terminal";
   if (!lead?.program?.agent) return base;

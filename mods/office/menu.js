@@ -173,3 +173,8 @@ export function openMenu(p) {
 export function openWindow() {
   return openOverlay({ mod: "office", kind: "window", key: "office", keep: true, width: 760, height: 560 });
 }
+
+/** Go to a desk (find.js): every desk by the name its room gives it, who waits on you first. */
+export function openFind() {
+  return openOverlay({ mod: "office", kind: "dialog", width: 600, props: { role: "find" } });
+}
