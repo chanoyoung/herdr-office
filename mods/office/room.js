@@ -94,10 +94,15 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .when(Boolean(who?.focused), (e) => e.bg(alpha(t.accent, 0.16)))
     .hover((e) => e.bg(alpha(t.foreground, 0.06)));
 
+  // An empty room's one desk asks to be filled: an outlined place with a "+" on the chair,
+  // so the first thing to do in a new room is plain.
   if (!who) {
-    el.child(pic(s, "chair", 28, 38, 48, 46))
-      .child(closedLaptop(s, 33, 72))
-      .children(desk(t, s, "Hire…"))
+    el.border(1).border_dashed().border_color(alpha(t.accent, 0.55)).bg(alpha(t.accent, 0.06))
+      .hover((e) => e.bg(alpha(t.accent, 0.14)).border_color(t.accent))
+      .child(pic(s, "chair", 28, 38, 48, 46))
+      .child(P(37, 34, 30, 30).rounded_full().bg(t.accent).shadow_md().flex().items_center().justify_center()
+        .text_size(Math.max(14, 20 * s)).font_bold().text_color(t.accent_foreground ?? "#ffffff").child("+"))
+      .children(desk(t, s, "Hire an agent"))
       .cursor_pointer()
       .tooltip("Hire an agent for this room")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -106,6 +111,9 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   }
 
   const look = lookOf(who.address);
+  // The desk's name plate: hovered, a long name scrolls through; an agent's is renamed with a double click.
+  const plateOf = { focused: who.focused, pinned: who.pinned, key: who.address,
+    rename: live && !intern ? () => run("pane.rename", { pane: who.pane }) : null };
   const home = !away && !intern && goneHome(who, now);
   if (home) {
     // Gone home: a note on the empty chair (blue, where a short break's is yellow), the laptop shut.
@@ -114,7 +122,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       .child(P(37, 46, 30, 15).rounded(1.5 * s).bg("#bcd7f5").flex().items_center().justify_center()
         .text_size(Math.max(7, 8 * s)).font_bold().text_color("#2c4a73").child("HOME"))
       .child(closedLaptop(s, 58, 72))
-      .children(desk(t, s, nameOf(who), { focused: who.focused, pinned: who.pinned }));
+      .children(desk(t, s, nameOf(who), plateOf));
   }
   if (away) {
     // Gone up to the boss's office: the laptop left open, a note on the chair.
@@ -124,19 +132,21 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
         .text_size(Math.max(7, 8 * s)).font_bold().text_color("#7a5a14").child("BRB"))
       .child(laptop(t, s, who.program, null, 36, 61))
       .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
-      .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }));
+      .children(desk(t, s, intern ? who.title : nameOf(who), plateOf));
   }
   const b = away || home ? null : buddy(cast, t, s, who);
+  const since = !intern && b && (status === "working" || status === "blocked") ? who.stateSince : null;
   if (b) el.child(pic(s, "chair", 28, 38, 48, 46))
     .children(b.back)
     // The open screen lights the face of whoever works at it.
     .when(status === "working" && b.laptop, (e) => e.child(P(30, 52, 44, 20).rounded_full().bg(alpha("#bfe3ff", 0.1))))
     .child(b.laptop ? laptop(t, s, who.program, status, 36, 61) : closedLaptop(s, 58, 72))
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
-    .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }))
+    .children(desk(t, s, intern ? who.title : nameOf(who), plateOf))
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
-    .children(bubble(t, s, status, 72, Math.max(0, b.top - 8), intern ? null : who.doingKind));
+    // How long it has been working, or waiting for you, is written in its bubble.
+    .children(bubble(t, s, status, 72, Math.max(0, b.top - 8), intern ? null : who.doingKind, since ? duration(now - since) : null));
 
   // How full its context is (of the auto-compact window, else the model's): a thin gauge along
   // the desk's foot, yellow and thicker from 70 %, red and pulsing
@@ -148,17 +158,6 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     el.child(P(14, 113 - gh, 76, gh).rounded(gh / 2 * s).bg(alpha("#000000", 0.28))
       .child(P(0, 0, Math.max(3, 76 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
         .when(fill >= 0.9, (e) => e.loop("opacity", { from: 0.5, to: 1, period: 1400 }))));
-  }
-
-  // How long it has been working, or waiting for you: a chip up by its head, across from the
-  // bubble (beside the laptop it sat on the buddy).
-  const since = !intern && !away && b && (status === "working" || status === "blocked") ? who.stateSince : null;
-  if (since) {
-    const waiting = status === "blocked";
-    el.child(P(2, Math.max(0, b.top - 8) + 4, 30, 13).rounded(6.5 * s).border(1)
-      .bg(waiting ? t.blocked : alpha(t.popover, 0.9)).border_color(waiting ? t.blocked : t.border)
-      .flex().items_center().justify_center().text_size(Math.max(9, 9.5 * s)).text_color(waiting ? "#ffffff" : t.muted)
-      .child(duration(now - since)));
   }
 
   // A helper with a terminal of its own can be peeked at; one inside its boss shows in the boss's pane.

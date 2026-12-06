@@ -62,7 +62,6 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
   const q = s * Q * (x.helper ? HELPER : 1);
   const k = s / q; // office units → the visitor's own
   const since = sinceOf(x);
-  const blocked = x.status === "blocked";
   const body = standing(cast, t, q, { ...who, status: x.status }, (SLOT / 2) * k, BASE * k);
   const top = body.top / k; // the head, in office units
   const where = x.person.space_name || "~";
@@ -75,11 +74,8 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
     .hover((e) => e.bg(lit ? alpha(t.accent, 0.22) : alpha(t.foreground, 0.06)))
     .child(P(SLOT / 2 - 15, BASE - 3, 30, 6).rounded_full().bg(alpha("#000000", 0.22)))
     .child(body.el)
-    .when(!x.seen, (e) => e.children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k)))
-    .when(Boolean(since), (e) => e.child(P(SLOT / 2 - 31, Math.max(0, top - 14), 26, 12).rounded(6 * s).border(1)
-      .bg(blocked ? t.blocked : alpha(t.popover, 0.9)).border_color(blocked ? t.blocked : t.border)
-      .flex().items_center().justify_center().text_size(Math.max(8, 8.5 * s)).text_color(blocked ? "#ffffff" : t.muted)
-      .child(duration(now - since))))
+    // How long it has waited for you is written in its bubble; once seen it has neither.
+    .when(!x.seen, (e) => e.children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k, null, since ? duration(now - since) : null)))
     .child(P(2, FLOOR_H - 17, SLOT - 4, 13).rounded(3 * s).bg(alpha("#000000", isLight(t.surface) ? 0.55 : 0.32)).flex().items_center().justify_center()
       .child(div().px(3 * s).truncate().text_size(Math.max(8, 9 * s)).text_color(lit ? "#fff3c4" : "#f1dcc6").child(name)))
     .cursor_pointer()

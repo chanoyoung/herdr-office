@@ -177,21 +177,29 @@ const DOING_ICON = { edit: "square-pen", run: "terminal", read: "file-text", sea
 
 /** A thought bubble above the head saying what the agent is up to: at work, what kind of
  *  thing it does (`kind`, its last tool call's) or thinking dots. */
-export function bubble(t, s, status, x, y, kind = null) {
+/** `time`: how long it has held this state ("12m"), written after the sign in the bubble, which
+ *  then widens to the left: the time reads as the state's ("editing, 12m"; "needs you, 4m"). */
+export function bubble(t, s, status, x, y, kind = null, time = null) {
   const P = painter(s);
-  const base = P(x - 2, y - 3, 31, 23).rounded(10 * s).flex().items_center().justify_center().text_size(Math.max(10, 13 * s)).font_bold();
+  const extra = time && status !== "idle" ? 3 + time.length * 6 : 0;
+  const base = P(x - 2 - extra, y - 3, 31 + extra, 23).rounded(10 * s).flex().items_center().justify_center().gap(3 * s).text_size(Math.max(10, 13 * s)).font_bold();
+  const clock = (color) => div().text_size(Math.max(9, 10.5 * s)).font_semibold().text_color(color).child(time);
+  const timed = (e, color) => (extra ? e.child(clock(color)) : e);
   // A thought bubble trails two puffs toward the head; a call for help or a cheer has a tail.
   const puffs = (bg, line) => [P(x + 1, y + 18, 6, 6), P(x - 3, y + 24, 3.5, 3.5)].map((e) => e.rounded_full().bg(bg).when(Boolean(line), (d) => d.border(1).border_color(line)));
   const tail = (bg) => [shape(s, x + 3, y + 15, 8, 8, [[0, 0], [100, 0], [0, 100]], bg)];
   if (status === "working") {
     const icon = DOING_ICON[kind];
     const inside = base.bg(t.popover).border(1).border_color(t.border).text_color(t.muted);
-    return [...puffs(t.popover, t.border), icon
-      ? inside.child(svg(`mods/workspace-chrome/${icon}.svg`).size(Math.max(10, 14 * s)).text_color(t.accent).loop("opacity", { from: 0.5, to: 1, period: 1200 }))
-      : inside.frames(["·  ", "·· ", "···"], 360)];
+    const sign = icon
+      ? svg(`mods/workspace-chrome/${icon}.svg`).size(Math.max(10, 14 * s)).text_color(t.accent).loop("opacity", { from: 0.5, to: 1, period: 1200 })
+      : div().w(14 * s).frames(["·  ", "·· ", "···"], 360);
+    return [...puffs(t.popover, t.border), timed(inside.child(sign), t.muted)];
   }
-  if (status === "blocked") return [...tail(t.blocked).map((e) => e.loop("opacity", { from: 0.45, to: 1, period: 700 })), base.bg(t.blocked).text_color("#ffffff").child("!").loop("opacity", { from: 0.45, to: 1, period: 700 })];
-  if (status === "done") return [...tail(t.done), base.bg(t.done).text_color("#ffffff").child("✓")];
+  // A call for help blinks its sign, not its time, so the time stays readable.
+  if (status === "blocked") return [...tail(t.blocked).map((e) => e.loop("opacity", { from: 0.45, to: 1, period: 700 })),
+    timed(base.bg(t.blocked).text_color("#ffffff").child(div().child("!").loop("opacity", { from: 0.45, to: 1, period: 700 })), "#ffffff")];
+  if (status === "done") return [...tail(t.done), timed(base.bg(t.done).text_color("#ffffff").child("✓"), "#ffffff")];
   return [base.text_color(t.dim).italic().frames(["z", "zz", "zzz"], 700)];
 }
 
@@ -242,13 +250,39 @@ export function mug(s, x, y, light = false) {
 }
 
 /** The desk (top at y = 76, a plaque on its front) with the name on the plaque. */
-export function desk(t, s, label, { focused = false, pinned = false } = {}) {
+/** Roughly how wide `text` runs at `size` px: wide (CJK, emoji) letters about a square each, others about half. */
+export const textWidth = (text, size) => [...text].reduce((w, ch) => w + (ch.codePointAt(0) >= 0x1100 ? 1 : 0.56) * size, 0);
+
+/** The desk label under the pointer (`key`), shared by every view: its name scrolls through. */
+let hovered = null;
+
+/** A desk with its name plate. `key` makes the plate live: hovered, a name too long for it
+ *  scrolls back and forth (instead of the tooltip, quicker to read); `rename`: called on a
+ *  double click of the plate. */
+export function desk(t, s, label, { focused = false, pinned = false, key = null, rename = null } = {}) {
   const P = painter(s);
+  const size = Math.max(9, 10 * s);
+  const room = (87 - 6) * s;
+  const over = textWidth(label, size) - room;
+  const scrolls = key != null && hovered === key && over > 2;
+  const color = focused ? "#fff3c4" : "#f1dcc6";
+  const plate = P(8.5, 91.6, 87, 17).flex().items_center().justify_center().rounded(3 * s)
+    .when(pinned, (e) => e.border(1).border_color("#f6d06b"));
+  if (key == null) return [pic(s, "desk", 0, 74, 104, 44), plate.child(div().px(3 * s).truncate().text_size(size).text_color(color).child(label))];
   return [
     pic(s, "desk", 0, 74, 104, 44),
-    P(8.5, 91.6, 87, 17).flex().items_center().justify_center().rounded(3 * s)
-      .when(pinned, (e) => e.border(1).border_color("#f6d06b"))
-      .child(div().px(3 * s).truncate().text_size(Math.max(9, 10 * s)).text_color(focused ? "#fff3c4" : "#f1dcc6").child(label)),
+    plate.id(`desk-name-${key}`).overflow_hidden()
+      .on_hover((on, cx) => {
+        if (on ? hovered === key : hovered !== key) return;
+        hovered = on ? key : null;
+        if (over > 2) cx.notify();
+      })
+      .when(Boolean(rename), (e) => e.on_mouse_down("left", (ev, cx) => { if (ev.click_count === 2) { cx.stop_propagation(); rename(); } }))
+      .child(scrolls
+        // The whole name, sliding from its start to its end and back, resting a little at each.
+        ? div().absolute().top(0).h_full().flex().items_center().left(3 * s).whitespace_nowrap().text_size(size).text_color(color).child(label)
+          .loop("left", { from: 3 * s, to: 3 * s - over - 4, period: Math.max(2400, over * 60) })
+        : div().px(3 * s).truncate().text_size(size).text_color(color).child(label)),
   ];
 }
 
