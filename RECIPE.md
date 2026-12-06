@@ -132,12 +132,13 @@ status bar names who has waited longest for you and counts today's tokens.
     sun and a few lit windows; night: navy, a crescent moon, stars and lit windows), a
     kanban whiteboard left of the window (aluminium frame, marker tray; a sticky note per
     agent working, needing you or done) when the room is at least 470 units
-    wide, empty or not; from 560 units one of four wall
+    wide, empty or not; wherever the room's own plate leaves room for it, one of four wall
     decorations picked by the space id (`art/wall-frame.svg` a framed sunset, `wall-poster` a rocket
     poster, `wall-shelf` books, a trophy and a succulent, `wall-cork` a pinboard) hangs
     left of the board (10 units apart); what hangs sits up against the window, right-aligned in
     the wall between the plate and the window (a flex row from x 14 to W - 162: the plate, then
-    a `flex_1` box with `justify_end`),
+    a `flex_1` box 72 units high, clipped, `flex_row_reverse` and wrapping: the board first, then the
+    decoration, which drops to a hidden second line when it doesn't fit),
     a white-cased door with a lamp above it in the
     room's most urgent status color (a soft glow behind it). The door stands ajar (a dim
     hallway, the panelled door swung in) while the room is open;
