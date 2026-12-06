@@ -9,7 +9,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { spaces, terminals, theme, run, window as appWindow, keys, checking, setWindowTitle, setBadge } from "herdr";
 import { snapshot, stamp, targets, nextTarget, visit, sinceOf, duration } from "./data.js";
-import { meter, formatTokens, markToday, today } from "./tokens.js";
+import { meter, formatTokens, markToday, today, nowLine } from "./tokens.js";
 import { lamp } from "./tabs.js";
 import { WORD } from "./room.js";
 import { alpha } from "./art.js";
@@ -70,10 +70,12 @@ export default class Status {
     const who = first.helper ? first.helper.title : first.person.label;
     const where = first.person.space !== shownSpace ? ` in ${first.person.space_name}` : "";
     const since = sinceOf(first);
+    const asks = !first.helper && first.person.pending ? first.person.doing : null;
     const tip = list.map((x) => {
       const s = sinceOf(x);
       const name = x.helper ? `${x.helper.title} (${x.person.label}'s helper)` : x.person.label;
-      return `${name} in ${x.person.space_name}${s ? ` · ${duration(now - s)}` : ""}`;
+      const line = x.helper ? null : nowLine(x.person);
+      return `${name} in ${x.person.space_name}${s ? ` · ${duration(now - s)}` : ""}${line ? `\n  ${line}` : ""}`;
     }).join("\n");
     return h_flex().id("status-needs").h(20).px(7).gap(6).flex_none().items_center().rounded(5)
       .bg(alpha(t.blocked, 0.16)).text_color(t.blocked).cursor_pointer()
@@ -83,6 +85,8 @@ export default class Status {
       .child(lamp(t, "blocked", 7))
       .child(div().font_medium().child("Needs you:"))
       .child(div().max_w(260).truncate().child(`${who}${where}`))
+      // What it waits for your OK on, or asks you, from its log.
+      .when(Boolean(asks), (e) => e.child(div().max_w(320).truncate().text_color(alpha(t.blocked, 0.8)).child(asks)))
       .when(Boolean(since), (e) => e.child(div().font_medium().child(duration(now - since))))
       .when(list.length > 1, (e) => e.child(div().text_color(alpha(t.blocked, 0.75)).child(`+${list.length - 1}`)));
   }

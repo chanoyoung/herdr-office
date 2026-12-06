@@ -12,7 +12,7 @@ import { div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window as appWindow, shared, layout, settings, checking } from "herdr";
 import { snapshot, stamp, topStatus, duration, foldedRooms } from "./data.js";
-import { meter, usageLine } from "./tokens.js";
+import { meter, usageLine, nowLine } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf, openMenu } from "./menu.js";
 import { checkouts } from "./git.js";
@@ -186,7 +186,7 @@ export default class Tabs {
       const helpers = people.flatMap((p) => p.interns);
       const waited = status === "blocked" && lead?.status === "blocked" && lead.stateSince ? duration(now - lead.stateSince) : null;
       const tip = lead
-        ? [people.length > 1 ? `${people.length} agents` : null, ...people.map((p) => `${p.label}: ${about(p, now)}`),
+        ? [people.length > 1 ? `${people.length} agents` : null, ...people.flatMap((p) => [`${p.label}: ${about(p, now)}`, nowLine(p) ? `  ${nowLine(p)}` : null]),
           helpers.length ? `${helpers.length} ${helpers.length === 1 ? "helper" : "helpers"}: ${helpers.map((h) => `${h.title} (${(WORD[h.status] ?? h.status).toLowerCase()})`).join(", ")}` : null]
           .filter(Boolean).join("\n")
         : null;

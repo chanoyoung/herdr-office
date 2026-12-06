@@ -10,7 +10,7 @@ import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
 import { topOf, duration, sinceOf, visit } from "./data.js";
 import { openMenu } from "./menu.js";
-import { keyOf } from "./tokens.js";
+import { keyOf, nowLine } from "./tokens.js";
 
 /** The floor's depth, in office units. */
 const FLOOR_H = 128;
@@ -47,6 +47,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf }) {
   const tip = [
     `${name}${x.helper ? ` (${nameOf(x.person)}'s helper)` : ""} in ${x.person.space_name || "~"}`,
     heldText(x, now),
+    !x.helper && !x.seen ? nowLine({ ...x.person, status: x.status }) : null,
     !x.helper && x.person.asked ? `Last asked: “${x.person.asked}”` : null,
   ].filter(Boolean).join("\n");
   return div().id(`visit-${who.address}`).absolute().left(left * s).top(0).w(SLOT * s).h(FLOOR_H * s)

@@ -65,7 +65,7 @@ export function snapshot(meter = null) {
   });
   for (const p of people) {
     if (DEMO) {
-      for (const k of ["tokens", "model", "effort", "context", "limit", "limitBy", "asked"]) p[k] ??= null;
+      for (const k of ["tokens", "model", "effort", "context", "limit", "limitBy", "asked", "doing", "doingKind", "pending"]) p[k] ??= null;
       continue;
     }
     p.tokens = meter?.get(p) ?? null;

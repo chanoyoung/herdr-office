@@ -67,6 +67,48 @@ function askedIn(line) {
   return one.length > ASKED_MAX ? `${one.slice(0, ASKED_MAX - 1)}…` : one;
 }
 
+const DOING_MAX = 70;
+const oneLine = (s, n = DOING_MAX) => {
+  const x = String(s ?? "").replace(/\s+/g, " ").trim();
+  return x.length > n ? `${x.slice(0, n - 1)}…` : x;
+};
+const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+
+/** What a tool call is doing, in a few words, and its kind (the bubble's icon: edit, run, read,
+ *  search, delegate, other; ask: a question for the person): "Edit room.js", "$ npm test". */
+export function doingOf(name, input) {
+  const i = input ?? {};
+  const n = String(name ?? "");
+  switch (n) {
+    case "Bash": case "PowerShell": return { kind: "run", text: i.description ? oneLine(i.description) : `$ ${oneLine(i.command)}` };
+    case "Edit": case "MultiEdit": case "NotebookEdit": return { kind: "edit", text: `Edit ${baseName(i.file_path ?? i.notebook_path)}` };
+    case "Write": return { kind: "edit", text: `Write ${baseName(i.file_path)}` };
+    case "Read": return { kind: "read", text: `Read ${baseName(i.file_path)}` };
+    case "Grep": return { kind: "search", text: `Search for “${oneLine(i.pattern, 40)}”` };
+    case "Glob": return { kind: "search", text: `Find ${oneLine(i.pattern, 40)}` };
+    case "WebSearch": return { kind: "search", text: `Search the web: ${oneLine(i.query)}` };
+    case "WebFetch": return { kind: "search", text: `Read ${oneLine(String(i.url ?? "").replace(/^https?:\/\//, "").split("/")[0], 50)}` };
+    case "Task": case "Agent": return { kind: "delegate", text: `Hand off: ${oneLine(i.description)}` };
+    case "TodoWrite": return { kind: "other", text: "Update the to-do list" };
+    case "AskUserQuestion": return { kind: "ask", text: oneLine(i.questions?.[0]?.question) || "A question for you" };
+    case "ExitPlanMode": return { kind: "other", text: "Plan ready for review" };
+  }
+  // An MCP tool: mcp__<server>__<tool>.
+  const mcp = n.match(/^mcp__(.+?)__(.+)$/);
+  if (mcp) return { kind: "other", text: `${mcp[2].replace(/_/g, " ")} (${mcp[1].replace(/^claude_ai_/, "").replace(/_/g, " ")})` };
+  return { kind: "other", text: n };
+}
+
+/** The last tool call on an assistant line of the log ({ id, name, input }), or null for any
+ *  other line (a request blob Claude Code keeps, a helper's line, no tool call). */
+function toolUseIn(line) {
+  let o;
+  try { o = JSON.parse(line); } catch { return null; }
+  if (o?.type !== "assistant" || o.isSidechain || o.message?.role !== "assistant" || !Array.isArray(o.message.content)) return null;
+  const uses = o.message.content.filter((b) => b?.type === "tool_use");
+  return uses.length ? uses[uses.length - 1] : null;
+}
+
 /** "claude-opus-5-5" → "Opus 5.5", "claude-sonnet-4-5-20250929" → "Sonnet 4.5",
  *  "claude-3-5-haiku-20241022" → "Haiku 3.5"; anything else as it is. */
 export function modelName(id) {
@@ -79,7 +121,7 @@ export function modelName(id) {
 }
 
 /** What each `office.tokens` entry keeps about its session now, beside the count. */
-const SESSION = ["model", "effort", "context", "limit", "limitBy", "asked"];
+const SESSION = ["model", "effort", "context", "limit", "limitBy", "asked", "doing", "doingKind", "pending"];
 
 /** A model's context window: 1M from the 4.6 models on (Haiku from 5), 200k before. */
 export function windowOf(id) {
@@ -236,7 +278,10 @@ export class TokenMeter {
     let total = await this.count(log, counted);
     if (total == null) return null;
     const c = this.logs[log];
-    const main = { model: c.model ?? null, effort: c.effort ?? null, context: c.context ?? null, asked: c.asked ?? null };
+    const main = {
+      model: c.model ?? null, effort: c.effort ?? null, context: c.context ?? null, asked: c.asked ?? null,
+      doing: c.doing ?? null, doingKind: c.doingKind ?? null, pending: c.doing ? !c.useDone : null,
+    };
     // The session's sub-agents (Task tool) write their own logs beside it. One that can't
     // be read makes the whole count unknown rather than smaller.
     const dir = log.replace(/\.jsonl$/, "/subagents");
@@ -282,14 +327,25 @@ export class TokenMeter {
     if (!c || text.length < c.length) {
       // Read anew (the log was rewritten): what it counted is no longer counted.
       for (const id of c?.ids ?? []) counted.delete(id);
-      c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null };
+      c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null, doing: null, doingKind: null, useId: null, useDone: false };
     }
     const end = text.lastIndexOf("\n") + 1;
     if (end <= c.length) return c.total;
+    // The last tool call read (parsed once, after the loop: tool lines can be long) and whether
+    // its result came back: one still out is what an agent waiting on you asks to do.
+    let use = null;
     for (const line of text.slice(c.length, end).split("\n")) {
+      if (line.includes('"type":"tool_use"') && line.includes('"role":"assistant"') && !line.startsWith('{"type":"api-request-blob"') && !line.includes('"isSidechain":true')) {
+        const ids = [...line.matchAll(/"type":"tool_use","id":"([^"]+)"/g)];
+        if (ids.length) { use = line; c.useId = ids[ids.length - 1][1]; c.useDone = false; }
+      } else if (c.useId && line.includes('"tool_result"') && line.includes(c.useId)) c.useDone = true;
       const at = line.indexOf('"usage":{');
       if (at < 0) {
-        if (line.includes('"role":"user"')) c.asked = askedIn(line) ?? c.asked ?? null;
+        if (line.includes('"role":"user"')) {
+          const asked = askedIn(line);
+          // A new ask starts afresh: the last turn's tool is not what it does now.
+          if (asked) { c.asked = asked; c.doing = c.doingKind = c.useId = null; c.useDone = false; use = null; }
+        }
         continue;
       }
       // One reply is written as several lines (one per content block) with the same id and usage,
@@ -315,6 +371,12 @@ export class TokenMeter {
         const efforts = [...line.matchAll(/"(?:perTurnEffort|effort)":"([a-z]+)"/g)];
         c.effort = line.match(/"perTurnEffort":"([a-z]+)"/)?.[1] ?? efforts[efforts.length - 1]?.[1] ?? c.effort ?? null;
       }
+    }
+    if (use) {
+      const u = toolUseIn(use);
+      const d = u ? doingOf(u.name, u.input) : null;
+      c.doing = d?.text ?? null;
+      c.doingKind = d?.kind ?? null;
     }
     c.length = end;
     return c.total;
@@ -413,4 +475,14 @@ export function today(now = Date.now()) {
     if (k in was.base && current(e)) n += Math.max(0, (e.carry ?? 0) + (e.total ?? 0) - was.base[k]);
   }
   return n;
+}
+
+/** What an agent is up to, from its log's last tool call, for tooltips: "Doing: Edit room.js"
+ *  while it works; while it needs you, what it waits for your OK on, or its question. Null when
+ *  unknown, or when the call is old news (done, idle). */
+export function nowLine(p) {
+  if (!p.doing) return null;
+  if (p.status === "working") return p.doingKind === "ask" ? null : `Doing: ${p.doing}`;
+  if (p.status === "blocked" && p.pending) return p.doingKind === "ask" ? `Asks: ${p.doing}` : `Waiting for your OK: ${p.doing}`;
+  return null;
 }

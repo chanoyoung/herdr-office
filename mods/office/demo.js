@@ -18,10 +18,10 @@ export const demoSpaces = () => [
 ];
 
 export const demoAgents = () => [
-  ag("t1", "s1", "working", "drowsy faces", { focused: true, tokens: 5.2e6, model: "claude-opus-5-5", effort: "high", context: 460e3, limit: 500e3, limitBy: "compact", asked: "Make the eyes droop when it has been idle for a while" }),
-  ag("t2", "s1", "blocked", "egg lids", { tokens: 240e3, model: "claude-sonnet-5-5", effort: "medium", context: 41e3, limit: 1e6, limitBy: "window", asked: "Give the egg a lid that lifts when it hatches" }),
+  ag("t1", "s1", "working", "drowsy faces", { focused: true, tokens: 5.2e6, model: "claude-opus-5-5", effort: "high", context: 460e3, limit: 500e3, limitBy: "compact", asked: "Make the eyes droop when it has been idle for a while", doing: "Edit buddies.js", doingKind: "edit" }),
+  ag("t2", "s1", "blocked", "egg lids", { tokens: 240e3, model: "claude-sonnet-5-5", effort: "medium", context: 41e3, limit: 1e6, limitBy: "window", asked: "Give the egg a lid that lifts when it hatches", doing: "Install the image tools", doingKind: "run", pending: true }),
   ag("t3", "s1", "idle", "3"),
-  ag("t4", "s2", "working", "room layout", { tokens: 950e3, model: "claude-opus-5-5", effort: "xhigh", context: 370e3, limit: 500e3, limitBy: "compact" }),
+  ag("t4", "s2", "working", "room layout", { tokens: 950e3, model: "claude-opus-5-5", effort: "xhigh", context: 370e3, limit: 500e3, limitBy: "compact", doing: "Search for “ROOM_UNITS”", doingKind: "search" }),
   ag("t5", "s2", "working", "seat art", { pinned: true }),
   ag("t6", "s3", "done", "november post", { tokens: 2.1e6, model: "claude-fable-5-2", effort: "high", context: 312e3, limit: 1e6, limitBy: "window" }),
   ag("t7", "s3", "working", "fresh start"),

@@ -11,7 +11,7 @@ import {
 } from "./art.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
-import { usageLine, contextFill } from "./tokens.js";
+import { usageLine, contextFill, nowLine } from "./tokens.js";
 import { openMenu } from "./menu.js";
 
 export const WALL_H = 78;
@@ -83,7 +83,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
-    .children(bubble(t, s, status, 72, Math.max(0, b.top - 8)));
+    .children(bubble(t, s, status, 72, Math.max(0, b.top - 8), intern ? null : who.doingKind));
 
   // How full its context is (of the auto-compact window, else the model's): a thin gauge along
   // the desk's foot, yellow from 70 %, red from 90 %.
@@ -109,6 +109,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     : `${nameOf(who)} · ${who.program?.name ?? ""} · ${stateText(status, who.stateSince ? now - who.stateSince : null)}\n` +
       usageLine(who) +
       (who.interns?.length ? ` · ${who.interns.length} ${who.interns.length === 1 ? "helper" : "helpers"} out` : "") +
+      (nowLine(who) ? `\n${nowLine(who)}` : "") +
       (who.asked ? `\nLast asked: “${who.asked}”` : "");
   return el
     .cursor_pointer()
