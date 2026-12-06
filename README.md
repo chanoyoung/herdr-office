@@ -93,7 +93,7 @@ With the Office layout showing, Settings → Look lists its options:
 
 - **Characters**: Ilhaeyong or Doodles (the "⋯" menu then opens Settings to change it).
 - **Boss's office**: off, everyone waits at their own desk.
-- **Back to desk after**: 5, 10 or 30 minutes for someone seen to stand in the boss's office.
+- **Back to desk after**: how long someone seen stands in the boss's office: immediately, 5, 10 or 30 minutes, or never (until a new task or "Back to desk").
 - **Go home after**: 1, 4 or 8 hours of rest before a "HOME" note, or never.
 - **Context gauge**: always, from 70%, or off.
 - **Growth sparkle**, **Faces on tabs**, **Count in window title** (and the Dock badge): on or off.

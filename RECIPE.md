@@ -310,7 +310,7 @@ status bar names who has waited longest for you and counts today's tokens.
   hold): `characters` (ilhaeyong, doodles; wins over the ⋯ menu's shared `office.cast` and is
   copied into it, and the menu's cast items then open `app.settings {section: "look"}`),
   `boss_office` (switch: off hides the boss's office and nobody leaves their desk),
-  `back_to_desk` (5, 10, 30 minutes: how long someone seen stands in line), `home_after`
+  `back_to_desk` (0, 5, 10, 30 minutes or never: how long someone seen stands in line), `home_after`
   (1h, 4h, 8h, off), `context_gauge` (always, filling: from 70 %, off), `growth_sparkle`,
   `tab_faces` (off: the program's icon on tabs), `window_count` (off: Herdr's own title and
   no Dock badge); switches default on.

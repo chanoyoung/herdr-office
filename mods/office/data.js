@@ -261,9 +261,12 @@ export function lineup(people, now = Date.now()) {
     if (p.status === "done" || p.status === "blocked") next[k] = true;
     else if (p.status === "working") delete next[k];
     else if (k in next && p.urgent === "idle") {
-      // Seen (done turned idle): the clock starts; when it runs out, back to the desk.
-      if (typeof next[k] !== "number") next[k] = now;
-      else if (now - next[k] >= seenFor()) delete next[k];
+      // Seen (done turned idle): the clock starts; when it runs out, back to the desk (at once
+      // with 0, never with null: only a new task or "Back to desk" sends them).
+      const back = seenFor();
+      if (back === 0) delete next[k];
+      else if (typeof next[k] !== "number") next[k] = now;
+      else if (back != null && now - next[k] >= back) delete next[k];
     }
   }
   if ((machines() ?? []).every((m) => m.layout !== "loading")) {

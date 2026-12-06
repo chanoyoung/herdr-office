@@ -33,6 +33,7 @@ function heldText(x, now) {
   const since = sinceOf(x);
   if (x.seen) {
     const back = seenFor();
+    if (back == null) return "Seen, waiting for a new task";
     const left = x.seenAt == null ? back : Math.max(0, back - (now - x.seenAt));
     return `Seen, waiting for a new task: back to its desk in ${duration(Math.max(60000, left))}`;
   }

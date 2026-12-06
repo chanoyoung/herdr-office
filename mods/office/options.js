@@ -15,9 +15,14 @@ export const homeAfter = () => {
   return h == null ? null : h * 3600000;
 };
 
-const MINUTES = { "5": 5, "10": 10, "30": 30 };
-/** How long someone seen stands in the boss's office before going back to their desk (ms). */
-export const backAfter = () => (MINUTES[opt("back_to_desk")] ?? 10) * 60000;
+const MINUTES = { "0": 0, "5": 5, "10": 10, "30": 30, never: null };
+/** How long someone seen stands in the boss's office before going back to their desk (ms):
+ *  0 goes back at once, null never (until a new task or "Back to desk"). */
+export const backAfter = () => {
+  const v = opt("back_to_desk");
+  const m = v in MINUTES ? MINUTES[v] : 10;
+  return m == null ? null : m * 60000;
+};
 
 /** The cast chosen in Settings, or null (not the Office layout: the ⋯ menu's choice holds). */
 export const castOption = () => opt("characters") ?? null;
