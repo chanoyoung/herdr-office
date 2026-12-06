@@ -111,7 +111,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   }
 
   const look = lookOf(who.address);
-  // The desk's name plate: hovered, a long name scrolls through; an agent's is renamed with a double click.
+  // The desk's name plate: an agent's is renamed with a double click.
   const plateOf = { focused: who.focused, pinned: who.pinned, key: who.address,
     rename: live && !intern ? () => run("pane.rename", { pane: who.pane }) : null };
   const home = !away && !intern && goneHome(who, now);

@@ -249,40 +249,18 @@ export function mug(s, x, y, light = false) {
     P(x + 5.5, y - 6, 1.5, 4).rounded(1).bg(light ? "#8a7d7055" : "#ffffff55").loop("opacity", { from: 0.8, to: 0, period: 1900 })];
 }
 
-/** The desk (top at y = 76, a plaque on its front) with the name on the plaque. */
-/** Roughly how wide `text` runs at `size` px: wide (CJK, emoji) letters about a square each, others about half. */
-export const textWidth = (text, size) => [...text].reduce((w, ch) => w + (ch.codePointAt(0) >= 0x1100 ? 1 : 0.56) * size, 0);
-
-/** The desk label under the pointer (`key`), shared by every view: its name scrolls through. */
-let hovered = null;
-
-/** A desk with its name plate. `key` makes the plate live: hovered, a name too long for it
- *  scrolls back and forth (instead of the tooltip, quicker to read); `rename`: called on a
- *  double click of the plate. */
+/** The desk (top at y = 76, a plaque on its front) with the name on the plaque. `key` names
+ *  the plaque; `rename`: called on a double click of it. */
 export function desk(t, s, label, { focused = false, pinned = false, key = null, rename = null } = {}) {
   const P = painter(s);
-  const size = Math.max(9, 10 * s);
-  const room = (87 - 6) * s;
-  const over = textWidth(label, size) - room;
-  const scrolls = key != null && hovered === key && over > 2;
-  const color = focused ? "#fff3c4" : "#f1dcc6";
   const plate = P(8.5, 91.6, 87, 17).flex().items_center().justify_center().rounded(3 * s)
-    .when(pinned, (e) => e.border(1).border_color("#f6d06b"));
-  if (key == null) return [pic(s, "desk", 0, 74, 104, 44), plate.child(div().px(3 * s).truncate().text_size(size).text_color(color).child(label))];
+    .when(pinned, (e) => e.border(1).border_color("#f6d06b"))
+    .child(div().px(3 * s).truncate().text_size(Math.max(9, 10 * s)).text_color(focused ? "#fff3c4" : "#f1dcc6").child(label));
   return [
     pic(s, "desk", 0, 74, 104, 44),
-    plate.id(`desk-name-${key}`).overflow_hidden()
-      .on_hover((on, cx) => {
-        if (on ? hovered === key : hovered !== key) return;
-        hovered = on ? key : null;
-        if (over > 2) cx.notify();
-      })
-      .when(Boolean(rename), (e) => e.on_mouse_down("left", (ev, cx) => { if (ev.click_count === 2) { cx.stop_propagation(); rename(); } }))
-      .child(scrolls
-        // The whole name, sliding from its start to its end and back, resting a little at each.
-        ? div().absolute().top(0).h_full().flex().items_center().left(3 * s).whitespace_nowrap().text_size(size).text_color(color).child(label)
-          .loop("left", { from: 3 * s, to: 3 * s - over - 4, period: Math.max(2400, over * 60) })
-        : div().px(3 * s).truncate().text_size(size).text_color(color).child(label)),
+    key != null && rename
+      ? plate.id(`desk-name-${key}`).on_mouse_down("left", (ev, cx) => { if (ev.click_count === 2) { cx.stop_propagation(); rename(); } })
+      : plate,
   ];
 }
 
