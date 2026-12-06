@@ -31,9 +31,7 @@
       "default": "10",
       "choices": [
         { "value": "0", "label": "Immediately" },
-        { "value": "5", "label": "5 min" },
         { "value": "10", "label": "10 min" },
-        { "value": "30", "label": "30 min" },
         { "value": "never", "label": "Never" }
       ]
     },

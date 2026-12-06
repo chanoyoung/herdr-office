@@ -15,7 +15,7 @@ export const homeAfter = () => {
   return h == null ? null : h * 3600000;
 };
 
-const MINUTES = { "0": 0, "5": 5, "10": 10, "30": 30, never: null };
+const MINUTES = { "0": 0, "10": 10, never: null };
 /** How long someone seen stands in the boss's office before going back to their desk (ms):
  *  0 goes back at once, null never (until a new task or "Back to desk"). */
 export const backAfter = () => {
