@@ -137,19 +137,15 @@ status bar names who has waited longest for you and counts today's tokens.
   shadow):
   - its **finish** (`decor.js` `finishOf`), picked by a hash of `finish/<space id>` so rooms
     are told apart and stay the same from day to day; with the layout's `rooms_differ` off
-    every room gets the first of each. A hue of eight (`#3f9a94`, `#4a78b8`, `#8a5fae`,
-    `#5a9a4e`, `#b88a2e`, `#b8584a`, `#b0508a`, `#5a68a8`) tints the wall (the base wall mixed 27 %
-    toward it, 20 % on a light theme; no tint when rooms are alike); the paper is plain,
-    stripes (8 of every 18 units, white at 3 %), diamonds (a staggered lattice, white at
-    5 %) or battens (a dark line every 26 units); the dado is beadboard (the wall mixed 26 %
-    toward the wood, a groove every 9 units), square panels (the wall 20 % darker, 40 %
-    lighter on a light theme) or painted (the wall 22 % further toward its hue); the floor
-    is oak, walnut or cherry boards (`surface` mixed 30–34 % toward `#c08a58`, `#8f5a36`,
-    `#a85c3c`), tiles (a 24-unit checker over `surface` mixed 14 % toward another of the
-    hues) or a carpet (that hue at 30 %, nearly wall to wall over oak, a thin pale line
-    inside its edge); the door is wood, sage, navy or berry (`art/door-open-<color>.svg`,
-    `door-shut-<color>.svg`, recolored from the wood door by `scripts/door-colors.sh`).
-    Each pattern is one `paint_path` of many polygons, built once per size and kept;
+    every room gets the first of each. It is plain on purpose (flat colors, no wallpaper).
+    A hue of eight (`#3f9a94`, `#4a78b8`, `#8a5fae`, `#5a9a4e`, `#b88a2e`, `#b8584a`,
+    `#b0508a`, `#5a68a8`) tints the wall (the base wall mixed 27 % toward it, 20 % on a
+    light theme; no tint when rooms are alike); the dado is the wall 16 % darker (35 %
+    lighter on a light theme) under a thin lighter rail, with a darker skirting board; the
+    floor is oak, walnut or cherry (`surface` mixed 30–34 % toward `#c08a58`, `#8f5a36`,
+    `#a85c3c`) or a carpet (`surface` mixed 22 % toward another of the hues); the door is
+    wood, sage, navy or berry (`art/door-open-<color>.svg`, `door-shut-<color>.svg`,
+    recolored from the wood door by `scripts/door-colors.sh`);
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`, then the finish's tint,
     shaded under the ceiling) with the dado below a rail (27 units with the rail and a
     skirting board); on it a name plate
@@ -173,11 +169,10 @@ status bar names who has waited longest for you and counts today's tokens.
     bracket) in the room's most urgent status color, glowing softly while there is news.
     The door stands ajar (a hallway lit by a ceiling lamp, the panelled door swung in)
     while the room is open;
-  - the floor of its finish: boards 15 units deep, their ends staggered from row to row
-    (170 to about 300 units long), one in five a shade darker and one in five a shade
-    lighter; the wall's shadow along the top, and light on it: sun through the window's two
-    panes by day (two leaning bands below it, fading out), orange at dusk, a warm wash at
-    night;
+  - the floor of its finish, plain: a wooden one has a faint line between boards 15 units
+    deep (one `paint_path`, black at 14 %, 8 % on a light theme), a carpet nothing; the
+    wall's shadow along the top. No light patches, no patterns: the eye should go to who
+    sits there and what they are doing;
   - desks in rows (104 × 118 units each, 6 apart), pinned agents first: a slate office
     chair (its column and castors showing under the desk), buddy, a silver laptop seen from
     behind (32 × 16 units, low enough to leave the face clear) with the agent program's icon
@@ -202,10 +197,10 @@ status bar names who has waited longest for you and counts today's tokens.
     they work. Those are always hatchlings (stage 1). More than five helpers: four desks
     and a "+N" desk with a light per remaining helper (up to seven), whose right-click is
     its boss's desk menu;
-  - one or two props (never the same twice) where the last row has room for them: a plant
-    in a cream pot, a bookcase, a water cooler, a floor lamp casting light, a coffee corner
-    (a cabinet with a coffee maker and a steaming cup), a flowering cactus, a filing cabinet
-    with a globe on it, or a beanbag with a star cushion.
+  - one prop where the last row has room for it: a plant in a cream pot, a bookcase, a
+    water cooler, a floor lamp casting light, a coffee corner (a cabinet with a coffee maker
+    and a steaming cup), a flowering cactus, a filing cabinet with a globe on it, or a
+    beanbag with a star cushion.
   - A room with no agents has an empty desk labelled "Hire…".
   - A room on a machine this connection can't reach (`machines()` layout `unavailable`)
     keeps its last news with its lamp dark, its floor at 45 % opacity and "· offline" on
