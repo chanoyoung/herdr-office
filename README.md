@@ -29,20 +29,22 @@ glance who is busy, who is waiting for you and who is done.
   pin to unpin.
 - **Status chips** in the header count agents by state (hover for their names); click one
   to walk through the agents (or their helpers) in that state.
-- **Filter the desks** with All · Pinned · Waiting under the header (in the window's
-  header): Pinned keeps pinned agents only, Waiting only who needs you or is done. A room
-  left with no desk shrinks to its faded wall; its door shows everyone again.
-- **The boss's office** sits above the rooms, you at its desk, all grown up (shut its door to fold it to its wall; everyone then waits at their own desk): whoever waits on you leaves their desk (a
-  "BRB" note on the empty chair) and comes to stand in line before your desk, waving if they
-  need you, cheering if done; who needs you stands nearest, the longest waiting first.
-  Click one to go there (it lights up, as its desk does): once seen they keep standing (calmly,
-  at the back of the line) for ten minutes in case you have a new task, then go back to
-  their desks; send one back sooner from its right-click menu. With
-  nobody waiting its door is shut and you read your papers.
-- **Shut a room's door** to fold it down to its wall (or fold them all from "⋯"); pinned
-  agents sit at the front.
-- Name plates show the branch and commits not pushed (↑) or pulled (↓) yet. Rooms on a
-  machine that dropped off go dark, and a machine that needs a login says how.
+- **Filter the desks** under the header (in the window, in the header itself): All, Pinned
+  (pinned agents only) or Waiting (only who needs you or is done). A room left with no desk
+  shrinks to its faded wall; its door shows everyone again.
+- **The boss's office** sits above the rooms, with you at its desk, all grown up. Whoever
+  waits on you leaves their desk (a "BRB" note on the empty chair) and stands in line before
+  yours, waving if they need you, cheering if done: who needs you stands nearest, the
+  longest waiting first. Click one to go there (it lights up, as its desk does). Once seen,
+  they wait calmly at the back of the line for ten minutes in case you have a new task, then
+  go back to their desks; send one back sooner from its right-click menu. With nobody
+  waiting you read your papers. Shut its door to fold it to its wall: everyone then waits
+  at their own desk.
+- **Shut a room's door** to fold it down to its wall, or fold them all from "⋯". In the
+  sidebar pinned agents come first.
+- Name plates show the branch (when it isn't the room's name) and commits not pushed (↑)
+  or pulled (↓) yet. Rooms on a machine that dropped off go dark, and a machine that needs
+  a login says how.
 - In the **Office layout** the whole window joins in: the **tab bar** shows the room's
   name plate (click for its menu) and its desks, each tab with its agent's buddy, a
   status lamp and how long it has waited for you (those tabs turn red); each **pane
@@ -57,9 +59,10 @@ glance who is busy, who is waiting for you and who is done.
 - **Every room is finished its own way**, so you tell them apart at a glance: a wall
   color and a door in a color that suits it, over the same wooden floor, all
   picked by the space and tinted from your theme. The rooms are kept plain so the
-  characters and what they are doing stand out. Windows show the real time of day; a room
-  gets a few things set back behind the desks: a plant, bookcase, water cooler, floor lamp,
-  coffee corner, cactus or filing cabinet. The furniture is drawn as SVG illustrations (`mods/office/art/`).
+  characters and what they are doing stand out. Windows show the real time of day, a
+  whiteboard and a picture, poster, shelf or cork board hang on the wall, and a few things
+  stand behind the desks: a plant, bookcase, water cooler, floor lamp, coffee corner, cactus
+  or filing cabinet. The furniture is drawn as SVG illustrations (`mods/office/art/`).
 - Click a desk to jump to that agent, right-click for peek, pin, rename and more, and
   hire a new agent (or open a terminal) in a room with the "+" beside its name plate. A git room's menu also
   makes, opens and removes worktrees.
@@ -67,10 +70,10 @@ glance who is busy, who is waiting for you and who is done.
 ## Install
 
 Ask the agent working in your Herdr to add it ("add the office layout from
-github.com/&lt;owner&gt;/herdr-office"), or copy it yourself:
+github.com/chanoyoung/herdr-office"), or copy it yourself:
 
 ```sh
-git clone https://github.com/<owner>/herdr-office
+git clone https://github.com/chanoyoung/herdr-office
 cd herdr-office
 bash scripts/install.sh --switch   # copy into ~/.config/herdr-app, check, switch to Office
 ```
@@ -80,8 +83,9 @@ and, on macOS, the `herdr-app` command). On Windows run the script in Git Bash.
 The first install also sets this clone's `core.hooksPath` to `.githooks/`, so from
 then on a plain `git pull` (or branch switch) installs again by itself and Herdr
 reloads it. The script mirrors the mod folder, so files the repo dropped are removed
-too. `bash scripts/install.sh --remove` takes it out again, hooks included. Nothing else on the machine needs setting up: token counting
-reads Claude Code's files under `~/.claude` wherever they are.
+too. `bash scripts/install.sh --remove` takes it out again, hooks included. Nothing
+else on the machine needs setting up: token counting reads Claude Code's files under
+`~/.claude` wherever they are.
 
 Then open it:
 
@@ -125,21 +129,18 @@ older ones.
 
 ## The cast
 
-The default buddies are **Ilhaeyong**, "let's get to work" dragons borrowed from the
-Shimnanyong watch face (`mods/office/cast/`).
-"⋯" → **Doodles** (or Settings → Characters in the Office layout) switches to simple drawn critters instead. To refresh the cast from
-the watch face's source:
-
-```powershell
-powershell -File scripts/import-shimnanyong.ps1 C:\path\to\Shimnanyong
-```
+The default buddies are **Ilhaeyong**, "let's get to work" dragons (`mods/office/cast/`).
+"⋯" → **Doodles** (or Settings → Characters in the Office layout) switches to simple
+drawn critters instead.
 
 ## Developing
 
-- `bash scripts/install.sh` copies the repo into Herdr and runs `herdr-app check`;
-  Herdr reloads the mod on save.
+- Edit the repo, not the installed copy: `bash scripts/install.sh` copies the repo into
+  Herdr and runs `herdr-app check`, and Herdr reloads the mod.
 - `scripts/fake-agent.sh` pretends to be an agent so you can see every state:
-  `hc run --bg --label herdr.space=lab --label herdr.tab=lab1 -- bash scripts/fake-agent.sh cycle "demo" 5`.
-  Without the labels it sits at your agent's side as an intern.
-- Set `DEMO = true` in `mods/office/demo.js` to draw a fixed set of rooms.
+  `hc run --bg --label herdr.space=lab --label herdr.tab=lab1 -- bash scripts/fake-agent.sh cycle "demo" 5`
+  (on Windows give bash's full path). Without the labels it sits at your agent's side as
+  an intern.
+- Set `DEMO = true` in the installed `mods/office/demo.js` to draw a fixed set of rooms
+  (the repo keeps it `false`; the next install turns it off again).
 - `RECIPE.md` describes the whole build for an agent starting from an empty folder.
