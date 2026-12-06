@@ -62,7 +62,7 @@
     "rooms_differ": {
       "kind": "switch",
       "label": "Rooms differ",
-      "description": "Each room gets its own wall color, floor and door. Off: every room is finished alike.",
+      "description": "Each room gets its own wall color and door. Off: every room is finished alike.",
       "default": true
     },
     "growth_sparkle": {
