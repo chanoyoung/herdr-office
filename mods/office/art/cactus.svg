@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="176" height="320" viewBox="0 0 44 80">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4f9d62"/><stop offset=".4" stop-color="#7cc98a"/><stop offset="1" stop-color="#3f8552"/></linearGradient>
+    <linearGradient id="pot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c8704d"/><stop offset=".35" stop-color="#e7936c"/><stop offset="1" stop-color="#a9583a"/></linearGradient>
+    <filter id="soft" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="1.2"/></filter>
+  </defs>
+  <ellipse cx="22" cy="78" rx="13" ry="2" fill="#000" opacity=".4" filter="url(#soft)"/>
+  <!-- arms -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M17 46 H11.5 A2 2 0 0 1 9.5 44 V36" stroke="#2f6c41" stroke-width="7.6"/>
+    <path d="M17 46 H11.5 A2 2 0 0 1 9.5 44 V36" stroke="#5fb072" stroke-width="6.6"/>
+    <path d="M27 40 H32.5 A2 2 0 0 0 34.5 38 V29" stroke="#2f6c41" stroke-width="7.6"/>
+    <path d="M27 40 H32.5 A2 2 0 0 0 34.5 38 V29" stroke="#5fb072" stroke-width="6.6"/>
+  </g>
+  <!-- the trunk -->
+  <path d="M15 60 V25 A7 7 0 0 1 29 25 V60Z" fill="url(#g)" stroke="#2f6c41" stroke-width=".6"/>
+  <g fill="none" stroke="#2f6c41" stroke-opacity=".45" stroke-width=".6" stroke-linecap="round">
+    <path d="M19 22 V59"/><path d="M22 19.5 V59"/><path d="M25 22 V59"/>
+  </g>
+  <g fill="#f4fbe9" opacity=".8">
+    <circle cx="17.4" cy="28" r=".5"/><circle cx="20.5" cy="33" r=".5"/><circle cx="23.5" cy="27" r=".5"/><circle cx="26.5" cy="34" r=".5"/>
+    <circle cx="17.4" cy="41" r=".5"/><circle cx="20.5" cy="47" r=".5"/><circle cx="23.5" cy="40" r=".5"/><circle cx="26.5" cy="48" r=".5"/>
+    <circle cx="20.5" cy="55" r=".5"/><circle cx="23.5" cy="53" r=".5"/><circle cx="9.5" cy="40" r=".5"/><circle cx="34.5" cy="33" r=".5"/>
+  </g>
+  <!-- a flower on top -->
+  <g fill="#ff9db5">
+    <circle cx="19.6" cy="17.6" r="2.3"/><circle cx="24.4" cy="17.6" r="2.3"/><circle cx="22" cy="15" r="2.3"/><circle cx="20.4" cy="20" r="2.1"/><circle cx="23.6" cy="20" r="2.1"/>
+  </g>
+  <circle cx="22" cy="18" r="1.6" fill="#ffd166"/>
+  <circle cx="9.5" cy="33" r="1.5" fill="#ff9db5"/><circle cx="9.5" cy="33" r=".7" fill="#ffd166"/>
+  <!-- the pot -->
+  <path d="M12 60 H32 L29.8 76.4 A2 2 0 0 1 27.8 78 H16.2 A2 2 0 0 1 14.2 76.4Z" fill="url(#pot)" stroke="#8a4329" stroke-width=".5"/>
+  <rect x="10.4" y="57" width="23.2" height="5" rx="2" fill="url(#pot)" stroke="#8a4329" stroke-width=".5"/>
+  <rect x="11.6" y="57.6" width="20.8" height=".8" rx=".4" fill="#fff" opacity=".5"/>
+  <rect x="12" y="62" width="20" height="1.2" fill="#000" opacity=".14"/>
+</svg>

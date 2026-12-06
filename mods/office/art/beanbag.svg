@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="176" height="320" viewBox="0 0 44 80">
+  <defs>
+    <linearGradient id="bag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3a986"/><stop offset="1" stop-color="#d0704f"/></linearGradient>
+    <linearGradient id="dip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b85f42"/><stop offset="1" stop-color="#d98464"/></linearGradient>
+    <linearGradient id="pil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4c9"/><stop offset="1" stop-color="#f2d37a"/></linearGradient>
+    <filter id="soft" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="1.3"/></filter>
+  </defs>
+  <ellipse cx="22" cy="77.6" rx="20" ry="2.2" fill="#000" opacity=".42" filter="url(#soft)"/>
+  <!-- the bag, slumped, a dip where someone sat -->
+  <path d="M5 70 C1.4 60 5 48.5 13.6 45.4 C18 43.8 26 43.8 30.4 45.4 C39 48.5 42.6 60 39 70 C37.4 75.6 33 78 22 78 C11 78 6.6 75.6 5 70Z" fill="url(#bag)" stroke="#9c4c32" stroke-width=".6"/>
+  <path d="M10.6 54 C15 49.4 29 49.4 33.4 54 C30 60.6 14 60.6 10.6 54Z" fill="url(#dip)"/>
+  <path d="M8 66 C12 71.4 32 71.4 36 66" fill="none" stroke="#9c4c32" stroke-opacity=".4" stroke-width=".7" stroke-linecap="round"/>
+  <path d="M9.4 51.6 C11.4 48.6 14 47 17 46.4" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1" stroke-linecap="round"/>
+  <circle cx="22" cy="44.6" r="1.5" fill="#b85f42" stroke="#9c4c32" stroke-width=".4"/>
+  <!-- a star cushion left on it -->
+  <path d="M22 49.4 L24.3 53.4 L28.8 54.2 L25.6 57.5 L26.3 62 L22 59.9 L17.7 62 L18.4 57.5 L15.2 54.2 L19.7 53.4Z" fill="url(#pil)" stroke="#c79a35" stroke-width=".5" stroke-linejoin="round"/>
+  <circle cx="20.4" cy="56" r=".6" fill="#7a5a14"/><circle cx="23.6" cy="56" r=".6" fill="#7a5a14"/>
+  <path d="M20.9 57.6 Q22 58.6 23.1 57.6" fill="none" stroke="#7a5a14" stroke-width=".5" stroke-linecap="round"/>
+</svg>

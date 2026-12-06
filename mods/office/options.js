@@ -41,3 +41,6 @@ export const windowCount = () => on("window_count");
 
 /** A desk sparkles for a minute when its buddy grows. */
 export const growthSparkle = () => on("growth_sparkle");
+
+/** Each room finished its own way: wall color and paper, floor, door (decor.js). Off: all alike. */
+export const roomsDiffer = () => on("rooms_differ");

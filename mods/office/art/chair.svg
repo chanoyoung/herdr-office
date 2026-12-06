@@ -1,11 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="192" height="184" viewBox="0 0 48 46">
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="320" viewBox="0 0 48 80">
   <defs>
-    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7484aa"/><stop offset="1" stop-color="#4a5574"/></linearGradient>
-    <linearGradient id="h" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity=".2"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".18"/></linearGradient>
+    <linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8898c0"/><stop offset="1" stop-color="#56628c"/></linearGradient>
+    <linearGradient id="h" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".28" stop-color="#fff" stop-opacity=".22"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient>
+    <linearGradient id="m" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#69728a"/><stop offset=".5" stop-color="#4a5268"/><stop offset="1" stop-color="#353b4d"/></linearGradient>
   </defs>
-  <rect x="21" y="38" width="6" height="8" fill="#3a4258"/>
-  <rect x="3" y="2" width="42" height="40" rx="14" fill="url(#f)"/>
-  <rect x="3" y="2" width="42" height="40" rx="14" fill="url(#h)"/>
-  <rect x="9" y="8" width="30" height="28" rx="9" fill="none" stroke="#2f3850" stroke-opacity=".35" stroke-width=".9" stroke-dasharray="1.6 1.2"/>
-  <rect x="10" y="3" width="28" height="1.6" rx=".8" fill="#fff" opacity=".28"/>
+  <!-- the column and the star base, seen under the desk -->
+  <rect x="21.8" y="38" width="4.4" height="33" fill="url(#m)"/>
+  <path d="M8.5 74.6 Q24 67.4 39.5 74.6 L39.5 76 Q24 70.8 8.5 76Z" fill="#4a5268" stroke="#2b3040" stroke-width=".4" stroke-linejoin="round"/>
+  <path d="M22.4 70 H25.6 L26.4 76.4 H21.6Z" fill="#414859"/>
+  <g fill="#2b3040">
+    <circle cx="9.6" cy="77" r="2.3"/><circle cx="24" cy="77.6" r="2.3"/><circle cx="38.4" cy="77" r="2.3"/>
+  </g>
+  <g fill="#7a8399">
+    <circle cx="9.6" cy="77" r=".8"/><circle cx="24" cy="77.6" r=".8"/><circle cx="38.4" cy="77" r=".8"/>
+  </g>
+  <!-- the arm rests -->
+  <rect x=".8" y="27" width="6.4" height="13" rx="3.2" fill="#4c577a" stroke="#333c5a" stroke-width=".5"/>
+  <rect x="40.8" y="27" width="6.4" height="13" rx="3.2" fill="#4c577a" stroke="#333c5a" stroke-width=".5"/>
+  <!-- the back -->
+  <rect x="4" y="2" width="40" height="40" rx="14" fill="url(#f)" stroke="#3b4566" stroke-width=".6"/>
+  <rect x="4.3" y="2.3" width="39.4" height="39.4" rx="13.7" fill="url(#h)"/>
+  <rect x="10" y="8" width="28" height="28" rx="9" fill="#fff" fill-opacity=".05" stroke="#2f3850" stroke-opacity=".3" stroke-width=".8" stroke-dasharray="1.6 1.3"/>
+  <rect x="12" y="3.2" width="24" height="1.4" rx=".7" fill="#fff" opacity=".32"/>
 </svg>

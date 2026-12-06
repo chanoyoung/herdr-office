@@ -61,6 +61,27 @@ export function shape(s, x, y, w, h, points, fill) {
 }
 export const gradient = (from, to, angle = 180) => Background.linear_gradient(angle, from, to);
 
+// Patterns (floorboards, wallpaper) are one path each, built once per size and kept: a
+// room is redrawn whenever anything live changes.
+const PATHS = new Map();
+/** Many polygons painted as one element. `polys()` gives them in office units inside the
+ *  w × h box at (x, y); `key` names the pattern (with w and h it stands for the path). */
+export function pattern(s, x, y, w, h, key, polys, fill) {
+  const id = `${key}:${w}:${h}`;
+  let path = PATHS.get(id);
+  if (!path) {
+    let b = PathBuilder.fill();
+    for (const pts of polys()) b = b.add_polygon(pts.map(([px, py]) => [pct((px / w) * 100), pct((py / h) * 100)]), true);
+    path = b.build();
+    if (PATHS.size > 300) PATHS.clear();
+    PATHS.set(id, path);
+  }
+  return window.paint_path(path, typeof fill === "string" ? Background.solid(fill) : fill)
+    .absolute().left(x * s).top(y * s).w(w * s).h(h * s);
+}
+/** A rectangle's corners, for `pattern`. */
+export const box = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+
 // ---- time of day
 
 export function daylight(date = new Date()) {
@@ -195,7 +216,7 @@ export const pic = (s, name, x, y, w, h) => image(`${ART}${name}.svg`).absolute(
 /** A laptop seen from behind, the program's icon on its lid. */
 export function laptop(t, s, program, status, x, y) {
   const P = painter(s);
-  const size = 9 * s;
+  const size = 8 * s;
   let mark;
   if (program?.icon) {
     mark = program.tint ? svg(program.icon).size(size).text_color(status === "working" ? t.accent : "#8d97a6") : image(program.icon).w(size).h(size);
@@ -203,9 +224,9 @@ export function laptop(t, s, program, status, x, y) {
     mark = div().size(6 * s).rounded_full().bg(status === "working" ? t.accent : "#aab3bf");
   }
   if (status === "working") mark = mark.loop("opacity", { from: 0.45, to: 1, period: 1400 });
-  return P(x, y, 36, 18)
-    .child(pic(s, "laptop", 0, 0, 36, 18))
-    .child(P(0, 0, 36, 15.5).flex().items_center().justify_center().child(mark));
+  return P(x, y, 32, 16)
+    .child(pic(s, "laptop", 0, 0, 32, 16))
+    .child(P(0.8, 0, 30.4, 14).flex().items_center().justify_center().child(mark));
 }
 
 export function closedLaptop(s, x, y) {
@@ -225,7 +246,7 @@ export function desk(t, s, label, { focused = false, pinned = false } = {}) {
   const P = painter(s);
   return [
     pic(s, "desk", 0, 74, 104, 44),
-    P(8.5, 91.6, 87, 17).flex().items_center().justify_center().rounded(3 * s)
+    P(13, 89.2, 78, 15).flex().items_center().justify_center().rounded(3 * s)
       .when(pinned, (e) => e.border(1).border_color("#f6d06b"))
       .child(div().px(3 * s).truncate().text_size(Math.max(9, 10 * s)).text_color(focused ? "#fff3c4" : "#f1dcc6").child(label)),
   ];
@@ -233,9 +254,9 @@ export function desk(t, s, label, { focused = false, pinned = false } = {}) {
 
 // ---- props on the floor (44 units wide, standing on the floor line at 116)
 
-export const PROPS = ["plant", "shelf", "cooler", "lamp", "coffee"];
+export const PROPS = ["plant", "shelf", "cooler", "lamp", "coffee", "cactus", "cabinet", "beanbag"];
 // Each picture's height and where its top goes in the 118-unit box.
-const PROP_ART = { plant: [38, 80], shelf: [42, 76], cooler: [42, 76], lamp: [38, 80], coffee: [38, 80] };
+const PROP_ART = { plant: [38, 80], shelf: [42, 76], cooler: [42, 76], lamp: [38, 80], coffee: [38, 80], cactus: [38, 80], cabinet: [42, 76], beanbag: [38, 80] };
 
 export function prop(t, s, kind) {
   const box = div().relative().w(44 * s).h(118 * s).flex_none();
@@ -256,13 +277,26 @@ export function prop(t, s, kind) {
 /** The window (72 × 58 units, sill included) with the sky of the time of day. */
 export const windowArt = (s, x, y, light) => pic(s, `window-${light}`, x, y, 72, 58);
 
-/** A small digital clock in a 44 × 18 box: hours and minutes, ticking colon. */
+/** The lamp over a door, in a 36 × 14 box at (x, y): a dome on a bracket, glowing in `color`
+ *  when `lit` (the room's most urgent news), blinking when `pulse`. */
+export function doorLamp(s, x, y, color, lit, pulse = false) {
+  const P = painter(s);
+  return P(x, y, 36, 14)
+    .when(lit, (e) => e.child(P(2, -3, 32, 20).rounded_full().bg(alpha(color, 0.16))).child(P(8, 0, 20, 13).rounded_full().bg(alpha(color, 0.22))))
+    .child(P(6, 10.6, 24, 3).rounded(1.5 * s).bg("#3a3f4a"))
+    .child(P(7, 10.8, 22, 0.8).rounded(0.4 * s).bg(alpha("#ffffff", 0.22)))
+    .child(P(11, 2.4, 14, 8.6).rounded_t(7 * s).bg(color))
+    .child(P(13.4, 4, 4, 2.2).rounded_full().bg(alpha("#ffffff", lit ? 0.55 : 0.18)))
+    .when(pulse, (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
+}
+
+/** A small flip clock in a 44 × 18 box: hours and minutes, ticking colon. */
 export function clock(t, s, x, y, now = new Date()) {
   const P = painter(s);
   const hh = String(now.getHours()).padStart(2, "0");
   const mm = String(now.getMinutes()).padStart(2, "0");
   return [pic(s, "clock", x - 3, y - 2.5, 50, 24),
-    P(x, y, 44, 18).flex().items_center().justify_center().text_size(Math.max(9, 10.5 * s)).font_bold().text_color("#7df0a8")
+    P(x, y, 44, 18).flex().items_center().justify_center().text_size(Math.max(9, 10.5 * s)).font_bold().text_color("#4a3220")
       .child(div().child(hh)).child(div().child(":").loop("opacity", { from: 0.2, to: 1, period: 1000 })).child(div().child(mm))];
 }
 

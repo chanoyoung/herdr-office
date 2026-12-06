@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused } from "herdr";
-import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble } from "./art.js";
+import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble, doorLamp } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf, agentTip } from "./room.js";
 import { topOf, duration, sinceOf, visit, seenFor, toggleBoss } from "./data.js";
@@ -135,11 +135,7 @@ function wall(t, s, W, list, now, folded) {
       .tooltip(folded ? "Open the door: whoever waits on you lines up here" : "Shut the door: fold the boss's office, everyone waits at their desk")
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => toggleBoss()))
-    .child(P(W - 58, 2, 36, 14)
-      .child(P(0, 0, 36, 14).rounded_full().bg(alpha(lamp, top ? 0.22 : 0)))
-      .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
-      .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
-      .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))
+    .child(doorLamp(s, W - 58, 0, lamp, Boolean(top), top === "blocked"))
     // The plate, and the clock up against the window (as a room's wall hangs things).
     .child(h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().child(plate)
       .child(h_flex().flex_1().min_w(0).h_full().items_start().justify_end()

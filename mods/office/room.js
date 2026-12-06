@@ -6,19 +6,23 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, openOverlay } from "herdr";
 import {
-  painter, shape, mix, alpha, isLight, hash, WOOD, windowArt, pic, laptop, closedLaptop, desk, mug, bubble, prop,
-  PROPS, daylight, gradient, lookOf, whiteboard, wallDecor, DECORS, sparkles, fillColor,
+  painter, alpha, isLight, hash, windowArt, pic, laptop, closedLaptop, desk, mug, bubble, prop,
+  PROPS, daylight, lookOf, whiteboard, wallDecor, DECORS, sparkles, fillColor, doorLamp,
 } from "./art.js";
+import { WALL_H, finishOf, wallBack, flooring, floorLight, doorArt } from "./decor.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
 import { contextFill, nowLine } from "./tokens.js";
 import { openMenu } from "./menu.js";
 import { homeAfter, gaugeFrom } from "./options.js";
 
-export const WALL_H = 78;
+export { WALL_H };
 export const SEAT_GAP = 6;
 export const FLOOR_PAD = 10;
 const INTERN = 0.62;
+/** Where the desk's front panel ends (art/desk.svg), and the room a body's wings get around the seat. */
+const PANEL_FOOT = 106;
+const CUT_PAD = 34;
 const PROP_W = 44;
 const FOLDED_DOTS = 6;
 const MAX_INTERNS = 5;
@@ -90,7 +94,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .hover((e) => e.bg(alpha(t.foreground, 0.06)));
 
   if (!who) {
-    el.child(pic(s, "chair", 31, 44, 42, 40))
+    el.child(pic(s, "chair", 28, 38, 48, 80))
       .child(closedLaptop(s, 33, 72))
       .children(desk(t, s, "Hire…"))
       .cursor_pointer()
@@ -104,44 +108,47 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   const home = !away && !intern && goneHome(who, now);
   if (home) {
     // Gone home: a note on the empty chair (blue, where a short break's is yellow), the laptop shut.
-    el.child(pic(s, "chair", 27, 38, 48, 46))
-      .child(P(36, 47, 30, 15).rounded(1.5 * s).bg("#00000026"))
-      .child(P(35, 46, 30, 15).rounded(1.5 * s).bg("#bcd7f5").flex().items_center().justify_center()
+    el.child(pic(s, "chair", 28, 38, 48, 80))
+      .child(P(38, 47, 30, 15).rounded(1.5 * s).bg("#00000026"))
+      .child(P(37, 46, 30, 15).rounded(1.5 * s).bg("#bcd7f5").flex().items_center().justify_center()
         .text_size(Math.max(7, 8 * s)).font_bold().text_color("#2c4a73").child("HOME"))
       .child(closedLaptop(s, 58, 72))
       .children(desk(t, s, nameOf(who), { focused: who.focused, pinned: who.pinned }));
   }
   if (away) {
     // Gone up to the boss's office: the laptop left open, a note on the chair.
-    el.child(pic(s, "chair", 27, 38, 48, 46))
-      .child(P(39, 47, 24, 15).rounded(1.5 * s).bg("#00000026"))
-      .child(P(38, 46, 24, 15).rounded(1.5 * s).bg("#ffe08a").flex().items_center().justify_center()
+    el.child(pic(s, "chair", 28, 38, 48, 80))
+      .child(P(41, 47, 24, 15).rounded(1.5 * s).bg("#00000026"))
+      .child(P(40, 46, 24, 15).rounded(1.5 * s).bg("#ffe08a").flex().items_center().justify_center()
         .text_size(Math.max(7, 8 * s)).font_bold().text_color("#7a5a14").child("BRB"))
-      .child(laptop(t, s, who.program, null, 34, 59))
+      .child(laptop(t, s, who.program, null, 36, 61))
       .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
       .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }));
   }
   const b = away || home ? null : buddy(cast, t, s, who);
-  if (b) el.child(pic(s, "chair", 27, 38, 48, 46))
-    .children(b.back)
+  // The desk's front panel stops short of the floor: whoever sits behind it is cut off at the
+  // panel's foot (a body's picture runs lower), wings and ears free on every other side.
+  if (b) el.child(pic(s, "chair", 28, 38, 48, 80))
+    .child(div().absolute().left(-CUT_PAD * s).top(-CUT_PAD * s).w((SEAT_W + CUT_PAD * 2) * s).h((CUT_PAD + PANEL_FOOT) * s).overflow_hidden()
+      .child(div().absolute().left(CUT_PAD * s).top(CUT_PAD * s).w(SEAT_W * s).h(SEAT_H * s).children(b.back)))
     // The open screen lights the face of whoever works at it.
     .when(status === "working" && b.laptop, (e) => e.child(P(30, 52, 44, 20).rounded_full().bg(alpha("#bfe3ff", 0.1))))
-    .child(b.laptop ? laptop(t, s, who.program, status, 34, 59) : closedLaptop(s, 58, 72))
+    .child(b.laptop ? laptop(t, s, who.program, status, 36, 61) : closedLaptop(s, 58, 72))
     .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
     .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }))
     .children(b.front)
     .when(Boolean(who.grewAt) && now - who.grewAt < 60000, (e) => e.children(sparkles(s, isLight(t.surface))))
     .children(bubble(t, s, status, 72, Math.max(0, b.top - 8), intern ? null : who.doingKind));
 
-  // How full its context is (of the auto-compact window, else the model's): a thin gauge along
-  // the desk's foot, yellow and thicker from 70 %, red and pulsing from 90 %. Settings may show
-  // it only from 70 %, or not at all (`gaugeFrom`).
+  // How full its context is (of the auto-compact window, else the model's): a thin gauge
+  // between the desk's legs, as its stretcher, yellow and thicker from 70 %, red and pulsing
+  // from 90 %. Settings may show it only from 70 %, or not at all (`gaugeFrom`).
   const fill = intern ? null : contextFill(who);
   const from = gaugeFrom();
   if (fill != null && from != null && fill >= from && cast !== "doodles") {
     const gh = fill >= 0.7 ? 4.5 : 3;
-    el.child(P(14, 113 - gh, 76, gh).rounded(gh / 2 * s).bg(alpha("#000000", 0.28))
-      .child(P(0, 0, Math.max(3, 76 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
+    el.child(P(11.5, 111 - gh / 2, 81, gh).rounded(gh / 2 * s).bg(alpha("#000000", isLight(t.surface) ? 0.2 : 0.4))
+      .child(P(0, 0, Math.max(3, 81 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
         .when(fill >= 0.9, (e) => e.loop("opacity", { from: 0.5, to: 1, period: 1400 }))));
   }
 
@@ -214,10 +221,15 @@ function floorItems(t, s, cast, room, opts, inner) {
     if (shown.length < p.interns.length) items.push({ w: SEAT_W * INTERN, el: crowd(t, s * INTERN, p, p.interns.slice(shown.length), { ...opts, space: room.space }) });
   }
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
-  // A prop only where the last row has room for it: it never makes the room taller.
-  const widths = items.map((i) => i.w);
-  if (rowsOf([...widths, PROP_W], inner) === rowsOf(widths, inner)) {
-    items.push({ w: PROP_W, el: prop(t, s, PROPS[hash(room.space.id) % PROPS.length]) });
+  // Props only where the last row has room for them, two at most and never the same twice:
+  // they never make the room taller.
+  const h = hash(room.space.id);
+  const first = h % PROPS.length;
+  const second = (first + 1 + ((h >>> 8) % (PROPS.length - 1))) % PROPS.length;
+  for (const kind of [first, second]) {
+    const widths = items.map((i) => i.w);
+    if (rowsOf([...widths, PROP_W], inner) !== rowsOf(widths, inner)) break;
+    items.push({ w: PROP_W, el: prop(t, s, PROPS[kind]) });
   }
   return items;
 }
@@ -233,9 +245,8 @@ function rowsOf(widths, inner) {
 }
 
 /** The back wall. A folded room is only this, its door shut and a dot per person on its plate. */
-function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) {
+function wall(t, s, space, people, W, now, folded, fin, vcs = null, offline = false) {
   const P = painter(s);
-  const wallC = mix(t.surface, t.foreground, 0.05);
   // An unreachable machine's room keeps its last news but its lamp goes dark.
   const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
@@ -253,14 +264,10 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
 
   // The door stands ajar while the room is open; shutting it folds the room.
   const door = P(W - 64, 14, 48, WALL_H - 14).id(`room-door-${space.id}`)
-    .child(pic(s, folded ? "door-shut" : "door-open", 0, 0, 48, 64))
+    .child(pic(s, doorArt(fin, folded), 0, 0, 48, 64))
     .cursor_pointer().hover((e) => e.opacity(0.85));
   // A lamp over the door in the color of the room's most urgent news, with a soft glow.
-  const doorLamp = P(W - 58, 2, 36, 14)
-    .child(P(0, 0, 36, 14).rounded_full().bg(alpha(lamp, top ? 0.22 : 0)))
-    .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
-    .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
-    .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 }));
+  const lampEl = doorLamp(s, W - 58, 0, lamp, Boolean(top), top === "blocked");
 
   // An open room keeps a "+" beside its plate: hiring without the right-click menu.
   const hire = folded ? null : div().id(`room-hire-${space.id}`).flex_none().mt(19 * s).size(24 * s).rounded_full()
@@ -291,9 +298,6 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
         .when(p.urgent === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 }))))
       .when(people.length > FOLDED_DOTS, (d) => d.child(div().text_size(Math.max(8, 10 * s)).text_color(t.dim).child(`+${people.length - FOLDED_DOTS}`)))));
 
-  // Wood panelling below a rail, a skirting board, and shade under the ceiling.
-  const panel = mix(mix(wallC, WOOD, 0.2), "#000000", isLight(wallC) ? 0.03 : 0.1);
-  const panels = Math.max(1, Math.round(W / 58)), pw = W / panels;
   // The plate, and what hangs left of the window, up against it (centered between the two
   // it sat differently in every room: the user's note).
   // The decoration hangs wherever this room's plate leaves it room (a fixed width for all hid
@@ -304,41 +308,10 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .when(showDecor, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], 29)));
   // Put together once the caller has hung its handlers on the plate (an element added to a parent is spent).
   const row = () => h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().gap(8 * s).child(plate).when(Boolean(hire), (e) => e.child(hire)).child(hung);
-  return { plate, hire, row, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
-    .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
-    .child(P(0, WALL_H - 24, W, 24).bg(panel))
-    .children(Array.from({ length: panels }, (_, i) => P(i * pw + 5, WALL_H - 19, pw - 10, 10).rounded(2 * s)
-      .border(1).border_color(alpha("#000000", 0.1)).bg(alpha("#ffffff", 0.02))))
-    .child(P(0, WALL_H - 27, W, 3).bg(mix(panel, "#ffffff", 0.14)))
-    .child(P(0, WALL_H - 27, W, 1).bg(alpha("#ffffff", 0.14)))
-    .child(P(0, WALL_H - 24, W, 1.5).bg(alpha("#000000", 0.18)))
-    .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
-    .child(P(0, WALL_H - 6, W, 1).bg(alpha("#ffffff", 0.1)))
+  return { plate, hire, row, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(fin.wall)
+    .children(wallBack(s, W, fin))
     .child(windowEl)
-    .child(doorLamp) };
-}
-
-/** Floorboards: rows 26 units deep, every other a shade darker, their ends staggered row by row,
- *  and the wall's shadow along the top. */
-function planks(s, W, H, floorC, seed) {
-  const P = painter(s);
-  const seam = alpha(mix(floorC, "#000000", 0.35), 0.4);
-  const out = [];
-  for (let i = 0; i * 26 < H; i++) {
-    const y = i * 26;
-    if (i % 2) out.push(P(0, y, W, 26).bg(alpha("#000000", 0.035)));
-    out.push(P(0, y + 25, W, 1).bg(seam), P(0, y + 26, W, 1).bg(alpha("#ffffff", 0.035)));
-    for (let x = (seed + i * 113) % 190; x < W; x += 150 + ((seed >>> i) & 7) * 12) out.push(P(x, y, 1, 25).bg(seam));
-  }
-  out.push(shape(s, 0, 0, W, 14, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.26), alpha("#000000", 0), 180)));
-  return out;
-}
-
-/** Light falling on the floor: sun through the window by day, warm lamps at night. */
-function floorLight(s, W, H, light) {
-  if (light === "night") return [div().absolute().top(0).left(0).w(W * s).h(H * s).child(shape(s, 0, 0, W, H, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#ffcf7a", 0.1), alpha("#ffcf7a", 0), 180)))];
-  const c = light === "dusk" ? "#ffb070" : "#ffffff";
-  return [shape(s, W - 175, 0, 110, Math.min(H, 90), [[22, 0], [84, 0], [62, 100], [0, 100]], gradient(alpha(c, light === "dusk" ? 0.14 : 0.08), alpha(c, 0), 180))];
+    .child(lampEl) };
 }
 
 /** Where a dragged room will land: a line on the side of `el` it goes to (`drag` from office.js). */
@@ -367,10 +340,9 @@ function dropMark(el, t, id, drag) {
  *  who stands in the boss's office (boss.js) instead of at their desks. */
 export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, move = null, floorSelects = true, shown = null, screened = false, unscreen = null, gone = null } = {}) {
   const W = roomPx / s;
-  const floorC = mix(t.surface, WOOD, 0.16);
-  const P = painter(s);
+  const fin = finishOf(t, r.space.id);
   const shut = folded || screened;
-  const w = wall(t, s, r.space, r.people, W, now, shut, git?.(r.space.id) ?? null, r.offline);
+  const w = wall(t, s, r.space, r.people, W, now, shut, fin, git?.(r.space.id) ?? null, r.offline);
   const top = r.offline ? null : topStatus(r.people);
   const select = () => { if (live) run("space.select", { id: r.space.id }); };
   const roomMenu = () => menu({ menu: "room", space: r.space.id, machine: r.space.machine ?? null, name: r.space.name, git: git?.(r.space.id)?.kind ?? null });
@@ -401,7 +373,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .overflow_hidden()
     .border(r.space.active ? 2 : 1)
     .border_color(r.space.active ? t.accent : t.border)
-    .bg(floorC)
+    .bg(fin.floorC)
     .shadow_md()
     // The floor between desks goes to the room too, in the sidebar: in a window a press there
     // drags the window, and letting go would count as a click.
@@ -418,8 +390,8 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     const rows = rowsOf(items.map((i) => i.w), inner);
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
-      .children(planks(s, W, floorH, floorC, hash(r.space.id)))
-      .children(floorLight(s, W, floorH, daylight(now)))
+      .children(flooring(s, W, floorH, fin, hash(r.space.id)))
+      .children(floorLight(s, W, floorH, daylight(now), W - 154))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
         .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));
   }
@@ -435,7 +407,7 @@ export function doorway(t, space, people, { live = true, number = null, offline 
     .id(`door-${space.id}`)
     .relative()
     .w(30).h(40).flex_none()
-    .child(pic(1, "door-shut", 0, 0, 30, 40))
+    .child(pic(1, doorArt(finishOf(t, space.id), true), 0, 0, 30, 40))
     .when(Boolean(space.active), (e) => e.child(div().absolute().left(-2).top(-2).w(34).h(42).rounded_t(4).border(2).border_color(t.accent)))
     .hover((e) => e.opacity(0.85))
     .cursor_pointer()
