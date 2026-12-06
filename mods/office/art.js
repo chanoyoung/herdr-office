@@ -289,10 +289,10 @@ export function whiteboard(t, s, x, y, counts) {
 // Something on the wall that tells rooms apart: each picture's width and height.
 const DECOR = { "wall-frame": [60, 46], "wall-poster": [40, 50], "wall-shelf": [64, 42], "wall-cork": [64, 46] };
 export const DECORS = Object.keys(DECOR);
-/** A wall decoration (`kind` of DECORS) centered on x, its middle at y. */
-export function wallDecor(s, kind, x, y) {
+/** A wall decoration (`kind` of DECORS) as a box for a row along the wall, its middle `y` down. */
+export function wallDecor(s, kind, y) {
   const [w, h] = DECOR[kind];
-  return pic(s, kind, x - w / 2, y - h / 2, w, h);
+  return div().relative().flex_none().mt((y - h / 2) * s).w(w * s).h(h * s).child(pic(s, kind, 0, 0, w, h));
 }
 
 /** Stars twinkling around a buddy that just grew; golder on a light floor, where white would vanish. */

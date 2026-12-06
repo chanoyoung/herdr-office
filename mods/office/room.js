@@ -212,7 +212,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const counts = {};
   for (const p of people) counts[p.urgent ?? p.status] = (counts[p.urgent ?? p.status] ?? 0) + 1;
   const showBoard = W >= 470 && Boolean(counts.working || counts.blocked || counts.done);
-  const decorX = W < 470 ? null : !showBoard ? W - 216 : W >= 560 ? W - 312 : null;
+  const showDecor = W >= 470 && (!showBoard || W >= 560);
 
   const windowEl = windowArt(s, W - 154, 9, light);
 
@@ -230,7 +230,7 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   const plateMax = W - (W >= 560 ? 358 : W >= 470 ? 294 : 170);
   const plate = h_flex()
     .id(`plate-${space.id}`)
-    .absolute().left(14 * s).top(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
+    .flex_none().mt(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
     .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
     .bg(space.active ? alpha(t.accent, 0.18) : t.raised)
     .border(1).border_color(space.active ? t.accent : t.border)
@@ -253,7 +253,14 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
   // Wood panelling below a rail, a skirting board, and shade under the ceiling.
   const panel = mix(mix(wallC, WOOD, 0.2), "#000000", isLight(wallC) ? 0.03 : 0.1);
   const panels = Math.max(1, Math.round(W / 58)), pw = W / panels;
-  return { plate, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
+  // The plate, and what hangs between it and the window, centered in the wall left over
+  // (anchored by the window it left a wide bare gap after a short name: the user's note).
+  const hung = h_flex().flex_1().min_w(0).h_full().items_start().justify_center().gap(10 * s)
+    .when(showDecor, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], 29)))
+    .when(showBoard, (e) => e.child(div().relative().flex_none().mt(12 * s).w(108 * s).h(60 * s).children(whiteboard(t, s, 2, 2, counts))));
+  // Put together once the caller has hung its handlers on the plate (an element added to a parent is spent).
+  const row = () => h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().child(plate).child(hung);
+  return { plate, row, door, el: div().relative().w_full().h(WALL_H * s).flex_none().bg(wallC)
     .child(shape(s, 0, 0, W, 16, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.16), alpha("#000000", 0), 180)))
     .child(P(0, WALL_H - 24, W, 24).bg(panel))
     .children(Array.from({ length: panels }, (_, i) => P(i * pw + 5, WALL_H - 19, pw - 10, 10).rounded(2 * s)
@@ -264,8 +271,6 @@ function wall(t, s, space, people, W, now, folded, vcs = null, offline = false) 
     .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
     .child(P(0, WALL_H - 6, W, 1).bg(alpha("#ffffff", 0.1)))
     .child(windowEl)
-    .when(decorX != null, (e) => e.child(wallDecor(s, DECORS[(hash(space.id) >>> 5) % DECORS.length], decorX, 29)))
-    .when(showBoard, (e) => e.children(whiteboard(t, s, W - 268, 14, counts)))
     .child(doorLamp) };
 }
 
@@ -354,7 +359,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) roomMenu(); })
     .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(r.space, ev, cx)))
     .when(screened, (e) => e.opacity(0.6))
-    .child(w.el.child(w.door).child(w.plate));
+    .child(w.el.child(w.door).child(w.row()));
 
   if (!shut) {
     const inner = W - FLOOR_PAD * 2;

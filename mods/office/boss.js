@@ -96,7 +96,7 @@ function wall(t, s, W, list, now) {
   const seen = list.length - need - done;
   const showClock = W >= 420;
   const plate = h_flex().id("boss-plate")
-    .absolute().left(14 * s).top(16 * s).h(30 * s).max_w(Math.max(80, W - (showClock ? 240 : 170)) * s)
+    .flex_none().mt(16 * s).h(30 * s).max_w(Math.max(80, W - (showClock ? 240 : 170)) * s)
     .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
     .bg(mix(t.raised, "#d3a748", 0.12)).border(1).border_color(alpha("#d3a748", 0.55))
     .tooltip((list.length ? `${need} ${WORD.blocked.toLowerCase()} · ${done} done · ${seen} seen, waiting for a new task\n` : "") +
@@ -119,7 +119,6 @@ function wall(t, s, W, list, now) {
     .child(P(0, WALL_H - 27, W, 3).bg(mix(panel, "#d3a748", 0.35)))
     .child(P(0, WALL_H - 6, W, 6).bg(mix(panel, "#000000", 0.3)))
     .child(windowArt(s, W - 154, 9, daylight(now)))
-    .when(showClock, (e) => e.children(clock(t, s, W - 214, 28, now)))
     // The door, ajar while anyone waits, with a lamp in the color of the news.
     .child(pic(s, list.length ? "door-open" : "door-shut", W - 64, 14, 48, 64))
     .child(P(W - 58, 2, 36, 14)
@@ -127,7 +126,10 @@ function wall(t, s, W, list, now) {
       .child(P(5, 3, 26, 8).rounded(4 * s).bg("#262a31"))
       .child(P(7, 5, 22, 4).rounded(2 * s).bg(lamp))
       .when(top === "blocked", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 700 })))
-    .child(plate);
+    // The plate, and the clock centered in the wall between it and the window (as a room's wall hangs things).
+    .child(h_flex().absolute().left(14 * s).top(0).w((W - 176) * s).h(WALL_H * s).items_start().child(plate)
+      .child(h_flex().flex_1().min_w(0).h_full().items_start().justify_center()
+        .when(showClock, (e) => e.child(div().relative().flex_none().mt(25.5 * s).w(50 * s).h(24 * s).children(clock(t, s, 3, 2.5, now))))));
 }
 
 /** The boss's office, `roomPx` wide at scale `s`: the line (`list`, from `queue`) before your
