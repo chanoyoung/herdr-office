@@ -54,12 +54,12 @@ status bar names who has waited longest for you and counts today's tokens.
   machine is still loading), it is sent back, or ten minutes after it was seen (checked on
   render; the 30 s timers keep that moving).
   - Its wall (78 units): `surface` with 4 % `foreground`, mixed 16 % (10 % light) toward
-    `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. Laid out as a room's wall: at the left (x 14)
+    `#3d5a80`, faint vertical stripes down to a darker skirting board (no rail or panel across it). Laid out as a room's wall: at the left (x 14)
     a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
     a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
     `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out
     ("2 need you, 1 done, 1 seen") over when the seen go back ("Seen ones go back to their desks
-    after 10m", per the setting); a flip clock in a wooden case (dark digits on a cream face) from 420 units (the only clock in the office), up against the window as a room's hangings are, the window (x W - 154), and at the right (x W - 64) a door with the lamp above it in the most urgent waiting status. The door stands ajar while the office is open; clicking it folds the office to this wall, door shut (shared `office.bossShut`, tooltips "Shut the door: fold the boss's office, everyone waits at their desk" / "Open the door: whoever waits on you lines up here"): folded, nobody leaves their desk (no "BRB"), the plate still counts who waits and the red border still pulses. It never folds by itself.
+    after 10m", per the setting); a round wall clock (44 units across, hung 5 units from the ceiling: a wooden rim and a cream face with a mark at each hour from `art/clock.svg`, the hour and minute hands drawn over it as `paint_path` polygons, a red pin in the middle; a small digital one did not read as a clock: the user's note) from 420 units (the only clock in the office), up against the window as a room's hangings are, the window (x W - 154), and at the right (x W - 64) a door with the lamp above it in the most urgent waiting status. The door stands ajar while the office is open; clicking it folds the office to this wall, door shut (shared `office.bossShut`, tooltips "Shut the door: fold the boss's office, everyone waits at their desk" / "Open the door: whoever waits on you lines up here"): folded, nobody leaves their desk (no "BRB"), the plate still counts who waits and the red border still pulses. It never folds by itself.
   - Below it, always, a 128-unit floor: the wooden floor with a rug (`surface` mixed 30 %
     (32 % light) toward `#8c2f39`, a thin gold inner border), and at the right, 10 units in,
     your desk (`art/boss-desk.svg`, 120 × 72: dark walnut, two drawer pedestals with brass
@@ -143,14 +143,14 @@ status bar names who has waited longest for you and counts today's tokens.
     brick `#b8584a` sage, rose `#b0508a` navy, indigo `#5a68a8` berry: across the color
     wheel from the wall or plain wood, never the wall's own color; wood when rooms are alike),
     tints the wall (the base wall mixed 27 % toward it, 20 % on a
-    light theme; no tint when rooms are alike); the dado is the wall 16 % darker (35 %
-    lighter on a light theme) under a thin lighter rail, with a darker skirting board; the
+    light theme; no tint when rooms are alike); the wall is one flat color down to a darker
+    skirting board, with no rail or dado across the middle (the user's call); the
     floor is the same oak in every room (`surface` mixed 30 % toward `#c08a58`: the wall
     alone tells rooms apart, the user's call); the doors are
     `art/door-open-<color>.svg` and `door-shut-<color>.svg`,
     recolored from the wood door by `scripts/door-colors.sh`);
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`, then the finish's tint,
-    shaded under the ceiling) with the dado below a rail (27 units with the rail and a
+    shaded under the ceiling) down to a 5-unit
     skirting board); on it a name plate
     (status dot, space name, branch, commits ahead of and behind its upstream as "↑2 ↓1"
     in `ansi2`/`ansi1`, machine tag; `raised`, accent-tinted when shown; its width capped
@@ -203,7 +203,7 @@ status bar names who has waited longest for you and counts today's tokens.
     same twice, drawn before the desks so whoever sits there covers part of them. Each has
     a spot of its own (the middle of a gap between two desks, or just past the row's end
     where the row leaves room) and, by the space id, stands either just behind the desks
-    (90 %, its foot 10 units up the floor from theirs) or right back by the wall (78 %, 30
+    (85 %, its foot 22 units up the floor from theirs) or right back by the wall (72 %, 42
     units up; drawn first): a plant in a cream pot (its leaves within its
     44-unit box), a bookcase, a water cooler, a floor lamp casting light, a coffee corner (a
     cabinet with a coffee maker and a steaming cup), a flowering cactus, or a filing
@@ -383,10 +383,10 @@ status bar names who has waited longest for you and counts today's tokens.
   notification); `tabs.js`, `status.js`, `pane.js` (the layout's bars, ported from Herdr's
   `tabs`, `workspace-status` and `pane` mods), `brand.js` (the sidebar's bar, from
   `workspace-chrome`), `toast.js` (notifications, from `toast`); `office.js` (window,
-  sidebar, rail), `room.js` (walls, floors, desks), `decor.js` (a room's finish: wall color and paper, dado, floor, door color), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
+  sidebar, rail), `room.js` (walls, floors, desks), `decor.js` (a room's finish: wall color, floor, door color), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   many polygons as one cached path with `pattern`, props, clock, door lamp, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in four colors, clock case, whiteboard, four wall decorations; drawn in office units and
+  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in four colors, clock face, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts),
   `data.js` (one snapshot of `spaces()`,
