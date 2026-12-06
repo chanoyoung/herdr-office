@@ -118,7 +118,7 @@ status bar names who has waited longest for you and counts today's tokens.
   20 px head, the desk's name (medium), a status chip tinted with its color ("Working · 12m",
   "Needs you · 3m", "Done 2m ago", "Idle"), the model and its
   effort on a faint pill ("Opus 5.5 high", the effort in `dim`), a 40 × 4 px gauge of the
-  context (see the desk's) with how full in percent ("92%", `muted`; from 70 % medium weight in
+  context (see the desk's) with "460k / 500k" (`muted`; from 70 % medium weight in
   the gauge's color; "131k context" when no limit is known) and the tokens used ("5.2M used",
   `dim`), or the finished turns when they aren't counted, "2 helpers" (red when one needs
   you), then the folder (`~` for home) and branch in `dim`. Hovering adds the terminal's
@@ -443,7 +443,7 @@ status bar names who has waited longest for you and counts today's tokens.
   whose agent needs you is tinted red with its waiting time, and the status bar's Needs
   you pill goes to it.
 - Each agent pane's header shows its head, status chip, model and effort, context gauge
-  and percent, tokens and helpers.
+  with "used / limit", tokens and helpers.
 - The boss's office always shows your grown buddy at its desk; a working Claude Code
   agent's bubble shows the icon of its latest tool within a minute, and its desk tooltip
   the "Doing" line.

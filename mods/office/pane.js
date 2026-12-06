@@ -1,7 +1,7 @@
 // A pane's header in the Office layout (props from Herdr: { pane, terminal }, with the
 // layout's { role: "pane" } or without). For an agent it shows who sits there: the buddy's
 // head (its face telling the status), the desk's name as the room shows it, its status and
-// for how long, its session (model and effort, a gauge of its context and how full in percent,
+// for how long, its session (model and effort, a gauge of its context and "460k / 500k",
 // tokens used; turns for other agents) and its helpers (click to peek at the most urgent one);
 // then the folder and branch. Other panes look as Herdr's own header: the program's icon, its
 // name and the folder. Hovering shows the terminal's address (click to copy the session id),
@@ -140,9 +140,8 @@ export default class Pane {
           .when(Boolean(who.effort), (c) => c.child(div().text_color(t.dim).child(who.effort)))))
         .when(fill != null, (el) => el.child(div().w(40).h(4).flex_none().rounded(2).bg(alpha(t.foreground, 0.12))
           .child(div().w(Math.max(2, Math.round(40 * fill))).h(4).rounded(2).bg(fillColor(t, fill)))))
-        // How full in percent, in the gauge's color once it calls for a look (the tokens are in the tooltip).
-        .when(fill != null, (el) => el.child(div().when(fill >= 0.7, (d) => d.font_medium().text_color(fillColor(t, fill))).child(`${Math.round(fill * 100)}%`)))
-        .when(fill == null && who.context != null, (el) => el.child(contextText(who)))
+        // How much of how much ("460k / 500k"), in the gauge's color once it calls for a look.
+        .when(who.context != null, (el) => el.child(div().when(fill != null && fill >= 0.7, (d) => d.font_medium().text_color(fillColor(t, fill))).child(contextText(who))))
         .when(who.tokens != null, (el) => el.child(div().text_color(t.dim).child(`${formatTokens(who.tokens)} used`)))
         .when(!counted, (el) => el.child(div().text_color(t.dim).child(turns(who.turn)))));
     }

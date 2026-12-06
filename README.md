@@ -47,7 +47,7 @@ glance who is busy, who is waiting for you and who is done.
   name plate (click for its menu) and its desks, each tab with its agent's buddy, a
   status lamp and how long it has waited for you (those tabs turn red); each **pane
   header** shows who sits there, their status and for how long, the model and its
-  effort, a gauge of how full the context is with its percent (of Claude Code's auto-compact
+  effort, a gauge of how full the context is with "460k / 500k" (of Claude Code's auto-compact
   window, else the model's; at a desk's foot it thickens from 70 % and pulses red from 90 %)
   and the tokens used, their helpers, and on hover the terminal's Herdr address ("t2h",
   click to copy the Claude Code session id); the **status bar** names whoever has
