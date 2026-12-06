@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# After switching branches: reinstall into Herdr so it shows the checked-out code.
+[ "$3" = "1" ] && [ "$1" != "$2" ] || exit 0
+exec "$(git rev-parse --show-toplevel)/.githooks/post-merge"

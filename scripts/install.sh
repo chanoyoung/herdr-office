@@ -4,7 +4,11 @@
 #
 #   bash scripts/install.sh            # install or update, then check
 #   bash scripts/install.sh --switch   # ...and switch the open window to the Office layout
-#   bash scripts/install.sh --remove   # take it out again
+#   bash scripts/install.sh --quiet    # what the git hooks run after a pull
+#   bash scripts/install.sh --remove   # take it out again (and the git hooks)
+#
+# The first install also points this clone's git hooks at .githooks/, so every
+# `git pull` (or branch switch) installs again by itself: pull and Herdr reloads.
 #
 # Works in macOS/Linux shells and in Git Bash on Windows.
 set -euo pipefail
@@ -18,19 +22,29 @@ keep() { case "$1" in gpui-kit.d.ts|jsconfig.json) return 0 ;; esac; return 1; }
 have_app() { command -v herdr-app >/dev/null 2>&1; }
 
 case "$mode" in
-  install|--switch) ;;
+  install|--switch|--quiet) ;;
   --remove)
     for dir in "$root"/mods/*/; do rm -rf "$home/mods/$(basename "$dir")"; done
     for f in "$root"/layouts/*; do rm -f "$home/layouts/$(basename "$f")"; done
     rm -f "$home/layouts/.state/office.json"
+    if [ "$(git -C "$root" config core.hooksPath 2>/dev/null)" = ".githooks" ]; then
+      git -C "$root" config --unset core.hooksPath
+    fi
     echo "Removed. Ctrl+Shift+L switches to another layout if Office was open."
     exit 0 ;;
-  *) echo "usage: $0 [--switch | --remove]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--switch | --quiet | --remove]" >&2; exit 2 ;;
 esac
 
 if [ ! -d "$home" ]; then
   echo "No Herdr home at $home. Install Herdr (https://herdr.dev) and start it once." >&2
   exit 1
+fi
+
+# Reinstall on every pull from now on (hooks don't come with a clone, so set them once here).
+if [ -d "$root/.githooks" ] && git -C "$root" rev-parse --git-dir >/dev/null 2>&1 &&
+   [ "$(git -C "$root" config core.hooksPath 2>/dev/null)" != ".githooks" ]; then
+  git -C "$root" config core.hooksPath .githooks
+  echo "git pull now installs the office by itself (core.hooksPath = .githooks)."
 fi
 
 for dir in "$root"/mods/*/; do
@@ -66,7 +80,9 @@ for dir in "$root"/mods/*/; do
   herdr-app check "$home/mods/$(basename "$dir")"
 done
 
-if [ "$mode" = "--switch" ]; then
+if [ "$mode" = "--quiet" ]; then
+  echo "herdr-office: installed into Herdr."
+elif [ "$mode" = "--switch" ]; then
   herdr-app do layout.switch '{"name":"office"}' >/dev/null && echo "Switched to the Office layout."
 else
   echo "Installed. Open it: Ctrl+Shift+L (or Settings) for the Office layout,"

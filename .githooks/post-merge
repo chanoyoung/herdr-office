@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# After `git pull` (merge): reinstall into Herdr, which reloads the mod on its own.
+root="$(git rev-parse --show-toplevel)"
+bash "$root/scripts/install.sh" --quiet || echo "herdr-office: install failed; run bash scripts/install.sh" >&2
+exit 0

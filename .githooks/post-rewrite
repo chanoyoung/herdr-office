@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# After `git pull --rebase` (and amend): reinstall into Herdr.
+[ "$1" = "rebase" ] || exit 0
+exec "$(git rev-parse --show-toplevel)/.githooks/post-merge"
