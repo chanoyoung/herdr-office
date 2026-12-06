@@ -12,7 +12,7 @@ glance who is busy, who is waiting for you and who is done.
 - **Blocked** agents wave at you, a red clock counts how long they've waited, and their
   room's door lamp and border pulse red. A Claude Code agent's tooltip (and the status
   bar) says what it waits for your OK on, or what it asks.
-- **Done** agents cheer under falling confetti.
+- **Done** agents cheer under falling confetti; hover one to read how its last reply began.
 - **Idle** agents nap on their desks; after four hours they go home for the day, leaving
   a "HOME" note on the chair.
 - Agents **hatch and grow** through seven stages with the tokens they use (Claude Code)
@@ -27,8 +27,8 @@ glance who is busy, who is waiting for you and who is done.
   tab bar, and dragging a tab moves the desk. Pinned agents keep the front, in both: pin one
   (a desk's menu, or anywhere in Herdr) and its tab moves up front and wears a pin; click the
   pin to unpin.
-- **Status chips** in the header count agents by state; click one to walk through the
-  agents (or their helpers) in that state.
+- **Status chips** in the header count agents by state (hover for their names); click one
+  to walk through the agents (or their helpers) in that state.
 - **Filter the desks** with All · Pinned · Waiting under the header (in the window's
   header): Pinned keeps pinned agents only, Waiting only who needs you or is done. A room
   left with no desk shrinks to its faded wall; its door shows everyone again.
@@ -47,9 +47,10 @@ glance who is busy, who is waiting for you and who is done.
   name plate (click for its menu) and its desks, each tab with its agent's buddy, a
   status lamp and how long it has waited for you (those tabs turn red); each **pane
   header** shows who sits there, their status and for how long, the model and its
-  effort, a gauge of how full the context is (of Claude Code's auto-compact window, else
-  the model's; at a desk's foot it thickens from 70 % and pulses red from 90 %) and the tokens used, their helpers and the terminal's Herdr address ("t2h", click to copy
-  the Claude Code session id); the **status bar** names whoever has
+  effort, a gauge of how full the context is with its percent (of Claude Code's auto-compact
+  window, else the model's; at a desk's foot it thickens from 70 % and pulses red from 90 %)
+  and the tokens used, their helpers, and on hover the terminal's Herdr address ("t2h",
+  click to copy the Claude Code session id); the **status bar** names whoever has
   waited longest for you (click to go there, again for the next), counts the rest and adds up the tokens
   your Claude Code agents used today. While someone waits, the window's title (and the
   macOS Dock badge) says how many need you.
@@ -85,8 +86,8 @@ Then open it:
 - **As a layout:** `Ctrl+Shift+L` cycles layouts, or pick **Office** in Settings.
   The office fills the sidebar and keeps the shown room in view; folded to a narrow
   rail it becomes a row of numbered doors (Alt+1…9 go to them). The tab bar, pane
-  headers and status bar are the office's too, and so is the sidebar's top bar: the
-  status chips beside search, new room, ⋯ (cast, fold all, open as a window, add a
+  headers and status bar are the office's too, and so is the sidebar's top bar: chips for
+  who waits on you (needs you, done) beside search, new room, ⋯ (cast, fold all, open as a window, add a
   machine), settings and the sidebar toggle, with no footer below the rooms.
   Notifications about an agent show its face, and panes you aren't in fade a little.
   Colors come from whatever theme you pick.

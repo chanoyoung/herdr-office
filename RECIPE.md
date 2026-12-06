@@ -22,7 +22,8 @@ status bar names who has waited longest for you and counts today's tokens.
 - **Sidebar** (Office layout): the rooms stacked in one column, 10 px padding, running to the
   sidebar's foot (no footer), under the sidebar's own bar (`brand.js`, a 46 px block that drags
   the window, in place of Herdr's `workspace-chrome` above and below): Herdr's mark
-  (`frame/welcome/herdr.png`, 20 px), "Herdr" in 13.5 px semibold, compact count chips, then
+  (`frame/welcome/herdr.png`, 20 px), "Herdr" in 13.5 px semibold, compact count chips for
+  who waits on you only (needs you, done: the status bar counts the rest), then
   26 px buttons with `workspace-chrome`'s icons: search (`mod.open picker`), "+" (new room),
   "⋯" (the Cast menu, plus Open as a window and Add machine…), settings (`app.settings`, an
   `accent` dot when an update is ready) and fold (the sidebar toggle, sharing
@@ -56,7 +57,9 @@ status bar names who has waited longest for you and counts today's tokens.
     `#3d5a80`, faint vertical stripes, a dark-wood rail and panel with a brass line. Laid out as a room's wall: at the left (x 14)
     a brass-edged plate: a lamp dot, "Boss" (13 px semibold) and
     a 7 px dot and count per state (needs you in `blocked`, done, seen in `idle`; counts in
-    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out; a green digital clock in a dark glossy case from 420 units (the only clock in the office), up against the window as a room's hangings are, the window (x W - 154), and at the right (x W - 64) a door with the lamp above it in the most urgent waiting status. The door stands ajar while the office is open; clicking it folds the office to this wall, door shut (shared `office.bossShut`, tooltips "Shut the door: fold the boss's office, everyone waits at their desk" / "Open the door: whoever waits on you lines up here"): folded, nobody leaves their desk (no "BRB"), the plate still counts who waits and the red border still pulses. It never folds by itself.
+    `muted`, needs you in `blocked`), or "nobody waiting" (`dim`); its tooltip spells them out
+    ("2 need you, 1 done, 1 seen") over when the seen go back ("Seen ones go back to their desks
+    after 10m", per the setting); a green digital clock in a dark glossy case from 420 units (the only clock in the office), up against the window as a room's hangings are, the window (x W - 154), and at the right (x W - 64) a door with the lamp above it in the most urgent waiting status. The door stands ajar while the office is open; clicking it folds the office to this wall, door shut (shared `office.bossShut`, tooltips "Shut the door: fold the boss's office, everyone waits at their desk" / "Open the door: whoever waits on you lines up here"): folded, nobody leaves their desk (no "BRB"), the plate still counts who waits and the red border still pulses. It never folds by itself.
   - Below it, always, a 128-unit floor: the wooden floor with a rug (`surface` mixed 30 %
     (32 % light) toward `#8c2f39`, a thin gold inner border), and at the right, 10 units in,
     your desk (`art/boss-desk.svg`, 120 × 72: dark walnut, two drawer pedestals with brass
@@ -80,9 +83,10 @@ status bar names who has waited longest for you and counts today's tokens.
     their whole peek body with the face for the status (an egg shakes or hops); Doodles
     get a round body on two feet, an arm waving or both up and hopping. Above it the status
     bubble and, when known, how long it has waited (the desk's chip: `blocked` or
-    `popover`); below, a dark name tag (the desk's name, a helper's own). Tooltip: name
-    (and whose helper), room, "Needs you for 5m" / "Done 3m ago" / "Seen, waiting for a new
-    task: back to its desk in 4m", what it waits for your OK on (see the desk's tooltip), the last thing asked. Someone seen stands calmly (the peek body whole, open
+    `popover`); below, a dark name tag (the desk's name, a helper's own). Tooltip: the desk's
+    (see "Hovering a desk"), its first line adding the room ("egg lids in Shimnanyong") and its
+    second saying how it waits: "Needs you for 5m" / "Done 3m ago" / "Seen, back to its desk in
+    4m"; a helper's: its name and room, that line, "Helping drowsy faces". Someone seen stands calmly (the peek body whole, open
     eyes and a smile, blinking; a Doodle with its arms down), with no bubble.
     Click: `pane.focus` (`agent.focus` for a helper); right-click: the desk's menu (a
     helper's intern menu), with "Back to desk" under a line for someone seen. The one in
@@ -114,13 +118,15 @@ status bar names who has waited longest for you and counts today's tokens.
   20 px head, the desk's name (medium), a status chip tinted with its color ("Working · 12m",
   "Needs you · 3m", "Done 2m ago", "Idle"), the model and its
   effort on a faint pill ("Opus 5.5 high", the effort in `dim`), a 40 × 4 px gauge of the
-  context (see the desk's) with "460k / 500k" (`muted`) and the tokens used ("5.2M used",
+  context (see the desk's) with how full in percent ("92%", `muted`; from 70 % medium weight in
+  the gauge's color; "131k context" when no limit is known) and the tokens used ("5.2M used",
   `dim`), or the finished turns when they aren't counted, "2 helpers" (red when one needs
-  you), the terminal's address ("t2h", 10.5 px in the terminal font, `dim`, on any terminal pane),
-  then the folder (`~` for home) and branch in `dim`. Narrower than 460 px the session
-  bit goes, under 360 px the helpers and the address. Other panes look as Herdr's own header: icon, name, address, folder.
-- **Status bar** (28 px, `chrome`, 11.8 px `muted`): the shown room's machine ("This
-  computer") and branch; a divider; while someone needs you, a `blocked` pill "Needs you:
+  you), then the folder (`~` for home) and branch in `dim`. Hovering adds the terminal's
+  address ("t2h", 10.5 px in the terminal font, `dim`, on any terminal pane) before the
+  buttons. Narrower than 460 px the session bit goes, under 360 px the helpers and the
+  address. Other panes look as Herdr's own header: icon, name, folder.
+- **Status bar** (28 px, `chrome`, 11.8 px `muted`): the shown room's machine and a
+  divider only when it is a remote one (its branch is on the tab bar's plate); while someone needs you, a `blocked` pill "Needs you:
   review PR 42 in Lab · 3m +1" (the longest waiting, its room when not the shown one, how
   many more; between the name and the time, in `blocked` at 80 %, what it waits for your OK
   on or asks, when its log says: "Install the image tools"; the tooltip adds each one's line); "2 done · 3 working · 1 idle" with 6 px lamps; at the right "4.8M tokens
@@ -203,8 +209,7 @@ status bar names who has waited longest for you and counts today's tokens.
 - **Gone home:** idle (helpers too) for 4 hours by its status clock: no buddy, no bubble, the
   empty chair with a pale blue note (`#bcd7f5`, 30 × 15 units at (35, 46), a soft shadow) saying
   "HOME" (bold, `#2c4a73`; a break's note is yellow "BRB"), the laptop shut;
-  the plaque and gauge stay. The tooltip adds "Gone home for the day: give it a task to call
-  it back". An unknown clock never sends anyone home.
+  the plaque and gauge stay. The tooltip adds "Gone home: give it a task to call it back". An unknown clock never sends anyone home.
 - **Egg:** before an agent's first reply. It rocks while working, shakes when blocked,
   hops when done.
 - **Urgency:** an agent is as urgent as its most urgent intern (an intern's error counts
@@ -248,7 +253,9 @@ status bar names who has waited longest for you and counts today's tokens.
   else each of its terminal interns in it (`agent.focus`), else the agent (a Claude Code
   helper has no terminal to show). A click goes to the entry after the one in focus
   (`focused()`'s `terminal`, `shown` or `agent` for an intern, the agent's `focused`
-  otherwise), so clicking again walks through them. "⋯" opens the Cast menu (which cast
+  otherwise), so clicking again walks through them. Its tooltip (and the status bar's
+  counts'): "3 working", a line per name (five at most, the last "and 4 more"), "Click to go
+  to each in turn" (one: "Click to go there"). "⋯" opens the Cast menu (which cast
   sits at the desks, then Fold all rooms and Unfold all rooms); from the sidebar's bar it
   adds Open as a window and Add machine… (`mod.open machine-add`).
 - Notifications (the layout root's `"toast": "office"`, every one: Herdr's and `notify()`'s)
@@ -281,19 +288,29 @@ status bar names who has waited longest for you and counts today's tokens.
   lists its spaces).
 - The sidebar copy publishes the agent order (`setAgentOrder`): pinned agents first,
   then rooms top to bottom.
-- Hovering a desk shows name, program, status with its clock, then the model and
-  effort, the context ("460k / 500k"), tokens used (or
-  turns) and helpers out, what it is up to ("Doing: Edit room.js" while working; "Waiting
-  for your OK: Install the image tools" or "Asks: Which layout?" while it needs you), and
-  the last thing the person typed to it ("Last asked: …"); a tab's tooltip has the same
-  "Doing" line under each agent; an intern shows its task and whom it helps.
+- Hovering a desk shows one fact a line, what to act on first, and no "·" chains:
+  ```
+  egg lids
+  Needs you for 4m
+  Waiting for your OK: Install the image tools
+  ```
+  The name; its status with its clock; what it is up to ("Doing: Edit room.js" while
+  working; "Waiting for your OK: …" or "Asks: Which layout?" while it needs you); then,
+  while working, what the person last typed to it ("Asked: “…”"), otherwise how its last
+  reply began ("Said: “…”", unless a waiting line says more), each quote cut at 80
+  characters; "Context 92% full" only from 70 %; "Helper: Explore the art folder" or "3
+  helpers out". The model, effort and tokens are left to the pane header. An intern shows
+  its task, its status and whom it helps.
 - **Tab bar:** a tab works as in Herdr's tab bar: click selects, pressing one tab and
   letting go over another moves it there (`tab.move`), double-click renames, right-click
   opens Herdr's tab menu, the wheel walks the tabs, + opens `new-menu`, Files and Changes
   show the side panel (remembered per room in the mod's `localStorage`, as Herdr's tab bar
   does). The name plate opens the room's menu (left or right click). Lamps breathe while
   working (opacity 0.35..1, 1.6 s) and blink when someone needs you (0.7 s). Hovering a tab
-  lists its agents (program, status and clock, model and effort, context and tokens) and helpers.
+  says what its agent's desk says (more than one: each, the most urgent first, a blank line
+  between). The name plate's tooltip, like a room's: the name, "A worktree", "Commits: 2 to
+  push, 1 to pull", "Click for the room's menu" (a room's: "Drag to move the room"); a plate
+  leaves out a branch named as the room.
 - **Pane header:** click focuses the pane; hover shows split right, split down, zoom and
   close; the session's tooltip gives the model id and effort, the exact context with its share of
   the limit, the exact tokens, the finished turns and the
@@ -366,8 +383,11 @@ status bar names who has waited longest for you and counts today's tokens.
   the line's last `effort`) and the context (its input + cache writes + cache reads); the
   limit is `autoCompactWindow` from `~/.claude/settings.json`, then the session folder's
   `.claude/settings.json` and `settings.local.json` (`modelSettings[model]` first, later
-  files winning), else the model's window; the newest user line that isn't meta, a tool result or a slash
-  command (`<…>`) is the last ask (cut to 160 characters). The last tool call since that ask
+  files winning), else the model's window; the newest user line that isn't meta, a tool
+  result, a compaction's summary (`"isCompactSummary":true`) or a slash command (`<…>`) is
+  the last ask (cut to 160 characters). The newest assistant text block since that ask (not
+  sidechain, not a request blob) is the reply: its first paragraph on one line without `**`
+  and backticks, cut likewise (`replied`). The last tool call since that ask
   says what the agent does (`doing`, a few words: "Edit room.js", a command's description
   else "$ command", "Search for “x”", "Hand off: …", an `AskUserQuestion`'s question; and
   `doingKind` for the bubble's icon); it is `pending` until a `tool_result` with its id
@@ -376,7 +396,7 @@ status bar names who has waited longest for you and counts today's tokens.
   quotes only occurs as JSON structure, never inside a string; skip `api-request-blob` and
   sidechain lines, and `JSON.parse` only the last such line of a read. They sit beside the
   total in each `office.tokens` entry (`model`, `effort`, `context`, `limit`, `limitBy`,
-  `asked`, `doing`, `doingKind`, `pending`).
+  `asked`, `replied`, `doing`, `doingKind`, `pending`).
 
 ## Watch out
 
@@ -411,8 +431,8 @@ status bar names who has waited longest for you and counts today's tokens.
 - The window opens from the palette and lists every space as a room with its agents.
 - An agent switching working → blocked → done → idle changes pose and bubble within a
   second (try `scripts/fake-agent.sh cycle`).
-- A Claude Code agent's desk shows a context gauge, its tooltip the model, effort,
-  context and tokens, and its buddy's stage matches the ladder.
+- A Claude Code agent's desk shows a context gauge, its tooltip its status, what it does and
+  how its last reply began, and its buddy's stage matches the ladder.
 - Clicking a desk focuses that agent; right-clicking opens its menu.
 - The Office layout shows the rooms in the sidebar; dragging it under 160 px shows doors.
 - A Claude Code agent running the Task tool gets an intern desk per helper while it works.
@@ -422,8 +442,8 @@ status bar names who has waited longest for you and counts today's tokens.
 - In the Office layout the tab bar shows the room's plate and a head per agent tab; a tab
   whose agent needs you is tinted red with its waiting time, and the status bar's Needs
   you pill goes to it.
-- Each agent pane's header shows its head, status chip, model and effort, context gauge,
-  tokens and helpers.
+- Each agent pane's header shows its head, status chip, model and effort, context gauge
+  and percent, tokens and helpers.
 - The boss's office always shows your grown buddy at its desk; a working Claude Code
   agent's bubble shows the icon of its latest tool within a minute, and its desk tooltip
   the "Doing" line.
