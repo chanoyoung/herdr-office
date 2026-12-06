@@ -9,7 +9,7 @@ import {
   painter, alpha, isLight, hash, windowArt, pic, laptop, closedLaptop, desk, mug, bubble, prop,
   PROPS, daylight, lookOf, whiteboard, wallDecor, DECORS, sparkles, fillColor, doorLamp,
 } from "./art.js";
-import { WALL_H, finishOf, wallBack, flooring, floorLight, doorArt } from "./decor.js";
+import { WALL_H, finishOf, wallBack, flooring, doorArt } from "./decor.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
 import { contextFill, nowLine } from "./tokens.js";
@@ -221,15 +221,10 @@ function floorItems(t, s, cast, room, opts, inner) {
     if (shown.length < p.interns.length) items.push({ w: SEAT_W * INTERN, el: crowd(t, s * INTERN, p, p.interns.slice(shown.length), { ...opts, space: room.space }) });
   }
   if (!room.people.length) items.push({ w: SEAT_W, el: seat(t, s, cast, null, { ...opts, space: room.space }) });
-  // Props only where the last row has room for them, two at most and never the same twice:
-  // they never make the room taller.
-  const h = hash(room.space.id);
-  const first = h % PROPS.length;
-  const second = (first + 1 + ((h >>> 8) % (PROPS.length - 1))) % PROPS.length;
-  for (const kind of [first, second]) {
-    const widths = items.map((i) => i.w);
-    if (rowsOf([...widths, PROP_W], inner) !== rowsOf(widths, inner)) break;
-    items.push({ w: PROP_W, el: prop(t, s, PROPS[kind]) });
+  // A prop only where the last row has room for it: it never makes the room taller.
+  const widths = items.map((i) => i.w);
+  if (rowsOf([...widths, PROP_W], inner) === rowsOf(widths, inner)) {
+    items.push({ w: PROP_W, el: prop(t, s, PROPS[hash(room.space.id) % PROPS.length]) });
   }
   return items;
 }
@@ -390,8 +385,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
     const rows = rowsOf(items.map((i) => i.w), inner);
     const floorH = rows * SEAT_H + (rows - 1) * SEAT_GAP + FLOOR_PAD * 2;
     el.child(div().relative().w_full().h(floorH * s).when(Boolean(r.offline), (e) => e.opacity(0.45))
-      .children(flooring(s, W, floorH, fin, hash(r.space.id)))
-      .children(floorLight(s, W, floorH, daylight(now), W - 154))
+      .children(flooring(s, W, floorH, fin))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
         .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));
   }
