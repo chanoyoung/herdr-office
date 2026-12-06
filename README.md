@@ -28,7 +28,7 @@ glance who is busy, who is waiting for you and who is done.
 - **Filter the desks** with All · Pinned · Waiting under the header (in the window's
   header): Pinned keeps pinned agents only, Waiting only who needs you or is done. A room
   left with no desk shrinks to its faded wall; its door shows everyone again.
-- **The boss's office** sits above the rooms, you at its desk, all grown up: whoever waits on you leaves their desk (a
+- **The boss's office** sits above the rooms, you at its desk, all grown up (shut its door to fold it to its wall; everyone then waits at their own desk): whoever waits on you leaves their desk (a
   "BRB" note on the empty chair) and comes to stand in line before your desk, waving if they
   need you, cheering if done; who needs you stands nearest, the longest waiting first.
   Click one to go there (it lights up, as its desk does): once seen they keep standing (calmly,
