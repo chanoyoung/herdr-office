@@ -224,6 +224,22 @@ export function standing(cast, t, s, who, x, base) {
   return cast === "doodles" ? doodleStanding(s, who, x, base) : ilhaeyongStanding(s, who, x, base);
 }
 
+/** You, the boss: a buddy grown all the way (Ilhaeyong's last stage) sitting at your desk in
+ *  the boss's office, drawn like a desk's buddy (`back` behind the desk, `front` on it, `top`).
+ *  `mood`: who waits ("blocked" when someone needs you, "done" when someone finished, else
+ *  null): it looks up wide-eyed, beams, or reads its papers nodding along. */
+export const BOSS = "boss";
+export function bossBuddy(cast, t, s, mood) {
+  const who = { address: BOSS, stage: 7, status: "working" };
+  // A doodle has no grown-up look: it types away at its papers.
+  if (cast === "doodles") return doodles(t, s, who);
+  const face = mood === "blocked" ? { eyes: "open", mouth: "oh", blink: true }
+    : mood === "done" ? { eyes: "happy", mouth: "happy" }
+    : { eyes: "open", mouth: "smile", blink: true, nod: true };
+  const p = peek(s, characterOf(BOSS), 7, face);
+  return { back: [p.el], front: [], top: p.top };
+}
+
 export const CASTS = [
   { id: "ilhaeyong", label: "Ilhaeyong" },
   { id: "doodles", label: "Doodles" },

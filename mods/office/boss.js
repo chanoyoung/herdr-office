@@ -1,12 +1,12 @@
 // The boss's office: a room above the others where whoever waits on you comes to stand in
 // line, who needs you first, then who is done, the longest waiting nearest the boss's desk
 // (`queue` in data.js). Their own desks stand empty meanwhile (room.js `away`). The boss is
-// you: the desk's plaque says so, and the big chair behind it is yours.
+// you: the desk's plaque says so, and you sit in the big chair behind it, all grown up.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { painter, pic, mix, alpha, isLight, shape, gradient, WOOD, windowArt, daylight, clock, bubble } from "./art.js";
-import { standing } from "./buddies.js";
+import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf } from "./room.js";
 import { topOf, duration, sinceOf, visit } from "./data.js";
 import { openMenu } from "./menu.js";
@@ -120,7 +120,7 @@ function wall(t, s, W, list, now) {
 }
 
 /** The boss's office, `roomPx` wide at scale `s`: the line (`list`, from `queue`) before your
- *  desk; with nobody waiting, only its wall. `spaceOf(id)`: a room's space, for desk menus. */
+ *  desk, where you sit (`bossBuddy`). `spaceOf(id)`: a room's space, for desk menus. */
 export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date(), spaceOf = () => null } = {}) {
   const W = roomPx / s;
   const P = painter(s);
@@ -129,7 +129,6 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
     .rounded(14 * s).overflow_hidden().border(1).border_color(t.border).shadow_md()
     .bg(mix(t.surface, WOOD, 0.16))
     .child(wall(t, s, W, list, now));
-  if (!list.length) return el;
 
   // The line, from the desk back toward the door: as many as fit, squeezing up when crowded;
   // the rest are a "+N" at its end.
@@ -144,15 +143,25 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
   const opts = { live, now: now.getTime(), spaceOf };
 
   const rug = mix(t.surface, "#8c2f39", light ? 0.32 : 0.3);
+  // You, in your chair behind your desk: its top edge (18 units down its picture) is where a
+  // seat's desk edge goes, its middle a seat's middle.
+  const mood = list.some((x) => x.status === "blocked") ? "blocked" : list.some((x) => x.status === "done") ? "done" : null;
+  const you = bossBuddy(cast, t, s, mood);
+  const seatAt = (els) => div().absolute().left((deskX + DESK_W / 2 - SEAT_W / 2) * s).top((FLOOR_H - 74 + 18 - EDGE) * s)
+    .w(SEAT_W * s).h(SEAT_H * s).children(els);
+  const waiting = list.length - list.filter((x) => x.seen).length;
   const floor = div().relative().w_full().h(FLOOR_H * s)
     .child(shape(s, 0, 0, W, 14, [[0, 0], [100, 0], [100, 100], [0, 100]], gradient(alpha("#000000", 0.26), alpha("#000000", 0), 180)))
     .child(P(6, 8, W - 12, FLOOR_H - 14).rounded(5 * s).bg(rug))
     .child(P(11, 13, W - 22, FLOOR_H - 24).rounded(3 * s).border(1.5 * s).border_color(alpha("#f2c46b", 0.35)))
-    // Your chair behind your desk, and a plant beside it.
     .child(pic(s, "boss-chair", deskX + DESK_W / 2 - 30, FLOOR_H - 104, 60, 64))
+    .child(seatAt(you.back))
     .child(pic(s, "boss-desk", deskX, FLOOR_H - 74, DESK_W, 72))
     .child(P(deskX + 40, FLOOR_H - 74 + 35, 40, 11).flex().items_center().justify_center()
       .text_size(Math.max(8, 8.5 * s)).font_bold().text_color("#5a3d0c").child("YOU"))
+    .child(seatAt(you.front))
+    .child(P(deskX, 0, DESK_W, FLOOR_H).id("boss-you")
+      .tooltip(waiting ? `You: ${waiting} waiting on you` : "You: nobody is waiting on you"))
     // Farthest first, so whoever is nearer the desk stands in front.
     .when(rest.length > 0, (e) => e.child(div().id("boss-more").absolute().left(at(line.length) * s).top((BASE - 40) * s).w(SLOT * s).h(30 * s)
       .flex().items_center().justify_center()
