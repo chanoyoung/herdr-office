@@ -138,10 +138,11 @@ status bar names who has waited longest for you and counts today's tokens.
   - its **finish** (`decor.js` `finishOf`), picked by a hash of `finish/<space id>` so rooms
     are told apart and stay the same from day to day; with the layout's `rooms_differ` off
     every room gets the first of each. It is plain on purpose (flat colors, no wallpaper).
-    A hue of eight, each with the door that goes with it (teal `#3f9a94` berry, blue
-    `#4a78b8` wood, violet `#8a5fae` sage, green `#5a9a4e` wood, mustard `#b88a2e` navy,
-    brick `#b8584a` sage, rose `#b0508a` navy, indigo `#5a68a8` berry: across the color
-    wheel from the wall or plain wood, never the wall's own color; wood when rooms are alike),
+    A hue of six, each with the door that goes with it (teal `#3f9a94` berry, blue
+    `#4a78b8` wood, violet `#8a5fae` sage, green `#5a9a4e` wood, brick `#b8584a` sage, rose
+    `#b0508a` navy: wood on the cooler walls, else a muted color from across the wheel,
+    never the wall's own; wood when rooms are alike. Six because eight ran together: blue
+    and indigo, brick and rose, and mustard into the oak floor),
     tints the wall (the base wall mixed 27 % toward it, 20 % on a
     light theme; no tint when rooms are alike); the wall is one flat color down to a darker
     skirting board, with no rail or dado across the middle (the user's call); the
