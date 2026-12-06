@@ -142,8 +142,8 @@ status bar names who has waited longest for you and counts today's tokens.
     `#b0508a`, `#5a68a8`) tints the wall (the base wall mixed 27 % toward it, 20 % on a
     light theme; no tint when rooms are alike); the dado is the wall 16 % darker (35 %
     lighter on a light theme) under a thin lighter rail, with a darker skirting board; the
-    floor is oak, walnut or cherry (`surface` mixed 30–34 % toward `#c08a58`, `#8f5a36`,
-    `#a85c3c`) or a carpet (`surface` mixed 22 % toward another of the hues); the door is
+    floor is the same oak in every room (`surface` mixed 30 % toward `#c08a58`: the wall
+    alone tells rooms apart, the user's call); the door is
     wood, sage, navy or berry (`art/door-open-<color>.svg`, `door-shut-<color>.svg`,
     recolored from the wood door by `scripts/door-colors.sh`);
   - a 78-unit back wall (`surface` mixed 5 % toward `foreground`, then the finish's tint,
@@ -169,8 +169,8 @@ status bar names who has waited longest for you and counts today's tokens.
     bracket) in the room's most urgent status color, glowing softly while there is news.
     The door stands ajar (a hallway lit by a ceiling lamp, the panelled door swung in)
     while the room is open;
-  - the floor of its finish, plain: a wooden one has a faint line between boards 15 units
-    deep (one `paint_path`, black at 14 %, 8 % on a light theme), a carpet nothing; the
+  - the oak floor, plain: a faint line between boards 15 units
+    deep (one `paint_path`, black at 14 %, 8 % on a light theme); the
     wall's shadow along the top. No light patches, no patterns: the eye should go to who
     sits there and what they are doing;
   - desks in rows (104 × 118 units each, 6 apart), pinned agents first: a slate office

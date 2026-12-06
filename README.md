@@ -55,7 +55,7 @@ glance who is busy, who is waiting for you and who is done.
   your Claude Code agents used today. While someone waits, the window's title (and the
   macOS Dock badge) says how many need you.
 - **Every room is finished its own way**, so you tell them apart at a glance: a wall
-  color, an oak, walnut or cherry floor or a carpet, and a door in one of four colors, all
+  color and a door in one of four colors over the same wooden floor, all
   picked by the space and tinted from your theme. The rooms are kept plain so the
   characters and what they are doing stand out. Windows show the real time of day; a room
   gets a plant, bookcase, water cooler, floor lamp, coffee corner, cactus, filing cabinet
@@ -105,7 +105,7 @@ With the Office layout showing, Settings → Look lists its options:
 - **Back to desk after**: how long someone seen stands in the boss's office: immediately, after 10 minutes, or never (until a new task or "Back to desk").
 - **Go home after**: 1, 4 or 8 hours of rest before a "HOME" note, or never.
 - **Context gauge**: always, from 70%, or off.
-- **Rooms differ**: each room gets its own wall color, floor and door; off, every room is finished alike.
+- **Rooms differ**: each room gets its own wall color and door; off, every room is finished alike.
 - **Growth sparkle**, **Faces on tabs**, **Count in window title** (and the Dock badge): on or off.
 
 The Office window over another layout uses the defaults (and the "⋯" menu's cast).
