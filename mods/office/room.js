@@ -31,13 +31,20 @@ function stateText(status, ms) {
   return status === "done" ? `${word} ${duration(ms)} ago` : `${word} for ${duration(ms)}`;
 }
 
+/** An agent resting this long has gone home for the day: its coat on the chair, the laptop shut. */
+export const HOME_AFTER = 4 * 3600000;
+/** Whether someone (helpers counted) has rested for HOME_AFTER, as far as their clock is known. */
+export const goneHome = (p, now = Date.now()) =>
+  p.status === "idle" && (p.urgent ?? "idle") === "idle" && p.stateSince != null && now - p.stateSince >= HOME_AFTER;
+
 const menu = openMenu;
 /** An agent's desk name as the room shows it (numbered when two would read the same). */
 export const nameOf = (p) => p.label ?? deskName(p);
 export const seatMenu = (p, space) => ({ menu: "seat", terminal: p.address, pane: p.pane, pinned: p.pinned, space: space?.id, machine: space?.machine ?? null });
 
 /** A desk with someone at it (or no one: `who` null). `intern`: a helper's small desk, `boss` its agent.
- *  `away`: its agent stands in the boss's office (boss.js), so the chair is empty but for a note. */
+ *  `away`: its agent stands in the boss's office (boss.js), so the chair is empty but for a note.
+ *  An agent resting for hours has gone home (`goneHome`): only its coat is left on the chair. */
 export function seat(t, s, cast, who, { live = true, intern = false, boss = null, now = Date.now(), space = null, away = false } = {}) {
   const P = painter(s);
   const status = who?.status;
@@ -63,6 +70,14 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
   }
 
   const look = lookOf(who.address);
+  const home = !away && !intern && goneHome(who, now);
+  if (home) {
+    // Gone home: the coat left on the chair, the laptop shut, the mug put away.
+    el.child(pic(s, "chair", 27, 38, 48, 46))
+      .child(pic(s, "coat", 27, 37, 48, 40))
+      .child(closedLaptop(s, 58, 72))
+      .children(desk(t, s, nameOf(who), { focused: who.focused, pinned: who.pinned }));
+  }
   if (away) {
     // Gone up to the boss's office: the laptop left open, a note on the chair.
     el.child(pic(s, "chair", 27, 38, 48, 46))
@@ -73,8 +88,8 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       .when(look.mug && !intern, (e) => e.children(mug(s, 84, 67, isLight(t.surface))))
       .children(desk(t, s, intern ? who.title : nameOf(who), { focused: who.focused, pinned: who.pinned }));
   }
-  const b = away ? null : buddy(cast, t, s, who);
-  if (!away) el.child(pic(s, "chair", 27, 38, 48, 46))
+  const b = away || home ? null : buddy(cast, t, s, who);
+  if (b) el.child(pic(s, "chair", 27, 38, 48, 46))
     .children(b.back)
     // The open screen lights the face of whoever works at it.
     .when(status === "working" && b.laptop, (e) => e.child(P(30, 52, 44, 20).rounded_full().bg(alpha("#bfe3ff", 0.1))))
@@ -86,11 +101,13 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     .children(bubble(t, s, status, 72, Math.max(0, b.top - 8), intern ? null : who.doingKind));
 
   // How full its context is (of the auto-compact window, else the model's): a thin gauge along
-  // the desk's foot, yellow from 70 %, red from 90 %.
+  // the desk's foot, yellow and thicker from 70 %, red and pulsing from 90 %.
   const fill = intern ? null : contextFill(who);
   if (fill != null && cast !== "doodles") {
-    el.child(P(14, 110, 76, 3).rounded(1.5 * s).bg(alpha("#000000", 0.28))
-      .child(P(0, 0, Math.max(3, 76 * fill), 3).rounded(1.5 * s).bg(fillColor(t, fill))));
+    const gh = fill >= 0.7 ? 4.5 : 3;
+    el.child(P(14, 113 - gh, 76, gh).rounded(gh / 2 * s).bg(alpha("#000000", 0.28))
+      .child(P(0, 0, Math.max(3, 76 * fill), gh).rounded(gh / 2 * s).bg(fillColor(t, fill))
+        .when(fill >= 0.9, (e) => e.loop("opacity", { from: 0.5, to: 1, period: 1400 }))));
   }
 
   // How long it has been working, or waiting for you: a chip beside the laptop.
@@ -113,7 +130,7 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
       (who.asked ? `\nLast asked: “${who.asked}”` : "");
   return el
     .cursor_pointer()
-    .tooltip(away ? `${tip}\nWaiting in the boss's office` : tip)
+    .tooltip(away ? `${tip}\nWaiting in the boss's office` : home ? `${tip}\nGone home for the day: give it a task to call it back` : tip)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => {
       cx.stop_propagation();
