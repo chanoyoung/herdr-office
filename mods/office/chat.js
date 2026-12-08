@@ -21,6 +21,7 @@ import { meter, doingOf, nowLine, modelName } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts } from "./dock.js";
 import { readLines } from "./logread.js";
+import { dialogOf } from "./dialog.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { alpha } from "./art.js";
@@ -92,8 +93,7 @@ export function keepChat(people) {
   let want = false;
   if (who) {
     if (held.has(who.tab) && who.status === "working") held.delete(who.tab);
-    // An agent that waits on a dialog isn't turned into a chat; one already shown stays.
-    want = !held.has(who.tab) && (on || who.status !== "blocked");
+    want = !held.has(who.tab);
   }
   if (want === on) return;
   const now = Date.now();
@@ -485,6 +485,14 @@ export default class Chat {
       this.input.on("change", (_e, cx) => { this.at = 0; this.models = false; cx.notify(); });
     }
     const pause = (ms) => new Promise((r) => cx.timer.after(ms, r));
+    // While the agent waits on a dialog, its screen is read for what it asks (dialog.js).
+    cx.spawn(async (cx) => {
+      for (;;) {
+        await pause(this.asking ? 900 : 1500);
+        if (!this.asking || !this.terminal || (this.following && !chatShown()) || appWindow()?.visible === false) continue;
+        await this.peek(cx);
+      }
+    });
     cx.spawn(async (cx) => {
       for (;;) {
         // Hidden behind the terminals: nothing to read for.
@@ -501,6 +509,65 @@ export default class Chat {
         if (wait > 0) await pause(wait);
       }
     });
+  }
+
+  /** Reads the terminal's screen for the dialog it shows. */
+  async peek(cx) {
+    const terminal = this.terminal;
+    let found = null;
+    try {
+      const r = await hc(["read", terminal]);
+      if (r.code === 0) found = dialogOf(r.stdout);
+    } catch { found = null; }
+    if (terminal !== this.terminal) return;
+    const key = JSON.stringify(found);
+    if (key === this.dialogKey) return;
+    this.dialogKey = key;
+    this.dialog = found;
+    cx.notify();
+  }
+
+  /** Presses a key in the terminal (a dialog's digit, the arrow to its next page). */
+  async press(key, cx) {
+    if (this.pressing) return;
+    this.pressing = true;
+    this.error = null;
+    try {
+      const r = await hc(["keys", this.terminal, key]);
+      if (r.code !== 0) this.error = (r.stderr || r.stdout || "").trim().split("\n")[0] || "Couldn't answer it.";
+    } catch (e) { this.error = String(e?.message ?? e); }
+    this.pressing = false;
+    cx.notify();
+    cx.timer.after(350, (cx) => { this.peek(cx); });
+  }
+
+  /** The dialog the agent waits on, as buttons: a click presses that line's digit. */
+  asked(t, d, now) {
+    const row = (id, body, on) => h_flex().id(id).w_full().min_h(28).px(8).py(4).gap(8).items_start().rounded(6).cursor_pointer()
+      .hover((s) => s.bg(alpha(t.foreground, 0.08)))
+      .on_click((_e, cx) => { cx.stop_propagation(); on(cx); })
+      .children(body);
+    return v_flex().id("chat-asked").w_full().flex_none().p(6).gap(2).rounded(10).border_1().border_color(alpha(t.blocked, 0.45)).bg(alpha(t.blocked, 0.07)).text_size(12.5)
+      .child(h_flex().w_full().px(8).pt(4).pb(2).gap(8).items_start()
+        .child(div().flex_none().pt(5).child(lamp(t, "blocked", 6)))
+        .child(v_flex().flex_1().min_w(0).gap(1)
+          .children((d.ask.length ? d.ask : [now ?? "It needs you."]).map((line, k) => div().w_full().text_color(k === d.ask.length - 1 || !d.ask.length ? t.foreground : t.muted)
+            .when(k === d.ask.length - 1, (e) => e.font_medium()).child(line))))
+        .child(div().id("chat-answer").flex_none().px(7).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Show the terminal to answer there")
+          .on_click(() => this.leave()).child("Terminal")))
+      .children(d.options.map((o) => row(`chat-opt-${o.key}`, [
+        div().flex_none().w(18).h(18).flex().items_center().justify_center().rounded(5).bg(alpha(t.foreground, 0.08)).text_size(11).text_color(t.muted)
+          .child(o.box == null ? o.key : o.box ? "✓" : ""),
+        v_flex().flex_1().min_w(0)
+          .child(div().w_full().text_color(t.foreground).child(o.label))
+          .when(Boolean(o.note), (e) => e.child(div().w_full().text_size(11.5).text_color(t.dim).child(o.note))),
+        ...(o.typed ? [div().flex_none().text_size(11).text_color(t.dim).child("in terminal")] : []),
+      ], (cx) => (o.typed ? this.leave() : this.press(o.key, cx)))))
+      .when(d.next, (e) => e.child(h_flex().w_full().px(8).pt(2).pb(2).justify_end()
+        .child(div().id("chat-next").flex_none().px(10).py(3).rounded(6).font_medium().text_color(t.accent).cursor_pointer()
+          .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); this.press("right", cx); }).child("Next"))));
   }
 
   close() {
@@ -534,6 +601,8 @@ export default class Chat {
     this.unfolded.clear();
     this.dock.release();
     this.dock.open = null;
+    this.dialog = null;
+    this.dialogKey = null;
     this.watch?.cancel?.();
   }
 
@@ -901,6 +970,8 @@ export default class Chat {
 
     const now = who ? nowLine(who) : null;
     const blocked = status === "blocked";
+    this.asking = blocked && !reader;
+    const dialog = this.asking ? this.dialog ?? null : null;
     const title = this.p.title ?? (who ? who.label ?? deskName(who) : "Chat");
     const list = c?.todos ?? null;
     const todo = !reader && going >= 0 && list?.some((x) => x.state !== "completed") ? list : null;
@@ -945,7 +1016,8 @@ export default class Chat {
           .when(status === "working", (e) => e.child(lamp(t, "working", 6)).child(now ?? "Working…"))))
       .when(!reader, (e) => e.child(h_flex().flex_none().px(20).pb(12).justify_center().child(v_flex().w_full().max_w(COL).gap(6)
         .when(Boolean(todo), (b) => b.child(this.todos(t, todo)))
-        .when(blocked, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(12).text_color(t.blocked)
+        .when(Boolean(dialog), (b) => b.child(this.asked(t, dialog, now)))
+        .when(blocked && !dialog, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(12).text_color(t.blocked)
           .child(lamp(t, "blocked", 6))
           .child(div().flex_1().min_w(0).truncate().child(now ?? "It needs you in the terminal."))
           .child(div().id("chat-answer").flex_none().px(8).py(2).rounded(5).font_medium().cursor_pointer()

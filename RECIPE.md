@@ -395,11 +395,27 @@ status bar names who has waited longest for you and counts today's tokens.
   so reloads are 1.5 s apart at least); "Show earlier": the 24 MB before `start`, with
   `keep`. Elsewhere than Windows the file is still read whole and the same is worked out
   in JS (a system-program reader for macOS and Linux is not written yet).
+  The token meter reads the same way: one `sizes(dir)` listing (PowerShell
+  `Get-ChildItem`, name → bytes) for the log's folder and one for `subagents/`; a log of
+  8 MB or more goes through `readLines`, a shorter one is read whole (`readWhole`: a
+  session can have hundreds of helpers' logs, and a program each is slow), and one whose
+  size is as at the last read is not read at all. Each agent's entry is written as soon
+  as it is counted, those at work first: a first count of a session with gigabytes of
+  logs takes minutes.
   Chat mode is the shared boolean `office.chat`: "Chat" sets it, "Terminal" clears it.
   The tab bar's render keeps the stack right (`keepChat(people)`, a `layout.select` only
   when the side is wrong, 400 ms apart at least): the chat when the mode is on and the
-  focus is on such an agent, the terminals for a shell or another program. An agent that
-  is blocked is not turned into a chat; one already shown stays, with its red bar.
+  focus is on such an agent, the terminals for a shell or another program.
+  A blocked agent's dialog is answered in the chat (`dialog.js`): while it is blocked the
+  chat runs `hc read <terminal>` every 0.9 s and reads the dialog off the end of the
+  screen. Claude Code's dialogs (a permission, AskUserQuestion, a plan) are a numbered
+  list with a "❯" cursor on one line, "1." first with no blank line inside; indented
+  lines under an option are its note, "[ ]"/"[✔]" before a label makes it a checkbox, a
+  lone "Next" line means more pages, and the lines above up to a rule are the question.
+  The card over the message box shows the question, a row an option (its digit, or a
+  check box) and "Next"; a click runs `hc keys <terminal> <digit>` (or `right` for Next)
+  and reads again 350 ms later. "Type something…" options and the card's "Terminal" show
+  the terminals instead. With no list found the red bar and "Answer in terminal" stay.
   "Chat" also focuses the agent's pane.
   A chat that stepped aside itself ("Answer in terminal", a command that answers in the
   terminal) holds its tab as a terminal until the agent works again or Chat is pressed.
