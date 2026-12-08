@@ -364,8 +364,9 @@ status bar names who has waited longest for you and counts today's tokens.
   list, wrench), what it did in `muted` ("Read", "Edited", "Searched the web"; a command
   has none) and to what in the foreground color, an edit's "+12 −3" (counted from the
   lines of its old and new text) and a chevron; a failed one is an x and red, one still
-  out pulses. A run of two or more has a head row (wrench, "Ran 2 commands, read 1 file",
-  a check once all are back) and hangs its rows on a hairline to the left (glyphs like
+  out pulses. A run of two or more is one head row (wrench, "Ran 2 commands, read 1 file",
+  a check once all are back, a chevron), shut until clicked (the user's call: the rows
+  were too much to look at); open, it hangs its rows on a hairline to the left (glyphs like
   "$" and "✎" on 11.5 px dim lines read poorly: the user's word); a folded turn lists its changed files as chips with the
   same counts. A click on a call's row unfolds it under the row (› becomes ⌄, the user
   asked for this instead of a side panel; `callParts` in `dock.js`): its path with "Open
@@ -378,9 +379,18 @@ status bar names who has waited longest for you and counts today's tokens.
   (`room.js`, `src/a.ts:12`: a known extension or a slash) become links
   (`https://office.invalid/file/<path>`), and `on_link_click` opens those in the dock and
   hands other URLs to `cx.open_url`. Relative paths are taken from the pane's cwd.
-  A log's tail is measured in ordinary lines: a tool result over 200 000 characters (a
-  picture it read) isn't parsed, only its `tool_use_id`s are taken, and it doesn't count
-  toward the 1.5 MB (a few screenshots would otherwise be the whole tail).
+  The log is never read whole (`logread.js`): `fs.readFile` refuses a file past 64 MiB and
+  didn't come back in 20 s on one of 50 MB, and a log with screenshots grows by megabytes a
+  turn. On Windows `exec("powershell", ["-NoProfile", "-NonInteractive", "-Command",
+  script])` opens the file shared, reads the bytes [from, to) (24 MB at most), and prints
+  "size start end" and then whole lines only: a line of 200 000 bytes or more (a result
+  with a picture) becomes `{"officeBig":[its tool_use ids]}` so its calls still count as
+  done, and `api-request-blob` lines are dropped. `keep` hands back only the last 1.5 M
+  characters of those lines, with the byte offset they start at. First open: the last
+  24 MB with `keep`; after that from the byte the last read ended at (about 0.4 s a read,
+  so reloads are 1.5 s apart at least); "Show earlier": the 24 MB before `start`, with
+  `keep`. Elsewhere than Windows the file is still read whole and the same is worked out
+  in JS (a system-program reader for macOS and Linux is not written yet).
   Chat mode is the shared boolean `office.chat`: "Chat" sets it, "Terminal" clears it.
   While it is set, the pane header of a chat-able agent whose tab has no chat pane opens
   one from render (`keepChat`: at most once in 4 s a tab, not while the agent is blocked).

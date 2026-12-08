@@ -7,9 +7,9 @@
 // anything the program asks in its own dialogs (permissions, menus) is answered in the terminal.
 // A click on a tool call unfolds it where it stands; a file opens beside the chat (dock.js).
 //
-// A log is read whole (the app has no partial read) but only its end is parsed, and on from
-// there afterwards; it is read again when its folder changes (watchFolder), at most once a
-// second, and only while the window shows.
+// Only the end of a log is read, and on from there afterwards (logread.js: the app's own fs
+// reads a file whole, which a long session's log is too big for); it is read again when its
+// folder changes (watchFolder), at most every 1.5 s, and only while the window shows.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
@@ -19,6 +19,7 @@ import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts } from "./dock.js";
+import { readLines } from "./logread.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { alpha } from "./art.js";
@@ -26,13 +27,14 @@ import { lamp } from "./tabs.js";
 
 /** How much of a log's end is parsed when it is first opened. */
 const TAIL = 1500000;
-/** A line longer than this isn't parsed whole when it is a tool's result. */
-const BIG_LINE = 200000;
+/** "From the end", and how far back of the parsed part `earlier` looks at a time (bytes). */
+const FAR = 9000000000000;
+const BACK = 24000000;
 /** Messages kept from a log, and turns drawn at first (Show earlier adds as many). */
 const KEEP = 6000;
 const PAGE = 12;
 const TEXT_MAX = 6000;
-const RELOAD_EVERY = 1000;
+const RELOAD_EVERY = 1500;
 
 /** Chat panes by tab → the terminal each shows, so that pane's header knows whose it is. */
 const chats = new Map();
@@ -138,11 +140,13 @@ function add(c, line) {
   if (!line || line.startsWith('{"type":"api-request-blob"') || line.includes('"isSidechain":true')) return;
   const took = line.includes('"subtype":"turn_duration"');
   if (!took && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
-  // A result that carries a picture (a screenshot it read) runs to megabytes: only whose it is.
-  if (line.length > BIG_LINE && line.includes('"type":"tool_result"')) {
-    for (const m of line.matchAll(/"tool_use_id":"([^"]+)"/g)) {
-      const tool = c.tools.get(m[1]);
-      if (tool) { tool.state = "ok"; c.tools.delete(m[1]); }
+  // A result that carried a picture (a screenshot it read) comes as its ids only (logread.js).
+  if (line.startsWith('{"officeBig":')) {
+    let ids = [];
+    try { ids = JSON.parse(line).officeBig ?? []; } catch { ids = []; }
+    for (const id of ids) {
+      const tool = c.tools.get(id);
+      if (tool) { tool.state = "ok"; c.tools.delete(id); }
     }
     return;
   }
@@ -192,35 +196,33 @@ function add(c, line) {
   }
 }
 
-/** Where the part of a log to parse starts: back from its end by TAIL characters of ordinary
- *  lines. The long ones (pictures it read) don't count, or a few screenshots would be all of it. */
-function tailStart(text, end) {
-  let at = end, kept = 0;
-  while (at > 0 && kept < TAIL) {
-    const prev = text.lastIndexOf("\n", at - 2) + 1;
-    if (at - prev < BIG_LINE) kept += at - prev;
-    at = prev;
-  }
-  return at;
+/** Parses lines read from a log into `c`. */
+function take(c, text) {
+  for (const line of text.split("\n")) add(c, line);
 }
 
-/** Reads a log on from where the last read stopped; true if it brought anything new. */
+/** Reads a log on from where the last read stopped (its end, the first time: `logread.js`
+ *  reads only that stretch of the file); true if it brought anything new. */
 async function load(path) {
-  let text;
-  try { text = await fs.readFile(path, "utf8"); } catch { return false; }
   let c = logs.get(path);
-  const end = text.lastIndexOf("\n") + 1;
-  if (!c || text.length < c.length) {
-    // Only the end of a long log: the line that starts inside the tail's first cut is skipped.
-    const from = tailStart(text, end);
-    c = { length: from, start: from, low: -1, cut: from > 0, items: [], tools: new Map(), todos: null, seq: 0, rev: 0 };
+  let r = c ? await readLines(path, c.length) : null;
+  // A log that got shorter is another file under the same name: from its end again.
+  if (c && r && r.size < c.length) { c = null; r = null; }
+  if (!c) {
+    r = await readLines(path, -FAR, 0, { keep: TAIL });
+    if (!r) return false;
+    c = { length: r.start, start: r.start, low: -1, cut: r.start > 0, items: [], tools: new Map(), todos: null, seq: 0, rev: 0 };
     logs.set(path, c);
   }
-  if (end <= c.length) return false;
+  if (!r) return false;
   const before = c.seq;
   const states = [...c.tools.values()].map((x) => x.state).join();
-  for (const line of text.slice(c.length, end).split("\n")) add(c, line);
-  c.length = end;
+  // A read hands back so much at most: go on while there is more behind it.
+  for (let i = 0; r && r.end > c.length && i < 8; i++) {
+    take(c, r.text);
+    c.length = r.end;
+    r = r.end < r.size ? await readLines(path, c.length) : null;
+  }
   // What is dropped here can't be read back in (`earlier` goes on from `start`).
   if (c.items.length > KEEP) { c.items.splice(0, c.items.length - KEEP); c.cut = true; c.start = null; }
   const changed = c.seq !== before || states !== [...c.tools.values()].map((x) => x.state).join();
@@ -228,27 +230,27 @@ async function load(path) {
   return changed;
 }
 
-/** Reads the stretch of a log before what is parsed (as long again), and puts it in front; how
+/** Reads the stretch of a log before what is parsed (as much again), and puts it in front; how
  *  many items that brought. A call made there whose result lies in the part already read
  *  counts as done. */
 async function earlier(path) {
   const c = logs.get(path);
   if (!c?.start) return 0;
-  let text;
-  try { text = await fs.readFile(path, "utf8"); } catch { return 0; }
-  if (text.length < c.length) return 0;
-  const from = tailStart(text, c.start);
+  const from = Math.max(0, c.start - BACK);
+  const r = await readLines(path, from, c.start, { align: true, keep: TAIL });
+  if (!r) return 0;
   const part = { items: [], tools: new Map(), todos: null, seq: 0 };
-  for (const line of text.slice(from, c.start).split("\n")) add(part, line);
+  take(part, r.text);
   for (const x of part.tools.values()) x.state = "ok";
   // Their numbers run down from the first one there, so no element id is used twice.
   part.items.forEach((x, i) => { x.n = c.low - (part.items.length - 1 - i); });
   c.low -= part.items.length;
   c.items.unshift(...part.items);
-  c.start = from;
-  c.cut = from > 0;
+  // Nothing but pictures in that stretch: past it, so the next click goes further back.
+  c.start = r.text ? r.start : from;
+  c.cut = c.start > 0;
   c.rev++;
-  return part.items.length;
+  return part.items.length || (c.cut ? earlier(path) : 0);
 }
 
 /** A session's log: where the meter found it, else where Claude Code would put it for the
@@ -340,9 +342,8 @@ function took(ms) {
   return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)}h`;
 }
 
-/** A row of the transcript's work, and how many calls of a run show while it works. */
+/** A row of the transcript's work. */
 const ROW_H = 26;
-const LIVE_STEPS = 4;
 /** One of the chat's line icons (art/icons, drawn in the text color given). */
 const icon = (name, color, size = 14) => svg(`mods/office/art/icons/${name}.svg`).size(size).flex_none().text_color(color);
 const short = (s, n = 160) => { const x = String(s ?? "").replace(/\s+/g, " ").trim(); return x.length > n ? `${x.slice(0, n)}…` : x; };
@@ -415,7 +416,7 @@ export default class Chat {
     /** Turns whose work you opened or shut by hand (key → true/false), requests shown whole. */
     this.opened = new Map();
     this.whole = new Set();
-    /** Tool calls unfolded where they stand (their ids). */
+    /** What is unfolded where it stands: tool calls (their ids) and runs of them ("run-" and the item's number). */
     this.unfolded = new Set();
     this.copied = null;
     /** The message box's lists: the commands to offer, which row is picked, the model list open. */
@@ -657,23 +658,31 @@ export default class Chat {
   }
 
   /** A run of tool calls: what they came to in a line ("Ran 2 commands, read 1 file", a check
-   *  once all are back), and under it a row each, hung on a thin guide line. `all`: every
-   *  call; else the last few, while it works. */
-  tools(t, item, all) {
-    const shown = all ? item.list : item.list.slice(-LIVE_STEPS);
+   *  once all are back), shut until you click it; then a row each under it, hung on a thin
+   *  guide line. One call alone is just its row. */
+  tools(t, item) {
+    const box = v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(28).pt(8).text_size(12.5);
+    if (item.list.length < 2) return box.child(this.step(t, item.list[0]));
+    const key = `run-${item.n}`;
+    const open = this.unfolded.has(key);
     const sum = summary([item]);
     const going = item.list.some((x) => x.state === "out");
-    const rows = v_flex().gap(1).children(shown.map((x) => this.step(t, x)));
-    const box = v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(28).pt(8).text_size(12.5);
-    if (item.list.length < 2) return box.child(rows);
     return box
-      .child(h_flex().h(ROW_H).px(6).gap(8).items_center()
-        .child(icon("wrench", t.muted))
+      .child(h_flex().id(`chat-run-${item.n}`).h(ROW_H).px(6).gap(8).items_center().rounded(6).cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          if (open) this.unfolded.delete(key); else this.unfolded.add(key);
+          cx.notify();
+        })
+        .child(icon("wrench", t.muted).when(going, (e) => e.loop("opacity", { from: 0.35, to: 1, period: 1200 })))
         .child(div().min_w(0).truncate().text_color(t.muted).child(sum.label))
         .when(sum.failed > 0, (e) => e.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`)))
         .when(!going, (e) => e.child(icon("check", t.dim, 13)))
-        .when(shown.length < item.list.length, (e) => e.child(div().flex_none().text_color(t.dim).child(`last ${shown.length} shown`))))
-      .child(rows.ml(12).pl(8).border_l(1).border_color(alpha(t.foreground, 0.1)));
+        .child(div().flex_1())
+        .child(icon(open ? "down" : "right", t.dim, 13)))
+      .when(open, (e) => e.child(v_flex().gap(1).ml(12).pl(8).border_l(1).border_color(alpha(t.foreground, 0.1))
+        .children(item.list.map((x) => this.step(t, x)))));
   }
 
   /** A finished turn's work folded into a line: how long it took and what it did (a click
@@ -714,7 +723,7 @@ export default class Chat {
     if (fold) rows.push(this.folded(t, turn, open));
     let said = false;
     const words = (item) => { const el = this.say(t, item, said ? null : face()); said = true; return el; };
-    if (open) for (const item of turn.work) rows.push(item.kind === "tools" ? this.tools(t, item, fold) : words(item));
+    if (open) for (const item of turn.work) rows.push(item.kind === "tools" ? this.tools(t, item) : words(item));
     for (const item of turn.final) rows.push(words(item));
     // Under the answer: Copy, and when it was said.
     if (!live && turn.final.length) {
