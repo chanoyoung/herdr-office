@@ -5,6 +5,7 @@
 // as short dim lines, a finished turn folded into one line (the turn layout follows Synara's
 // transcript). The box below pastes into the terminal and presses Enter (`hc send`);
 // anything the program asks in its own dialogs (permissions, menus) is answered in the terminal.
+// A click on a tool call or a file opens it beside the chat (dock.js).
 //
 // A log is read whole (the app has no partial read) but only its end is parsed, and on from
 // there afterwards; it is read again when its folder changes (watchFolder), at most once a
@@ -17,6 +18,7 @@ import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
+import { Dock, resolve } from "./dock.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { alpha } from "./art.js";
@@ -24,6 +26,8 @@ import { lamp } from "./tabs.js";
 
 /** How much of a log's end is parsed when it is first opened. */
 const TAIL = 1500000;
+/** A line longer than this isn't parsed whole when it is a tool's result. */
+const BIG_LINE = 200000;
 /** Messages kept from a log, and turns drawn at first (Show earlier adds as many). */
 const KEEP = 1500;
 const PAGE = 12;
@@ -59,14 +63,67 @@ const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? 
  *  todos (the last to-do list it wrote), seq }.
  *  Items, each with `n` (its number in the log, for element ids) and `at` (ms or null):
  *  { kind: "ask", text } (yours), { kind: "say", text } (its words),
- *  { kind: "tools", list: [{ id, text, kind, file, state: "out" | "ok" | "failed" }] },
+ *  { kind: "tools", list: [{ id, name, text, kind, state: "out" | "ok" | "failed", path, file,
+ *    detail (what it was asked: `detailOf`), out (what came back), add, del (an edit's lines) }] },
  *  { kind: "done", ms } (Claude Code's own note of how long the turn took). */
 const logs = new Map();
+
+/** How much of a call's command, edit or output is kept to show. */
+const DETAIL_MAX = 4000;
+const cut = (s) => { const x = String(s ?? ""); return x.length > DETAIL_MAX ? `${x.slice(0, DETAIL_MAX)}\n… (${x.length - DETAIL_MAX} more characters)` : x; };
+const linesOf = (s) => (s ? String(s).split("\n").length : 0);
+
+/** What a tool was asked, for the dock: { command } | { edits: [{ old, new }] } | { content } | { input }. */
+function detailOf(name, i) {
+  if (name === "Bash" || name === "PowerShell") return { command: cut(i.command) };
+  if (name === "Edit") return { edits: [{ old: cut(i.old_string), new: cut(i.new_string) }] };
+  if (name === "MultiEdit") return { edits: (Array.isArray(i.edits) ? i.edits : []).slice(0, 8).map((e) => ({ old: cut(e?.old_string), new: cut(e?.new_string) })) };
+  if (name === "Write") return { content: cut(i.content) };
+  if (name === "Read") return {};
+  let json = "";
+  try { json = JSON.stringify(i, null, 2); } catch { json = ""; }
+  return json && json !== "{}" ? { input: cut(json) } : {};
+}
+
+/** A tool result's text. */
+function resultOf(b) {
+  const text = typeof b.content === "string" ? b.content
+    : Array.isArray(b.content) ? b.content.filter((x) => x?.type === "text").map((x) => x.text ?? "").join("\n") : "";
+  return text.trim() ? cut(text.trim()) : null;
+}
+
+/** A link the chat makes of a file's name in the agent's words (`linked`), opened by `follow`. */
+const FILE_LINK = "https://office.invalid/file/";
+const FILE_NAME = /^(?:[A-Za-z]:)?[\w.@~+\-\/\\]+\.[A-Za-z][A-Za-z0-9]{0,7}(?::\d+)?$/;
+const KNOWN_EXT = /\.(js|mjs|cjs|ts|tsx|jsx|json|md|txt|py|rs|go|java|kt|swift|c|h|cpp|hpp|cs|rb|php|sh|ps1|bat|yml|yaml|toml|ini|cfg|html|css|scss|svg|xml|sql|gd|tscn|tres|lua|vue|svelte|lock|log|csv)(:\d+)?$/i;
+
+/** The agent's Markdown with the files it names in backticks (`room.js`, `src/a.ts:12`) made
+ *  links, outside code blocks. */
+function linked(text) {
+  let fence = false;
+  return text.split("\n").map((line) => {
+    if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return line; }
+    if (fence || !line.includes("`")) return line;
+    return line.replace(/(\[)?`([^`\n]+)`/g, (all, inLink, code) => {
+      if (inLink || !FILE_NAME.test(code) || !(KNOWN_EXT.test(code) || /[\/\\]/.test(code))) return all;
+      const m = code.match(/^(.*?)(?::(\d+))?$/);
+      return `[\`${code}\`](${FILE_LINK}${encodeURIComponent(m[2] ? `${m[1]}#${m[2]}` : m[1])})`;
+    });
+  }).join("\n");
+}
 
 function add(c, line) {
   if (!line || line.startsWith('{"type":"api-request-blob"') || line.includes('"isSidechain":true')) return;
   const took = line.includes('"subtype":"turn_duration"');
   if (!took && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
+  // A result that carries a picture (a screenshot it read) runs to megabytes: only whose it is.
+  if (line.length > BIG_LINE && line.includes('"type":"tool_result"')) {
+    for (const m of line.matchAll(/"tool_use_id":"([^"]+)"/g)) {
+      const tool = c.tools.get(m[1]);
+      if (tool) { tool.state = "ok"; c.tools.delete(m[1]); }
+    }
+    return;
+  }
   let o;
   try { o = JSON.parse(line); } catch { return; }
   if (!o || o.isSidechain) return;
@@ -83,7 +140,7 @@ function add(c, line) {
     for (const b of blocks) {
       if (b?.type !== "tool_result") continue;
       const tool = c.tools.get(b.tool_use_id);
-      if (tool) { tool.state = b.is_error ? "failed" : "ok"; c.tools.delete(b.tool_use_id); }
+      if (tool) { tool.state = b.is_error ? "failed" : "ok"; tool.out = resultOf(b); c.tools.delete(b.tool_use_id); }
     }
     if (o.isMeta || o.isCompactSummary) return;
     const text = (typeof m.content === "string" ? m.content : blocks.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n")).trim();
@@ -96,7 +153,14 @@ function add(c, line) {
     if (b?.type === "text" && b.text?.trim()) push({ kind: "say", text: clip(b.text.trim()) });
     else if (b?.type === "tool_use") {
       const d = doingOf(b.name, b.input);
-      const tool = { id: b.id, text: d.text, kind: d.kind, state: "out", file: d.kind === "edit" ? baseName(b.input?.file_path ?? b.input?.notebook_path) : null };
+      const path = b.input?.file_path ?? b.input?.notebook_path ?? null;
+      const detail = detailOf(b.name, b.input ?? {});
+      const tool = {
+        id: b.id, name: b.name, text: d.text, kind: d.kind, state: "out", detail, out: null,
+        path: path ? String(path).split("\\").join("/") : null, file: d.kind === "edit" ? baseName(path) : null,
+        add: d.kind === "edit" ? (detail.edits ?? []).reduce((n, e) => n + linesOf(e.new), 0) + linesOf(detail.content) : 0,
+        del: d.kind === "edit" ? (detail.edits ?? []).reduce((n, e) => n + linesOf(e.old), 0) : 0,
+      };
       c.tools.set(b.id, tool);
       if (b.name === "TodoWrite" && Array.isArray(b.input?.todos)) c.todos = b.input.todos.map((x) => ({ text: String(x?.content ?? ""), state: x?.status ?? "pending" })).filter((x) => x.text);
       const last = c.items[c.items.length - 1];
@@ -104,6 +168,18 @@ function add(c, line) {
       else push({ kind: "tools", list: [tool] });
     }
   }
+}
+
+/** Where the part of a log to parse starts: back from its end by TAIL characters of ordinary
+ *  lines. The long ones (pictures it read) don't count, or a few screenshots would be all of it. */
+function tailStart(text, end) {
+  let at = end, kept = 0;
+  while (at > 0 && kept < TAIL) {
+    const prev = text.lastIndexOf("\n", at - 2) + 1;
+    if (at - prev < BIG_LINE) kept += at - prev;
+    at = prev;
+  }
+  return at;
 }
 
 /** Reads a log on from where the last read stopped; true if it brought anything new. */
@@ -114,7 +190,7 @@ async function load(path) {
   const end = text.lastIndexOf("\n") + 1;
   if (!c || text.length < c.length) {
     // Only the end of a long log: the line that starts inside the tail's first cut is skipped.
-    const from = end > TAIL ? text.indexOf("\n", end - TAIL) + 1 : 0;
+    const from = tailStart(text, end);
     c = { length: from, cut: from > 0, items: [], tools: new Map(), todos: null, seq: 0, rev: 0 };
     logs.set(path, c);
   }
@@ -183,23 +259,30 @@ const PHRASE = {
 };
 
 /** A run of tool calls in a few words, in the order the kinds first came: "Edited 2 files,
- *  ran 3 commands". Also how many failed and the files it edited. */
+ *  ran 3 commands". Also how many failed and the files it edited (`{ name, path, add, del }`). */
 function summary(work) {
-  const counts = new Map(), files = new Set();
+  const counts = new Map(), files = new Map();
   let failed = 0, steps = 0;
   for (const item of work) {
     if (item.kind !== "tools") continue;
     for (const x of item.list) {
       steps++;
       if (x.state === "failed") failed++;
-      if (x.kind === "edit" && x.file) { files.add(x.file); if (!counts.has("edit")) counts.set("edit", 0); continue; }
+      if (x.kind === "edit" && x.file) {
+        const key = x.path ?? x.file;
+        const was = files.get(key) ?? files.set(key, { name: x.file, path: key, add: 0, del: 0 }).get(key);
+        was.add += x.add;
+        was.del += x.del;
+        if (!counts.has("edit")) counts.set("edit", 0);
+        continue;
+      }
       const kind = PHRASE[x.kind] ? x.kind : "other";
       counts.set(kind, (counts.get(kind) ?? 0) + 1);
     }
   }
   if (counts.has("edit")) counts.set("edit", files.size);
   const label = [...counts].map(([k, n]) => PHRASE[k](n)).join(", ");
-  return { label: label ? label[0].toUpperCase() + label.slice(1) : "", failed, steps, files: [...files] };
+  return { label: label ? label[0].toUpperCase() + label.slice(1) : "", failed, steps, files: [...files.values()] };
 }
 
 /** "45s", "2m 10s", "1h 5m". */
@@ -214,6 +297,27 @@ function took(ms) {
 const TOOL_MARK = { edit: "✎", run: "$", read: "▤", search: "⌕", delegate: "⇢", ask: "?", other: "•" };
 const TODO_MARK = { completed: "✓", in_progress: "▸", pending: "○" };
 const clock = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dayStart = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+const daysAgo = (ms, now) => Math.round((dayStart(now) - dayStart(ms)) / 86400000);
+const dateOf = (ms, now) => { const d = new Date(ms); return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === new Date(now).getFullYear() ? "" : `, ${d.getFullYear()}`}`; };
+/** When something was said: the time today, the weekday within a week, else the date ("14:02",
+ *  "Monday 14:02", "Dec 1 14:02"), as Synara writes it. */
+function stampOf(ms, now) {
+  const ago = daysAgo(ms, now);
+  if (ago <= 0) return clock(ms);
+  return `${ago < 7 ? WEEKDAYS[new Date(ms).getDay()] : dateOf(ms, now)} ${clock(ms)}`;
+}
+/** A day, for the line between turns: "Today", "Yesterday", "Monday, Dec 7". */
+function dayOf(ms, now) {
+  const ago = daysAgo(ms, now);
+  return ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : `${WEEKDAYS[new Date(ms).getDay()]}, ${dateOf(ms, now)}`;
+}
+/** The widest the chat's column gets, in the middle of a wide pane (Synara's 46rem). */
+const COL = 760;
+/** Changed files named under a folded turn. */
+const FILES_SHOWN = 6;
 /** A long request shows this much until you ask for the rest. */
 const ASK_LINES = 10;
 const ASK_CHARS = 600;
@@ -240,6 +344,8 @@ export default class Chat {
     this.at = 0;
     this.models = false;
     this.cwd = null;
+    /** What a click opened beside the chat: a tool call or a file. */
+    this.dock = new Dock();
     this.scroll = ScrollHandle.new();
     if (checking()) return;
     if (this.p.tab && this.p.terminal) chats.set(this.p.tab, this.p.terminal);
@@ -266,6 +372,7 @@ export default class Chat {
   close() {
     if (this.p.tab && chats.get(this.p.tab) === this.p.terminal) chats.delete(this.p.tab);
     this.input?.release();
+    this.dock.release();
   }
 
   who() {
@@ -376,12 +483,35 @@ export default class Chat {
 
   /** A small dim word to click, under a message. */
   link(t, id, label, on) {
-    return div().id(id).flex_none().text_size(11).text_color(t.dim).cursor_pointer()
-      .hover((s) => s.text_color(t.foreground))
+    return div().id(id).flex_none().px(5).py(1).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
   }
 
-  ask(t, item) {
+  /** "Copy", which says "Copied" once it has. */
+  copy(t, key, text) {
+    return this.link(t, `chat-copy-${key}`, this.copied === key ? "Copied" : "Copy", (cx) => {
+      cx.write_to_clipboard(text());
+      this.copied = key;
+      cx.notify();
+    });
+  }
+
+  /** Shows a file beside the chat (a path as the agent wrote it). */
+  openFile(path, cx, line = null) {
+    this.dock.file(resolve(path, this.cwd), cx, line);
+  }
+
+  /** A link in its words: a file it named opens beside the chat, anything else as links do. */
+  follow(url, cx) {
+    if (!url.startsWith(FILE_LINK)) return cx.open_url(url);
+    const [path, line] = decodeURIComponent(url.slice(FILE_LINK.length)).split("#");
+    this.openFile(path, cx, line ? Number(line) : null);
+  }
+
+  /** What you asked: a bubble on the right (four fifths of the column at most), and under it
+   *  when, and Copy. */
+  ask(t, item, now) {
     let lines = item.text.split("\n");
     const long = lines.length > ASK_LINES + 2 || item.text.length > ASK_CHARS + 200;
     const whole = this.whole.has(item.n);
@@ -391,74 +521,109 @@ export default class Chat {
       lines = lines.map((l) => { const part = l.slice(0, Math.max(0, room)); room -= l.length; return part; }).filter((l, k) => k === 0 || l);
       lines[lines.length - 1] += "…";
     }
-    const note = item.pending ? (item.queued ? "Queued until it finishes" : "Sending…") : item.at ? clock(item.at) : null;
-    return h_flex().id(`chat-ask-${item.n}`).w_full().flex_none().justify_end().pl(64).pt(14)
-      .child(v_flex().min_w(0).px(12).py(8).rounded(12).bg(alpha(t.accent, 0.16)).text_color(t.foreground)
+    const note = item.pending ? (item.queued ? "Queued until it finishes" : "Sending…") : item.at ? stampOf(item.at, now) : null;
+    return v_flex().id(`chat-ask-${item.n}`).w_full().flex_none().items_end().pt(18).gap(3)
+      .child(v_flex().min_w(0).max_w_4_5().px(14).py(9).rounded(14).bg(alpha(t.foreground, 0.07)).text_color(t.foreground)
         .when(Boolean(item.pending), (e) => e.opacity(0.75))
-        .children(lines.map((l) => div().min_h(8).child(l)))
-        .child(h_flex().pt(2).gap(10).items_center()
-          .when(Boolean(note), (e) => e.child(div().text_size(10.5).text_color(t.dim).child(note)))
-          .when(long, (e) => e.child(this.link(t, `chat-ask-more-${item.n}`, whole ? "Show less" : "Show all", (cx) => {
-            if (whole) this.whole.delete(item.n); else this.whole.add(item.n);
-            cx.notify();
-          })))));
+        .children(lines.map((l) => div().min_h(8).child(l))))
+      .child(h_flex().gap(4).items_center()
+        .when(Boolean(note), (e) => e.child(div().pr(4).text_size(10.5).text_color(t.dim).child(note)))
+        .when(long, (e) => e.child(this.link(t, `chat-ask-more-${item.n}`, whole ? "Show less" : "Show all", (cx) => {
+          if (whole) this.whole.delete(item.n); else this.whole.add(item.n);
+          cx.notify();
+        })))
+        .when(!item.pending, (e) => e.child(this.copy(t, `ask-${item.n}`, () => item.text))));
   }
 
   say(t, item, face) {
-    return h_flex().id(`chat-say-${item.n}`).w_full().flex_none().gap(10).items_start().pr(32).pt(10)
+    item.md ??= linked(item.text);
+    return h_flex().id(`chat-say-${item.n}`).w_full().flex_none().gap(10).items_start().pt(10)
       .child(div().w(24).flex_none().children(face ? [face] : []))
-      .child(div().flex_1().min_w(0).text_color(t.foreground).child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.text).selectable(true)));
+      .child(div().flex_1().min_w(0).text_color(t.foreground)
+        .child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md).selectable(true).on_link_click((url, cx) => this.follow(url, cx))));
+  }
+
+  /** One tool call: a line to click for the whole of it (dock.js). */
+  step(t, x) {
+    const lit = this.dock.open?.tool === x;
+    return h_flex().id(`chat-step-${x.id}`).h(22).flex_none().px(6).gap(7).items_center().rounded(5).cursor_pointer()
+      .when(lit, (e) => e.bg(t.hover))
+      .hover((s) => s.bg(t.hover))
+      .tooltip(x.name === "Read" && x.path ? "Show the file" : "Show the whole call")
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (x.name === "Read" && x.path) this.openFile(x.path, cx); else this.dock.tool(x, cx);
+      })
+      .child(div().w(12).flex_none().text_color(x.state === "failed" ? t.blocked : t.dim).child(x.state === "failed" ? "✕" : TOOL_MARK[x.kind] ?? "•"))
+      .child(div().flex_1().min_w(0).truncate().text_color(x.state === "out" || lit ? t.muted : t.dim).child(x.kind === "run" && x.text.startsWith("$ ") ? x.text.slice(2) : x.text))
+      .when(x.add > 0, (e) => e.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
+      .when(x.del > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)));
   }
 
   /** A run of tool calls, a dim line each: the last few while it works, all once you open the turn. */
   tools(t, item, all) {
     const shown = all ? item.list : item.list.slice(-4);
     const more = item.list.length - shown.length;
-    return v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(34).pr(32).pt(6).gap(2).text_size(11.5).text_color(t.dim)
-      .when(more > 0, (e) => e.child(div().child(summary([{ kind: "tools", list: item.list.slice(0, more) }]).label)))
-      .children(shown.map((x) => h_flex().gap(7).items_center()
-        .child(div().w(12).flex_none().text_color(x.state === "failed" ? t.blocked : t.dim).child(x.state === "failed" ? "✕" : TOOL_MARK[x.kind] ?? "•"))
-        .child(div().flex_1().min_w(0).truncate().when(x.state === "out", (d) => d.text_color(t.muted)).child(x.kind === "run" && x.text.startsWith("$ ") ? x.text.slice(2) : x.text))));
+    return v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(28).pt(6).gap(1).text_size(11.5).text_color(t.dim)
+      .when(more > 0, (e) => e.child(div().pl(6).pb(2).child(summary([{ kind: "tools", list: item.list.slice(0, more) }]).label)))
+      .children(shown.map((x) => this.step(t, x)));
   }
 
-  /** A finished turn's work folded into a line: how long it took and what it did. A click unfolds it. */
+  /** A finished turn's work folded into a line: how long it took and what it did (a click
+   *  unfolds it), and under it the files it changed, each to open. */
   folded(t, turn, open, cx) {
     const sum = summary(turn.work);
-    const files = sum.files.slice(0, 3).join(", ") + (sum.files.length > 3 ? ` and ${sum.files.length - 3} more` : "");
-    return v_flex().id(`chat-fold-${turn.key}`).w_full().flex_none().pl(34).pr(32).pt(10).gap(1).text_size(11.5).cursor_pointer()
-      .tooltip(open ? "Hide the steps" : "Show every step of this turn")
-      .on_click((_e, cx) => { cx.stop_propagation(); this.opened.set(turn.key, !open); cx.notify(); })
-      .child(h_flex().gap(6).items_center().text_color(t.muted)
-        .child(div().flex_none().child(turn.ms ? `Worked for ${took(turn.ms)}` : `${sum.steps} ${sum.steps === 1 ? "step" : "steps"}`))
-        .child(div().flex_none().text_color(t.dim).child(open ? "⌄" : "›"))
-        .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08))))
-      .when(!open && Boolean(sum.label), (e) => e.child(h_flex().gap(8).text_color(t.dim)
-        .child(div().min_w(0).truncate().child(sum.label))
-        .when(sum.failed > 0, (f) => f.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`)))))
-      .when(!open && Boolean(files), (e) => e.child(div().truncate().text_color(t.dim).child(`✎ ${files}`)));
+    const files = sum.files.slice(0, FILES_SHOWN);
+    return v_flex().id(`chat-fold-${turn.key}`).w_full().flex_none().pl(34).pt(10).gap(2).text_size(11.5)
+      .child(v_flex().id(`chat-fold-head-${turn.key}`).gap(1).cursor_pointer()
+        .tooltip(open ? "Hide the steps" : "Show every step of this turn")
+        .on_click((_e, cx) => { cx.stop_propagation(); this.opened.set(turn.key, !open); cx.notify(); })
+        .child(h_flex().gap(6).items_center().text_color(t.muted)
+          .child(div().flex_none().child(turn.ms ? `Worked for ${took(turn.ms)}` : `${sum.steps} ${sum.steps === 1 ? "step" : "steps"}`))
+          .child(div().flex_none().text_color(t.dim).child(open ? "⌄" : "›"))
+          .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08))))
+        .when(!open && Boolean(sum.label), (e) => e.child(h_flex().gap(8).text_color(t.dim)
+          .child(div().min_w(0).truncate().child(sum.label))
+          .when(sum.failed > 0, (f) => f.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`))))))
+      .when(!open && files.length > 0, (e) => e.child(h_flex().flex_wrap().gap(4).pt(2).ml(-6)
+        .children(files.map((x, i) => h_flex().id(`chat-file-${turn.key}-${i}`).h(22).flex_none().px(6).gap(5).items_center().rounded(5)
+          .border_1().border_color(alpha(t.foreground, 0.1)).cursor_pointer().hover((s) => s.bg(t.hover))
+          .tooltip(`Show ${x.path}`)
+          .on_click((_e, cx) => { cx.stop_propagation(); this.openFile(x.path, cx); })
+          .child(div().flex_none().text_color(t.dim).child("✎"))
+          .child(div().max_w(220).truncate().text_color(t.muted).child(x.name))
+          .when(x.add > 0, (c) => c.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
+          .when(x.del > 0, (c) => c.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)))))
+        .when(sum.files.length > files.length, (r) => r.child(div().px(6).text_color(t.dim).child(`and ${sum.files.length - files.length} more`)))));
   }
 
   /** A turn's rows. `live`: it is still going, so its work stays in view. */
-  turn(t, turn, live, face, cx) {
+  turn(t, turn, live, face, now) {
     const rows = [];
-    if (turn.ask) rows.push(this.ask(t, turn.ask));
+    if (turn.ask) rows.push(this.ask(t, turn.ask, now));
     const fold = !live && turn.work.some((x) => x.kind === "tools");
     const open = fold ? this.opened.get(turn.key) === true : true;
-    if (fold) rows.push(this.folded(t, turn, open, cx));
+    if (fold) rows.push(this.folded(t, turn, open));
     let said = false;
     const words = (item) => { const el = this.say(t, item, said ? null : face()); said = true; return el; };
     if (open) for (const item of turn.work) rows.push(item.kind === "tools" ? this.tools(t, item, fold) : words(item));
     for (const item of turn.final) rows.push(words(item));
-    // The answer, to paste elsewhere.
+    // Under the answer: Copy, and when it was said.
     if (!live && turn.final.length) {
-      rows.push(h_flex().id(`chat-acts-${turn.key}`).w_full().flex_none().pl(34).pt(4)
-        .child(this.link(t, `chat-copy-${turn.key}`, this.copied === turn.key ? "Copied" : "Copy", (cx) => {
-          cx.write_to_clipboard(turn.final.map((x) => x.text).join("\n\n"));
-          this.copied = turn.key;
-          cx.notify();
-        })));
+      const at = turn.final[turn.final.length - 1].at;
+      rows.push(h_flex().id(`chat-acts-${turn.key}`).w_full().flex_none().pl(29).pt(2).gap(4).items_center()
+        .child(this.copy(t, `say-${turn.key}`, () => turn.final.map((x) => x.text).join("\n\n")))
+        .when(Boolean(at), (e) => e.child(div().pl(4).text_size(10.5).text_color(t.dim).child(stampOf(at, now)))));
     }
     return rows;
+  }
+
+  /** A line between turns of different days: "Yesterday", "Monday, Dec 7". */
+  day(t, at, now) {
+    return h_flex().id(`chat-day-${at}`).w_full().flex_none().pt(18).gap(10).items_center().text_size(11).text_color(t.dim)
+      .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)))
+      .child(div().flex_none().child(dayOf(at, now)))
+      .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)));
   }
 
   /** The to-do list it keeps, while something on it is left: above the box, as it goes. */
@@ -529,7 +694,16 @@ export default class Chat {
     if (!reader && (status === "working" || status === "blocked")) {
       for (let k = turns.length - 1; k >= 0 && going < 0; k--) if (!turns[k].ask?.pending) going = k;
     }
-    const rows = turns.slice(from).flatMap((turn, k) => this.turn(t, turn, from + k === going, face, cx));
+    // A line where the day changes, so a time alone says enough.
+    const nowMs = Date.now();
+    let day = null;
+    const rows = turns.slice(from).flatMap((turn, k) => {
+      const at = turn.ask?.at ?? turn.body[0]?.at ?? null;
+      const mark = at && dayStart(at) !== day ? [this.day(t, at, nowMs)] : [];
+      if (at) day = dayStart(at);
+      return [...mark, ...this.turn(t, turn, from + k === going, face, nowMs)];
+    }).map((r) => r.max_w(COL));
+    const dock = this.dock.render(t, cx, (path, cx) => this.openFile(path, cx));
     // New messages keep the end in view, unless you scrolled up to read.
     const rev = c?.rev ?? -1;
     const off = this.scroll.offset(), view = this.scroll.viewport_size(), all = this.scroll.content_size();
@@ -548,8 +722,9 @@ export default class Chat {
     const at = Math.min(this.at, Math.max(0, offered.length - 1));
     const first = Math.max(0, Math.min(at - CMD_ROWS + 2, offered.length - CMD_ROWS));
 
-    return v_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(13)
+    return h_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(13)
       .when(!reader, (e) => e.on_drop((ev, cx) => this.attach(ev.paths, cx)))
+      .child(v_flex().id("chat-main").flex_1().min_w(0).h_full()
       // A reader window brings its own bar (a pane has the pane header).
       .when(reader, (e) => e.child(h_flex().h(36).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(title))
@@ -557,9 +732,9 @@ export default class Chat {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => this.leave()).child("Close"))))
-      .child(v_flex().id("chat-list").flex_1().min_h(0).px(16).overflow_y_scrollbar().track_scroll(this.scroll)
+      .child(v_flex().id("chat-list").flex_1().min_h(0).px(20).items_center().overflow_y_scrollbar().track_scroll(this.scroll)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().id("chat-top").flex_none().pt(10).text_size(11.5).text_color(t.dim)
+        .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(11.5).text_color(t.dim)
           .when(from > 0, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => { this.show += PAGE; cx.notify(); }).child("Show earlier"))
           .when(from === 0 && Boolean(c?.cut), (e) => e.child(reader ? "Earlier messages aren't shown." : "Earlier messages are in the terminal."))
@@ -567,9 +742,9 @@ export default class Chat {
           .when(Boolean(c) && !items.length, (e) => e.child("Nothing said yet.")))
         .children(rows)
         // What it is doing now, as the desk's tooltip says it.
-        .child(h_flex().id("chat-now").flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(11.5).text_color(t.dim)
+        .child(h_flex().id("chat-now").w_full().max_w(COL).flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(11.5).text_color(t.dim)
           .when(status === "working", (e) => e.child(lamp(t, "working", 6)).child(now ?? "Working…"))))
-      .when(!reader, (e) => e.child(v_flex().flex_none().px(16).pb(12).gap(6)
+      .when(!reader, (e) => e.child(h_flex().flex_none().px(20).pb(12).justify_center().child(v_flex().w_full().max_w(COL).gap(6)
         .when(Boolean(todo), (b) => b.child(this.todos(t, todo)))
         .when(blocked, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(12).text_color(t.blocked)
           .child(lamp(t, "blocked", 6))
@@ -609,6 +784,7 @@ export default class Chat {
           .child(this.key(t, "chat-model", `${who?.model ? modelName(who.model) : "Model"} ⌄`, "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
           .child(div().id("chat-send").flex_none().px(8).py(3).rounded(6).text_size(11.5).font_medium()
             .text_color(this.sending ? t.dim : t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
-            .on_click((_e, cx) => this.send(cx)).child(this.sending ? "Sending…" : "Send ⏎")))));
+            .on_click((_e, cx) => this.send(cx)).child(this.sending ? "Sending…" : "Send ⏎")))))))
+      .children(dock ? [dock] : []);
   }
 }

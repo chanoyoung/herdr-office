@@ -352,6 +352,26 @@ status bar names who has waited longest for you and counts today's tokens.
   an Effort row (low to max, `/effort <level>`), Fable, Opus, Sonnet, Haiku, Default
   (`/model <alias>`) and "More…" (bare `/model`, then the terminal). All of it goes
   through the same `hc send`; a command sent leaves no pending bubble.
+  Layout, after Synara: the transcript and the box keep to a 760 px column in the middle
+  (the scroll area centers its rows, each `max_w(760)`). Your bubble is grey
+  (`foreground` 7%), four fifths of the column at most, with its time and "Copy" under it
+  and outside it; the answer has "Copy" and its time under it. Times are the clock today,
+  "Monday 14:02" within a week, else "Dec 1 14:02"; a hairline row names the day
+  ("Today", "Yesterday", "Monday, Dec 7") where it changes between turns.
+  A tool call is a 22 px row to click (an edit's "+12 −3" at its end, counted from the
+  lines of its old and new text); a folded turn lists its changed files as chips with the
+  same counts. A click opens the dock (`dock.js`), the right half of the pane (760 px at
+  most): a tool call's command, each edit's Before (red) and After (green), what a Write
+  wrote, other tools' input as JSON, and the result, each a fenced `TextView.markdown`
+  with its own Copy (inputs and results are kept to 4000 characters); or a file, read-only
+  in an `Editor` as the Files panel shows one (`readTextFile`, so 1 MiB at most). A Read
+  row and the dock's "Open file" open the file. File names the agent writes in backticks
+  (`room.js`, `src/a.ts:12`: a known extension or a slash) become links
+  (`https://office.invalid/file/<path>`), and `on_link_click` opens those in the dock and
+  hands other URLs to `cx.open_url`. Relative paths are taken from the pane's cwd.
+  A log's tail is measured in ordinary lines: a tool result over 200 000 characters (a
+  picture it read) isn't parsed, only its `tool_use_id`s are taken, and it doesn't count
+  toward the 1.5 MB (a few screenshots would otherwise be the whole tail).
   With `{ role: "chat", log, title }` and no terminal it is a read-only window (720×620,
   key `office-reader`) with its own title bar and Close.
 - Past sessions (`sessions.js`, props `{ role: "sessions", space, folder, name }`, a 600 px

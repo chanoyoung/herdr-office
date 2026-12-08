@@ -77,7 +77,11 @@ glance who is busy, who is waiting for you and who is done.
   calls as they come, and its to-do list sits above the box. The box has "+" to add
   files (or drop them on the chat: they go in as "@path"), "/" for Claude Code's commands
   (typing "/" lists them too, your own commands and skills first) and the model's name to
-  switch model or effort. Permission prompts and menus are still answered in the
+  switch model or effort. The chat keeps to a
+  column in the middle of a wide pane, with a line where the day changes and a time and
+  "Copy" under each message. Click a tool call for the whole of it beside the chat (the
+  command and its output, an edit's before and after), and a changed file or a file the
+  agent names to read it there. Permission prompts and menus are still answered in the
   terminal; the chat says when one waits. It is drawn from Claude Code's own session log,
   so other agents have no chat, and words said in the middle of a long turn can show late.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
