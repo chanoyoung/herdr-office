@@ -356,9 +356,10 @@ status bar names who has waited longest for you and counts today's tokens.
   an Effort row (low to max, `/effort <level>`), Fable, Opus, Sonnet, Haiku, Default
   (`/model <alias>`) and "More…" (bare `/model`, then the terminal). All of it goes
   through the same `hc send`; a command sent leaves no pending bubble.
-  Layout, after Synara: the transcript and the box keep to an 820 px column at the
-  left, 24 px in (each row `max_w(820)`; it was centered first, and the user asked for the
-  left). Your bubble is grey, its text a
+  Layout, after Synara: the transcript and the box keep to a 960 px column toward the
+  left (each row `max_w(960)`): of the room left over, a third is the left padding and the
+  rest stays at the right, never under 24 px (`padOf`, from `on_size_change`). It was
+  centered first, which sat far from the desks, then hard left, which left the right empty. Your bubble is grey, its text a
   selectable `TextView.html` (escaped, lines joined with `<br>`: not read as Markdown),
   (`foreground` 7%), four fifths of the column at most, with its time and "Copy" under it
   and outside it; the answer has "Copy" and its time under it. Times are the clock today,

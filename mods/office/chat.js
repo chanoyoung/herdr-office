@@ -14,7 +14,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
-import { theme, props, run, hc, home, panes, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, window as appWindow } from "herdr";
+import { theme, props, run, hc, home, panes, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName } from "./tokens.js";
@@ -433,7 +433,9 @@ function dayOf(ms, now) {
   return ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : `${WEEKDAYS[new Date(ms).getDay()]}, ${dateOf(ms, now)}`;
 }
 /** The widest the chat's column gets, in the middle of a wide pane (Synara's 46rem). */
-const COL = 820;
+const COL = 960;
+// Room left over goes one part to the left of the column and two to its right: hard against the left edge the right looked empty, centred it sat far from the desks.
+const padOf = (w) => Math.max(24, Math.round((w - COL) / 3));
 /** Changed files named under a folded turn. */
 const FILES_SHOWN = 6;
 /** A line of plain text as HTML: its signs as they are, its indent kept. */
@@ -985,9 +987,11 @@ export default class Chat {
     const at = Math.min(this.at, Math.max(0, offered.length - 1));
     const first = Math.max(0, Math.min(at - CMD_ROWS + 2, offered.length - CMD_ROWS));
 
+    const pad = padOf(this.wide ?? 0);
     return h_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(13)
       .when(!reader, (e) => e.on_drop((ev, cx) => this.attach(ev.paths, cx)))
       .child(v_flex().id("chat-main").flex_1().min_w(0).h_full()
+      .on_size_change((size, cx) => { const w = size.width / (Number(settings()?.zoom) || 1); const moved = padOf(w) !== padOf(this.wide ?? 0); this.wide = w; if (moved) cx.notify(); })
       // The agent's pane header, as over its terminal.
       .when(Boolean(this.head) && Boolean(who), (e) => { this.head.p = { pane: who.pane }; return e.child(div().h(30).w_full().flex_none().child(this.head.render())); })
       // A reader window brings its own bar.
@@ -997,7 +1001,7 @@ export default class Chat {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => this.leave()).child("Close"))))
-      .child(v_flex().id("chat-list").flex_1().min_h(0).px(24).items_start().overflow_y_scrollbar().track_scroll(this.scroll)
+      .child(v_flex().id("chat-list").flex_1().min_h(0).pl(pad).pr(24).items_start().overflow_y_scrollbar().track_scroll(this.scroll)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(11.5).text_color(t.dim)
           .when(from > 0 || more, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
@@ -1019,7 +1023,7 @@ export default class Chat {
         // What it is doing now, as the desk's tooltip says it.
         .child(h_flex().id("chat-now").w_full().max_w(COL).flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(11.5).text_color(t.dim)
           .when(status === "working", (e) => e.child(lamp(t, "working", 6)).child(now ?? "Working…"))))
-      .when(!reader, (e) => e.child(h_flex().flex_none().px(24).pb(12).justify_start().child(v_flex().w_full().max_w(COL).gap(6)
+      .when(!reader, (e) => e.child(h_flex().flex_none().pl(pad).pr(24).pb(12).justify_start().child(v_flex().w_full().max_w(COL).gap(6)
         .when(Boolean(todo), (b) => b.child(this.todos(t, todo)))
         .when(Boolean(dialog), (b) => b.child(this.asked(t, dialog, now)))
         .when(blocked && !dialog, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(12).text_color(t.blocked)
