@@ -2,7 +2,7 @@
 //   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague (and send it back
 //           from the boss's office, seen there)
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
-//   room    a space: hire, new tab, worktrees (git rooms), rename, close (going there and
+//   room    a space: hire, new tab, past sessions (sessions.js), worktrees (git rooms), rename, close (going there and
 //           folding are the plate's and the door's clicks)
 //   hire    start an installed agent in a room (knownAgents)
 //   theme   which cast sits at the desks; fold or unfold every room (from the brand bar, with
@@ -84,6 +84,8 @@ export default class Menu {
         return [
           ["Hire an agent…", () => this.hire(p.space, p.machine)],
           ["New tab", () => run("tab.new", { space: p.space, ...inFolder(p.space) })],
+          // What Claude Code remembers of this folder (sessions.js): this computer's only.
+          ...(p.machine ? [] : [["Past sessions…", () => openSessions(p.space, p.name)]]),
           // A git room can branch off into a worktree room of its own (Herdr's worktree dialog).
           ...(p.git ? [
             ["New worktree…", () => worktree(p.space, "new"), { rule: true }],
@@ -109,11 +111,12 @@ export default class Menu {
       case "hire": {
         // A plain terminal first (on top, so a long list never scrolls it away), then the agents.
         const shell = ["Terminal", () => run("tab.new", { space: p.space, ...inFolder(p.space) }), { icon: { icon: "icons/shell.svg", tint: true } }];
-        if (this.known === null) return [shell, ["Looking for agents…", null, { dim: true, rule: true }]];
-        if (this.error) return [shell, [`Couldn't list agents: ${this.error}`, null, { dim: true, rule: true }]];
+        const past = p.machine ? [] : [["Resume a session…", () => openSessions(p.space), { icon: { icon: "icons/claude.svg", tint: false } }]];
+        if (this.known === null) return [shell, ...past, ["Looking for agents…", null, { dim: true, rule: true }]];
+        if (this.error) return [shell, ...past, [`Couldn't list agents: ${this.error}`, null, { dim: true, rule: true }]];
         const list = this.known.filter((a) => a.installed);
-        if (!list.length) return [shell, ["No agents installed here", null, { dim: true, rule: true }]];
-        return [shell, ...list.map((a, i) => [a.name, () => run("tab.new", { space: p.space, ...inFolder(p.space), argv: a.run }), { icon: a, rule: i === 0 }])];
+        if (!list.length) return [shell, ...past, ["No agents installed here", null, { dim: true, rule: true }]];
+        return [shell, ...past, ...list.map((a, i) => [a.name, () => run("tab.new", { space: p.space, ...inFolder(p.space), argv: a.run }), { icon: a, rule: i === 0 }])];
       }
       default:
         return [];
@@ -159,7 +162,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 4 + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 7, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
+const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 4 + (p.machine ? 0 : 1) + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 8, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */
@@ -177,4 +180,10 @@ export function openWindow() {
 /** Go to a desk (find.js): every desk by the name its room gives it, who waits on you first. */
 export function openFind() {
   return openOverlay({ mod: "office", kind: "dialog", width: 600, props: { role: "find" } });
+}
+
+/** Past sessions (sessions.js): the Claude Code sessions held in a room's folder, to resume or read. */
+export function openSessions(space, name = null) {
+  const s = spaces().find((x) => x.id === space);
+  return openOverlay({ mod: "office", kind: "dialog", width: 600, props: { role: "sessions", space, folder: places(spaces()).get(space) || null, name: name ?? s?.name ?? "" } });
 }
