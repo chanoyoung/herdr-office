@@ -7,7 +7,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { run, theme, props, closeOverlay, panes, checking } from "herdr";
-import { snapshot, stamp, queue, visit, duration, sinceOf, topStatus, deskName } from "./data.js";
+import { snapshot, stamp, queue, visit, duration, sinceOf, topStatus, deskName, goTo } from "./data.js";
 import { meter } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
@@ -53,7 +53,7 @@ export default class Find {
     this.close();
     if (DEMO) return;
     if (r.kind === "wait") visit(r.x);
-    else if (r.kind === "desk") run("pane.focus", { pane: r.person.pane });
+    else if (r.kind === "desk") goTo(r.person);
     else if (r.kind === "tab") run("tab.select", { id: r.tab.id });
   }
 

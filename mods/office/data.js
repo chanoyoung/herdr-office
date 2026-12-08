@@ -4,7 +4,7 @@
 // the agent started (`hc run`) or helpers it runs inside itself (Claude Code's Task
 // tool), which its terminal lists in `records` while they work.
 
-import { agents, spaces, terminals, machines, shared, setShared, focused, run } from "herdr";
+import { agents, spaces, terminals, machines, shared, setShared, focused, run, panes } from "herdr";
 import { DEMO, demoSpaces, demoAgents, demoTerminals } from "./demo.js";
 import { keyOf } from "./tokens.js";
 import { backAfter } from "./options.js";
@@ -200,7 +200,15 @@ export function targets(people, status) {
  *  boss's office couldn't be clicked), else its agent's pane. */
 export function visit(x) {
   if (x.helper) run("terminal.peek", { terminal: x.helper.address });
-  else run("pane.focus", { pane: x.person.pane });
+  else goTo(x.person);
+}
+
+/** Goes to an agent: to its chat while agents are read as chats (chat.js: the shared
+ *  `office.chat`, and a chat pane in its tab), else to its terminal. Focusing the terminal
+ *  under a chat would end the chat's zoom and show the terminal again. */
+export function goTo(p) {
+  const chat = shared("office.chat") ? panes().find((x) => x.mod === "office" && x.tab === p.tab) : null;
+  run("pane.focus", { pane: chat?.pane ?? p.pane });
 }
 
 /** The target after the one in focus (or the focused agent's own, else the first), so going

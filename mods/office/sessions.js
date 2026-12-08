@@ -10,7 +10,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { run, theme, props, closeOverlay, home, checking, panes } from "herdr";
 import * as fs from "fs/promises";
-import { snapshot, duration } from "./data.js";
+import { snapshot, duration, goTo } from "./data.js";
 import { meter } from "./tokens.js";
 import { samePath } from "./git.js";
 import { openReader } from "./chat.js";
@@ -70,7 +70,7 @@ export async function takeUp(space, folder) {
   if (space.machine) return run("tab.new", { space: space.id, folder });
   const last = (await past(folder).catch(() => []))[0] ?? null;
   const desk = last ? snapshot(meter()).people.find((x) => x.session === last.id) : null;
-  if (desk) return run("pane.focus", { pane: desk.pane });
+  if (desk) return goTo(desk);
   return run("tab.new", { space: space.id, folder, argv: last ? ["claude", "--resume", last.id] : ["claude"] });
 }
 
@@ -102,7 +102,7 @@ export default class Sessions {
   go(s) {
     if (!s) return;
     this.close();
-    if (s.desk) run("pane.focus", { pane: s.desk.pane });
+    if (s.desk) goTo(s.desk);
     else run("tab.new", { space: this.p.space, folder: this.p.folder, argv: ["claude", "--resume", s.id] });
   }
 

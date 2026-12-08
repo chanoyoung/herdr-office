@@ -57,7 +57,14 @@ const tried = new Map();
 /** In chat mode, opens the chat of an agent's tab that shows its terminal. From render: at
  *  most once every few seconds a tab. */
 export function keepChat(pane, tab, who) {
-  if (!chatMode() || chatPane(tab)) return;
+  if (!chatMode()) return;
+  // The terminal shows though the tab has a chat: something focused it (a toast, a key), which
+  // ended the chat's zoom. Back over it.
+  const there = chatPane(tab);
+  if (there) {
+    if (!there.zoomed && Date.now() - (tried.get(tab) ?? 0) >= 1500) { tried.set(tab, Date.now()); run("pane.zoom", { pane: there.pane }); }
+    return;
+  }
   if (held.has(tab)) { if (who.status !== "working") return; held.delete(tab); }
   if (who.status === "blocked") return;
   const now = Date.now();

@@ -394,6 +394,10 @@ status bar names who has waited longest for you and counts today's tokens.
   Chat mode is the shared boolean `office.chat`: "Chat" sets it, "Terminal" clears it.
   While it is set, the pane header of a chat-able agent whose tab has no chat pane opens
   one from render (`keepChat`: at most once in 4 s a tab, not while the agent is blocked).
+  Going to an agent (a desk, the boss's line, the search, the menus: `goTo` in `data.js`)
+  focuses its tab's chat pane rather than its terminal while the mode is on: focusing the
+  terminal under a zoomed chat shows the terminal again. Should the terminal show anyway
+  though the tab has a chat (a toast, a key), `keepChat` zooms the chat back over it.
   A chat that stepped aside itself ("Answer in terminal", a command that answers in the
   terminal) holds its tab as a terminal until the agent works again or Chat is pressed.
   "Show earlier" at the top first shows more of the parsed turns, then reads the log's

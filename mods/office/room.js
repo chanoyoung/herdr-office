@@ -11,7 +11,7 @@ import {
 } from "./art.js";
 import { WALL_H, finishOf, wallBack, flooring, doorArt } from "./decor.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
-import { topStatus, duration, toggleFold, deskName } from "./data.js";
+import { topStatus, duration, toggleFold, deskName, goTo } from "./data.js";
 import { contextFill, nowLine } from "./tokens.js";
 import { openMenu } from "./menu.js";
 import { takeUp } from "./sessions.js";
@@ -184,9 +184,9 @@ export function seat(t, s, cast, who, { live = true, intern = false, boss = null
     })
     .on_click(() => {
       if (!live) return;
-      if (!intern) run("pane.focus", { pane: who.pane });
+      if (!intern) goTo(who);
       else if (who.terminal) run("terminal.peek", { terminal: who.address });
-      else if (boss) run("pane.focus", { pane: boss.pane });
+      else if (boss) goTo(boss);
     });
 }
 
@@ -205,7 +205,7 @@ function crowd(t, s, boss, rest, { live = true, space = null } = {}) {
     .tooltip(rest.map((k) => `${k.title} (${(WORD[k.status] ?? k.status).toLowerCase()})`).join("\n"))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) menu(seatMenu(boss, space)); })
-    .on_click(() => { if (live) run("pane.focus", { pane: boss.pane }); });
+    .on_click(() => { if (live) goTo(boss); });
 }
 
 /** Items on a room's floor in order, with their widths in office units. */

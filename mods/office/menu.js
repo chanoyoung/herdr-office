@@ -12,7 +12,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay, spaces } from "herdr";
 import { CASTS } from "./buddies.js";
-import { foldAll, sendBack } from "./data.js";
+import { foldAll, sendBack, goTo } from "./data.js";
 import { places } from "./git.js";
 import { castOption } from "./options.js";
 
@@ -67,7 +67,7 @@ export default class Menu {
     switch (p.menu) {
       case "seat":
         return [
-          ["Go to agent", () => run("pane.focus", { pane: p.pane })],
+          ["Go to agent", () => goTo(p)],
           ["Peek", () => run("terminal.peek", { terminal: p.terminal })],
           [p.pinned ? "Unpin" : "Pin", () => run("terminal.pin", { terminal: p.terminal, pinned: !p.pinned })],
           ["Rename desk…", () => run("pane.rename", { pane: p.pane })],
