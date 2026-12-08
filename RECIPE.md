@@ -299,8 +299,12 @@ status bar names who has waited longest for you and counts today's tokens.
   drawer's front sits its label card (80×14, off-white, dark ink since the art's colors
   are fixed): the branch without a leading "worktree-", ↑ and ↓ in green and red, "±3"
   grey for uncommitted files. More than three put a "+N more" folder tab on top, which
-  opens Herdr's `worktree` dialog (`action: "open"`). A drawer runs
-  `space.new { folder, machine }`. With a chest in the room the props skip the cabinet.
+  opens Herdr's `worktree` dialog (`action: "open"`). A drawer takes the
+  worktree's work up in this room (`takeUp(space, folder)` in `sessions.js`; the user asked
+  for the worktree's session, not one more room): `pane.focus` on a pane of the room
+  already in that folder, else `tab.new { space, folder, argv: ["claude", "--resume",
+  <the folder's newest past session>] }` (or `pane.focus` if that session sits at a desk),
+  else `argv: ["claude"]`; on another machine a plain `tab.new { space, folder }`. With a chest in the room the props skip the cabinet.
   (It began as a strip of door chips under the floor; the user asked for furniture.)
 - Chat (`chat.js`, props `{ role: "chat", terminal, tab }`): the pane header of a Claude
   Code agent on this computer whose session is known shows a "Chat" chip. It runs

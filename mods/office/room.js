@@ -14,6 +14,7 @@ import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
 import { contextFill, nowLine } from "./tokens.js";
 import { openMenu } from "./menu.js";
+import { takeUp } from "./sessions.js";
 import { homeAfter, gaugeFrom } from "./options.js";
 
 export { WALL_H };
@@ -345,7 +346,8 @@ function dropMark(el, t, id, drag) {
 
 /** A repo's worktrees that aren't rooms yet, as a chest of drawers at the end of the room's
  *  desks: a labelled drawer each (branch, commits to push and pull, files waiting to be
- *  committed); a click opens it as a room (as Herdr's Open worktree does). The chest always
+ *  committed); a click takes its work up as a tab of this room (`takeUp`: not a room of its
+ *  own, the user asked: it is the same project). The chest always
  *  has three drawers; the ones past the worktrees stay blank. */
 /** How many worktrees get a drawer; the rest are a "+N more" on top that opens Herdr's list. */
 const SPARE_MAX = 3;
@@ -361,13 +363,13 @@ function drawers(t, s, space, all, live) {
     .children(list.map((w, i) => {
       const name = w.branch ?? String(w.path).split(/[\/]/).filter(Boolean).pop() ?? "worktree";
       const sync = [w.ahead > 0 ? `${w.ahead} to push` : null, w.behind > 0 ? `${w.behind} to pull` : null].filter(Boolean).join(", ");
-      const tip = [`Open the ${name} worktree as a room`, sync ? `Commits: ${sync}` : null,
+      const tip = [`Take up the ${name} worktree in a new tab`, "Its last session goes on, or a new one starts", sync ? `Commits: ${sync}` : null,
         w.changed > 0 ? `${w.changed} ${w.changed === 1 ? "file" : "files"} not committed` : null, w.path].filter(Boolean).join("\n");
       // The drawer's front takes the click; its label card carries the words.
       return stop(div().id(`room-spare-${space.id}-${i}`).absolute().left(8 * s).top((40 + 25 * i) * s).w(88 * s).h(23 * s).rounded(1.8 * s)
         .cursor_pointer().hover((e) => e.bg(alpha("#ffffff", 0.28)))
         .tooltip(tip)
-        .on_click((_e, cx) => { cx.stop_propagation(); if (live) run("space.new", { folder: w.path, machine: space.machine ?? "" }); })
+        .on_click((_e, cx) => { cx.stop_propagation(); if (live) takeUp(space, w.path); })
         .child(h_flex().absolute().left(4 * s).top(3 * s).w(80 * s).h(14 * s).px(4 * s).gap(3 * s).items_center().rounded(1.5 * s)
           .bg("#f4f7fb").border(1).border_color("#55677f").text_size(small).text_color(INK)
           // Agents name theirs "worktree-…": the card is too short to spend on that.

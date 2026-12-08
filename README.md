@@ -82,8 +82,10 @@ glance who is busy, who is waiting for you and who is done.
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.
 - **Worktrees wait in a chest of drawers.** A repo's worktrees that aren't open as rooms
   get a chest after the last desk of its room, a labelled drawer each with its branch,
-  commits to push and pull and how many files are uncommitted. Click a drawer to open it
-  as a room; past three, "+N more" on top lists them all.
+  commits to push and pull and how many files are uncommitted. Click a drawer to take
+  that worktree's work up in a new tab of the same room: its last Claude Code session goes
+  on, or a new one starts there. Past three, "+N more" on top lists them all (Herdr's own
+  list, which opens one as a room).
 
 ## Install
 

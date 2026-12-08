@@ -8,7 +8,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { run, theme, props, closeOverlay, home, checking } from "herdr";
+import { run, theme, props, closeOverlay, home, checking, panes } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, duration } from "./data.js";
 import { meter } from "./tokens.js";
@@ -57,6 +57,21 @@ async function past(folder) {
   const have = new Set(names);
   return [...by.values()].filter((s) => s.first && have.has(`${s.id}.jsonl`))
     .sort((a, b) => b.at - a.at).slice(0, MOST).map((s) => ({ ...s, log: `${dir}/${s.id}.jsonl` }));
+}
+
+/** Takes up the work in a folder (a worktree) as a tab of `space`, the room it is asked from:
+ *  goes to the desk already working there, else resumes the folder's last Claude Code
+ *  session, else starts one. Another machine's folder has no known sessions: a terminal there. */
+export async function takeUp(space, folder) {
+  const here = samePath(folder);
+  const tabs = new Set((space.tabs ?? []).map((x) => x.id));
+  const there = panes().find((x) => x.terminal && tabs.has(x.tab) && samePath(x.cwd) === here);
+  if (there) return run("pane.focus", { pane: there.pane });
+  if (space.machine) return run("tab.new", { space: space.id, folder });
+  const last = (await past(folder).catch(() => []))[0] ?? null;
+  const desk = last ? snapshot(meter()).people.find((x) => x.session === last.id) : null;
+  if (desk) return run("pane.focus", { pane: desk.pane });
+  return run("tab.new", { space: space.id, folder, argv: last ? ["claude", "--resume", last.id] : ["claude"] });
 }
 
 export default class Sessions {
