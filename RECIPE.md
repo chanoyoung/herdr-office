@@ -315,14 +315,26 @@ status bar names who has waited longest for you and counts today's tokens.
   folder, else any): on first open only the last 1.5 MB is parsed, later reads go on from
   the last length; it reads again when `watchFolder` on the log's folder fires, at most
   once a second and only while the window shows. User lines (not meta, not a compaction
-  summary, not starting with `<`) are bubbles on the right with their time, assistant text
-  blocks are `TextView.markdown` beside the agent's face (first of a run only), tool calls
-  one dim line each by `doingOf` (the last four of a run, "N earlier steps" above; ✕ in
-  `blocked` for a failed result). 40 items show, "Show earlier" adds 40, 400 are kept. New
+  summary, not starting with `<`) are bubbles on the right with their time (past 10 lines
+  or 600 characters cut, with "Show all"), assistant text blocks are `TextView.markdown`
+  beside the agent's face (first of a turn only), tool calls one dim line each by
+  `doingOf` (✕ in `blocked` for a failed result). The items are drawn as turns (a request
+  and all until the next; the layout follows Synara's transcript): a turn's `work` is
+  everything up to its last tool call, its `final` the text after. A finished turn folds
+  its work into a clickable line, "Worked for 2m 10s ›" (Claude Code's own
+  `system`/`turn_duration` line, else last timestamp minus the request's) with a hairline,
+  under it the calls by kind in the order they first came ("Edited 2 files, ran 3
+  commands, read 1 file", "N failed" in `blocked`) and "✎ a.js, b.js and 2 more"; open,
+  it lists every step and the words between. Under the final text a dim "Copy"
+  (`cx.write_to_clipboard`). The last turn while the agent is working or blocked is never
+  folded: its runs show their last four calls with the earlier ones summed up the same
+  way. 12 turns show, "Show earlier" adds 12, 1500 items are kept. The last `TodoWrite`
+  list, while that turn goes and something is left, is a card above the box ("2 of 5
+  done", five lines around the one in hand). New
   items scroll the end into view unless you scrolled up. Below: "Doing: …" while working,
   a `blocked` banner with "Answer in terminal" while it needs you, and an `Input` whose
   submit runs `hc send <terminal> <text>` (the sent text shows as a pending bubble until
-  the log has it; hc's first error line shows above the box).
+  the log has it, "Queued until it finishes" if it was working; hc's first error line shows above the box).
   With `{ role: "chat", log, title }` and no terminal it is a read-only window (720×620,
   key `office-reader`) with its own title bar and Close.
 - Past sessions (`sessions.js`, props `{ role: "sessions", space, folder, name }`, a 600 px

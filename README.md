@@ -70,8 +70,11 @@ glance who is busy, who is waiting for you and who is done.
   makes, opens and removes worktrees.
 - **Read an agent as a chat.** A Claude Code agent's pane header has a "Chat" switch: the
   terminal gives way to a chat of the same session (what you asked, what it said as
-  Markdown, its tool calls as short dim lines) with a box that types into the terminal for
-  you. "Terminal" switches back. Permission prompts and menus are still answered in the
+  Markdown) with a box that types into the terminal for
+  you. "Terminal" switches back. A finished turn folds its
+  steps into one line ("Worked for 2m", "Edited 2 files, ran 3 commands", the files it
+  touched) that opens on a click, so you read the answers; the turn in hand shows its tool
+  calls as they come, and its to-do list sits above the box. Permission prompts and menus are still answered in the
   terminal; the chat says when one waits. It is drawn from Claude Code's own session log,
   so other agents have no chat, and words said in the middle of a long turn can show late.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held

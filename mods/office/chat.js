@@ -2,7 +2,8 @@
 // title } to read a past session). It is a mod pane split off the agent's own pane and zoomed
 // over it (pane.js's Chat button; closing it shows the terminal again), drawn from Claude
 // Code's own log of the session: what you asked, what it said (Markdown), and its tool calls
-// as short dim lines. The box below pastes into the terminal and presses Enter (`hc send`);
+// as short dim lines, a finished turn folded into one line (the turn layout follows Synara's
+// transcript). The box below pastes into the terminal and presses Enter (`hc send`);
 // anything the program asks in its own dialogs (permissions, menus) is answered in the terminal.
 //
 // A log is read whole (the app has no partial read) but only its end is parsed, and on from
@@ -22,9 +23,9 @@ import { lamp } from "./tabs.js";
 
 /** How much of a log's end is parsed when it is first opened. */
 const TAIL = 1500000;
-/** Messages kept from a log, and drawn at first (Show earlier adds as many). */
-const KEEP = 400;
-const PAGE = 40;
+/** Messages kept from a log, and turns drawn at first (Show earlier adds as many). */
+const KEEP = 1500;
+const PAGE = 12;
 const TEXT_MAX = 6000;
 const RELOAD_EVERY = 1000;
 
@@ -51,19 +52,31 @@ export function openReader(log, title) {
 }
 
 const clip = (s) => (s.length > TEXT_MAX ? `${s.slice(0, TEXT_MAX)}…` : s);
+const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 
-/** One parsed log: { length (read so far), items, tools (id → its item, awaiting a result) }.
- *  Items: { kind: "ask", text, at } (yours), { kind: "say", text } (its words),
- *  { kind: "tools", list: [{ id, text, kind, state: "out" | "ok" | "failed" }] }. */
+/** One parsed log: { length (read so far), items, tools (id → its item, awaiting a result),
+ *  todos (the last to-do list it wrote), seq }.
+ *  Items, each with `n` (its number in the log, for element ids) and `at` (ms or null):
+ *  { kind: "ask", text } (yours), { kind: "say", text } (its words),
+ *  { kind: "tools", list: [{ id, text, kind, file, state: "out" | "ok" | "failed" }] },
+ *  { kind: "done", ms } (Claude Code's own note of how long the turn took). */
 const logs = new Map();
 
 function add(c, line) {
   if (!line || line.startsWith('{"type":"api-request-blob"') || line.includes('"isSidechain":true')) return;
-  if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
+  const took = line.includes('"subtype":"turn_duration"');
+  if (!took && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
   let o;
   try { o = JSON.parse(line); } catch { return; }
-  const m = o?.message;
-  if (!m || o.isSidechain) return;
+  if (!o || o.isSidechain) return;
+  const at = Date.parse(o.timestamp) || null;
+  const push = (item) => c.items.push({ ...item, at, n: c.seq++ });
+  if (o.type === "system") {
+    if (o.subtype === "turn_duration" && o.durationMs > 0) push({ kind: "done", ms: o.durationMs });
+    return;
+  }
+  const m = o.message;
+  if (!m) return;
   if (o.type === "user") {
     const blocks = Array.isArray(m.content) ? m.content : [];
     for (const b of blocks) {
@@ -74,19 +87,20 @@ function add(c, line) {
     if (o.isMeta || o.isCompactSummary) return;
     const text = (typeof m.content === "string" ? m.content : blocks.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n")).trim();
     if (!text || text.startsWith("<")) return;
-    c.items.push({ kind: "ask", text: clip(text), at: Date.parse(o.timestamp) || null });
+    push({ kind: "ask", text: clip(text) });
     return;
   }
   if (o.type !== "assistant" || !Array.isArray(m.content)) return;
   for (const b of m.content) {
-    if (b?.type === "text" && b.text?.trim()) c.items.push({ kind: "say", text: clip(b.text.trim()) });
+    if (b?.type === "text" && b.text?.trim()) push({ kind: "say", text: clip(b.text.trim()) });
     else if (b?.type === "tool_use") {
       const d = doingOf(b.name, b.input);
-      const tool = { id: b.id, text: d.text, kind: d.kind, state: "out" };
+      const tool = { id: b.id, text: d.text, kind: d.kind, state: "out", file: d.kind === "edit" ? baseName(b.input?.file_path ?? b.input?.notebook_path) : null };
       c.tools.set(b.id, tool);
+      if (b.name === "TodoWrite" && Array.isArray(b.input?.todos)) c.todos = b.input.todos.map((x) => ({ text: String(x?.content ?? ""), state: x?.status ?? "pending" })).filter((x) => x.text);
       const last = c.items[c.items.length - 1];
       if (last?.kind === "tools") last.list.push(tool);
-      else c.items.push({ kind: "tools", list: [tool] });
+      else push({ kind: "tools", list: [tool] });
     }
   }
 }
@@ -100,16 +114,16 @@ async function load(path) {
   if (!c || text.length < c.length) {
     // Only the end of a long log: the line that starts inside the tail's first cut is skipped.
     const from = end > TAIL ? text.indexOf("\n", end - TAIL) + 1 : 0;
-    c = { length: from, cut: from > 0, items: [], tools: new Map(), rev: 0 };
+    c = { length: from, cut: from > 0, items: [], tools: new Map(), todos: null, seq: 0, rev: 0 };
     logs.set(path, c);
   }
   if (end <= c.length) return false;
-  const before = c.items.length;
+  const before = c.seq;
   const states = [...c.tools.values()].map((x) => x.state).join();
   for (const line of text.slice(c.length, end).split("\n")) add(c, line);
   c.length = end;
   if (c.items.length > KEEP) { c.items.splice(0, c.items.length - KEEP); c.cut = true; }
-  const changed = c.items.length !== before || states !== [...c.tools.values()].map((x) => x.state).join();
+  const changed = c.seq !== before || states !== [...c.tools.values()].map((x) => x.state).join();
   if (changed) c.rev++;
   return changed;
 }
@@ -131,8 +145,77 @@ async function findLog(session, cwd) {
   return null;
 }
 
+/** The log as turns: what you asked (null before the first), then everything until you asked
+ *  again. `work` is what it did on the way (tool calls and the words between them), `final`
+ *  the words it ended on, `ms` how long it took. */
+function turnsOf(items) {
+  const turns = [];
+  let cur = null;
+  const open = (ask) => { cur = { ask, body: [], took: null }; turns.push(cur); };
+  for (const item of items) {
+    if (item.kind === "ask") open(item);
+    else {
+      if (!cur) open(null);
+      if (item.kind === "done") cur.took = item.ms; else cur.body.push(item);
+    }
+  }
+  for (const turn of turns) {
+    let cut = turn.body.length;
+    while (cut > 0 && turn.body[cut - 1].kind === "say") cut--;
+    turn.work = turn.body.slice(0, cut);
+    turn.final = turn.body.slice(cut);
+    const last = turn.body[turn.body.length - 1];
+    turn.ms = turn.took ?? (turn.ask?.at && last?.at ? last.at - turn.ask.at : null);
+    turn.key = turn.ask?.n ?? turn.body[0]?.n ?? -1;
+  }
+  return turns;
+}
+
+const PHRASE = {
+  edit: (n) => `edited ${n} ${n === 1 ? "file" : "files"}`,
+  run: (n) => `ran ${n} ${n === 1 ? "command" : "commands"}`,
+  read: (n) => `read ${n} ${n === 1 ? "file" : "files"}`,
+  search: (n) => `searched ${n} ${n === 1 ? "time" : "times"}`,
+  delegate: (n) => `handed off ${n} ${n === 1 ? "task" : "tasks"}`,
+  ask: (n) => `asked you ${n} ${n === 1 ? "question" : "questions"}`,
+  other: (n) => `used ${n} ${n === 1 ? "tool" : "tools"}`,
+};
+
+/** A run of tool calls in a few words, in the order the kinds first came: "Edited 2 files,
+ *  ran 3 commands". Also how many failed and the files it edited. */
+function summary(work) {
+  const counts = new Map(), files = new Set();
+  let failed = 0, steps = 0;
+  for (const item of work) {
+    if (item.kind !== "tools") continue;
+    for (const x of item.list) {
+      steps++;
+      if (x.state === "failed") failed++;
+      if (x.kind === "edit" && x.file) { files.add(x.file); if (!counts.has("edit")) counts.set("edit", 0); continue; }
+      const kind = PHRASE[x.kind] ? x.kind : "other";
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+  }
+  if (counts.has("edit")) counts.set("edit", files.size);
+  const label = [...counts].map(([k, n]) => PHRASE[k](n)).join(", ");
+  return { label: label ? label[0].toUpperCase() + label.slice(1) : "", failed, steps, files: [...files] };
+}
+
+/** "45s", "2m 10s", "1h 5m". */
+function took(ms) {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return s % 60 ? `${m}m ${s % 60}s` : `${m}m`;
+  return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)}h`;
+}
+
 const TOOL_MARK = { edit: "✎", run: "$", read: "▤", search: "⌕", delegate: "⇢", ask: "?", other: "•" };
+const TODO_MARK = { completed: "✓", in_progress: "▸", pending: "○" };
 const clock = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+/** A long request shows this much until you ask for the rest. */
+const ASK_LINES = 10;
+const ASK_CHARS = 600;
 
 export default class Chat {
   init(p, cx) {
@@ -145,6 +228,10 @@ export default class Chat {
     this.rev = -1;
     this.sent = null;
     this.error = null;
+    /** Turns whose work you opened or shut by hand (key → true/false), requests shown whole. */
+    this.opened = new Map();
+    this.whole = new Set();
+    this.copied = null;
     this.scroll = ScrollHandle.new();
     if (checking()) return;
     if (this.p.tab && this.p.terminal) chats.set(this.p.tab, this.p.terminal);
@@ -190,6 +277,8 @@ export default class Chat {
     this.path = path;
     this.show = PAGE;
     this.rev = -1;
+    this.opened.clear();
+    this.whole.clear();
     cx.notify();
   }
 
@@ -209,9 +298,11 @@ export default class Chat {
     this.sending = true;
     this.error = null;
     cx.notify();
+    // Sent while it works, Claude Code keeps the message for when the turn ends.
+    const queued = this.who()?.status === "working";
     try {
       const r = await hc(["send", this.p.terminal, text]);
-      if (r.code === 0) { this.input.set_value(""); this.sent = { text, at: Date.now() }; this.follow = true; }
+      if (r.code === 0) { this.input.set_value(""); this.sent = { text, at: Date.now(), queued }; this.follow = true; }
       else this.error = (r.stderr || r.stdout || "").trim().split(/\r?\n/)[0] || "Couldn't send it.";
     } catch (e) { this.error = String(e?.message ?? e); }
     this.sending = false;
@@ -224,28 +315,104 @@ export default class Chat {
     if (mine) run("pane.close", { pane: mine.pane });
   }
 
-  ask(t, item, i) {
-    return h_flex().id(`chat-ask-${i}`).w_full().flex_none().justify_end().pl(64).pt(10)
+  /** A small dim word to click, under a message. */
+  link(t, id, label, on) {
+    return div().id(id).flex_none().text_size(11).text_color(t.dim).cursor_pointer()
+      .hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
+  }
+
+  ask(t, item) {
+    let lines = item.text.split("\n");
+    const long = lines.length > ASK_LINES + 2 || item.text.length > ASK_CHARS + 200;
+    const whole = this.whole.has(item.n);
+    if (long && !whole) {
+      lines = lines.slice(0, ASK_LINES);
+      let room = ASK_CHARS;
+      lines = lines.map((l) => { const part = l.slice(0, Math.max(0, room)); room -= l.length; return part; }).filter((l, k) => k === 0 || l);
+      lines[lines.length - 1] += "…";
+    }
+    const note = item.pending ? (item.queued ? "Queued until it finishes" : "Sending…") : item.at ? clock(item.at) : null;
+    return h_flex().id(`chat-ask-${item.n}`).w_full().flex_none().justify_end().pl(64).pt(14)
       .child(v_flex().min_w(0).px(12).py(8).rounded(12).bg(alpha(t.accent, 0.16)).text_color(t.foreground)
-        .children(item.text.split("\n").map((l) => div().min_h(8).child(l)))
-        .when(Boolean(item.at), (e) => e.child(div().pt(2).text_size(10.5).text_color(t.dim).child(item.pending ? "Sending…" : clock(item.at)))));
+        .when(Boolean(item.pending), (e) => e.opacity(0.75))
+        .children(lines.map((l) => div().min_h(8).child(l)))
+        .child(h_flex().pt(2).gap(10).items_center()
+          .when(Boolean(note), (e) => e.child(div().text_size(10.5).text_color(t.dim).child(note)))
+          .when(long, (e) => e.child(this.link(t, `chat-ask-more-${item.n}`, whole ? "Show less" : "Show all", (cx) => {
+            if (whole) this.whole.delete(item.n); else this.whole.add(item.n);
+            cx.notify();
+          })))));
   }
 
-  say(t, item, i, face) {
-    return h_flex().id(`chat-say-${i}`).w_full().flex_none().gap(10).items_start().pr(32).pt(10)
+  say(t, item, face) {
+    return h_flex().id(`chat-say-${item.n}`).w_full().flex_none().gap(10).items_start().pr(32).pt(10)
       .child(div().w(24).flex_none().children(face ? [face] : []))
-      .child(div().flex_1().min_w(0).text_color(t.foreground).child(TextView.markdown(`chat-md-${this.path}-${i}`, item.text).selectable(true)));
+      .child(div().flex_1().min_w(0).text_color(t.foreground).child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.text).selectable(true)));
   }
 
-  tools(t, item, i) {
-    const shown = item.list.slice(-4);
+  /** A run of tool calls, a dim line each: the last few while it works, all once you open the turn. */
+  tools(t, item, all) {
+    const shown = all ? item.list : item.list.slice(-4);
     const more = item.list.length - shown.length;
-    const failed = item.list.filter((x) => x.state === "failed").length;
-    return v_flex().id(`chat-tools-${i}`).w_full().flex_none().pl(34).pr(32).pt(6).gap(2).text_size(11.5).text_color(t.dim)
-      .when(more > 0, (e) => e.child(div().child(`${more} earlier ${more === 1 ? "step" : "steps"}${failed ? `, ${failed} failed` : ""}`)))
+    return v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(34).pr(32).pt(6).gap(2).text_size(11.5).text_color(t.dim)
+      .when(more > 0, (e) => e.child(div().child(summary([{ kind: "tools", list: item.list.slice(0, more) }]).label)))
       .children(shown.map((x) => h_flex().gap(7).items_center()
         .child(div().w(12).flex_none().text_color(x.state === "failed" ? t.blocked : t.dim).child(x.state === "failed" ? "✕" : TOOL_MARK[x.kind] ?? "•"))
-        .child(div().flex_1().min_w(0).truncate().when(x.state === "out", (d) => d.text_color(t.muted)).child(x.text))));
+        .child(div().flex_1().min_w(0).truncate().when(x.state === "out", (d) => d.text_color(t.muted)).child(x.kind === "run" ? x.text.replace(/^$ /, "") : x.text))));
+  }
+
+  /** A finished turn's work folded into a line: how long it took and what it did. A click unfolds it. */
+  folded(t, turn, open, cx) {
+    const sum = summary(turn.work);
+    const files = sum.files.slice(0, 3).join(", ") + (sum.files.length > 3 ? ` and ${sum.files.length - 3} more` : "");
+    return v_flex().id(`chat-fold-${turn.key}`).w_full().flex_none().pl(34).pr(32).pt(10).gap(1).text_size(11.5).cursor_pointer()
+      .tooltip(open ? "Hide the steps" : "Show every step of this turn")
+      .on_click((_e, cx) => { cx.stop_propagation(); this.opened.set(turn.key, !open); cx.notify(); })
+      .child(h_flex().gap(6).items_center().text_color(t.muted)
+        .child(div().flex_none().child(turn.ms ? `Worked for ${took(turn.ms)}` : `${sum.steps} ${sum.steps === 1 ? "step" : "steps"}`))
+        .child(div().flex_none().text_color(t.dim).child(open ? "⌄" : "›"))
+        .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08))))
+      .when(!open && Boolean(sum.label), (e) => e.child(h_flex().gap(8).text_color(t.dim)
+        .child(div().min_w(0).truncate().child(sum.label))
+        .when(sum.failed > 0, (f) => f.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`)))))
+      .when(!open && Boolean(files), (e) => e.child(div().truncate().text_color(t.dim).child(`✎ ${files}`)));
+  }
+
+  /** A turn's rows. `live`: it is still going, so its work stays in view. */
+  turn(t, turn, live, face, cx) {
+    const rows = [];
+    if (turn.ask) rows.push(this.ask(t, turn.ask));
+    const fold = !live && turn.work.some((x) => x.kind === "tools");
+    const open = fold ? this.opened.get(turn.key) === true : true;
+    if (fold) rows.push(this.folded(t, turn, open, cx));
+    let said = false;
+    const words = (item) => { const el = this.say(t, item, said ? null : face()); said = true; return el; };
+    if (open) for (const item of turn.work) rows.push(item.kind === "tools" ? this.tools(t, item, fold) : words(item));
+    for (const item of turn.final) rows.push(words(item));
+    // The answer, to paste elsewhere.
+    if (!live && turn.final.length) {
+      rows.push(h_flex().id(`chat-acts-${turn.key}`).w_full().flex_none().pl(34).pt(4)
+        .child(this.link(t, `chat-copy-${turn.key}`, this.copied === turn.key ? "Copied" : "Copy", (cx) => {
+          cx.write_to_clipboard(turn.final.map((x) => x.text).join("\n\n"));
+          this.copied = turn.key;
+          cx.notify();
+        })));
+    }
+    return rows;
+  }
+
+  /** The to-do list it keeps, while something on it is left: above the box, as it goes. */
+  todos(t, list) {
+    const done = list.filter((x) => x.state === "completed").length;
+    // Around the one in hand, when the list is long.
+    const at = Math.max(0, list.findIndex((x) => x.state !== "completed"));
+    const from = Math.max(0, Math.min(at - 1, list.length - 5));
+    return v_flex().id("chat-todos").flex_none().px(10).py(7).gap(2).rounded(8).bg(alpha(t.foreground, 0.04)).text_size(11.5)
+      .child(div().text_color(t.dim).child(`${done} of ${list.length} done`))
+      .children(list.slice(from, from + 5).map((x) => h_flex().gap(7).items_center()
+        .child(div().w(12).flex_none().text_color(x.state === "in_progress" ? t.working : t.dim).child(TODO_MARK[x.state] ?? "○"))
+        .child(div().flex_1().min_w(0).truncate().text_color(x.state === "in_progress" ? t.foreground : x.state === "completed" ? t.dim : t.muted).child(x.text))));
   }
 
   render(cx) {
@@ -266,22 +433,21 @@ export default class Chat {
     let items = c?.items ?? [];
     // What was just sent shows at once, until the log has it.
     if (this.sent) {
-      if (items.some((x) => x.kind === "ask" && (x.at ?? 0) >= this.sent.at - 2000) || Date.now() - this.sent.at > 60000) this.sent = null;
-      else items = [...items, { kind: "ask", text: this.sent.text, at: this.sent.at, pending: true }];
+      if (items.some((x) => x.kind === "ask" && (x.at ?? 0) >= this.sent.at - 2000) || Date.now() - this.sent.at > (this.sent.queued ? 3600000 : 60000)) this.sent = null;
+      else items = [...items, { kind: "ask", text: this.sent.text, at: this.sent.at, pending: true, queued: this.sent.queued, n: "sent" }];
     }
-    const from = Math.max(0, items.length - this.show);
-    const shown = items.slice(from);
+    const status = who?.status ?? null;
+    const reader = !this.p.terminal;
+    const turns = turnsOf(items);
+    const from = Math.max(0, turns.length - this.show);
     const cast = castOf();
-    const face = who ? portrait(cast, t, 24, who) : null;
-    let said = false;
-    const rows = shown.map((item, k) => {
-      const i = from + k;
-      if (item.kind === "ask") { said = false; return this.ask(t, item, i); }
-      if (item.kind === "tools") return this.tools(t, item, i);
-      const first = !said;
-      said = true;
-      return this.say(t, item, i, first && who ? portrait(cast, t, 24, who) : null);
-    });
+    const face = () => (who ? portrait(cast, t, 24, who) : null);
+    // The turn in hand: the last one with anything in it, while the agent works or waits on you.
+    let going = -1;
+    if (!reader && (status === "working" || status === "blocked")) {
+      for (let k = turns.length - 1; k >= 0 && going < 0; k--) if (!turns[k].ask?.pending) going = k;
+    }
+    const rows = turns.slice(from).flatMap((turn, k) => this.turn(t, turn, from + k === going, face, cx));
     // New messages keep the end in view, unless you scrolled up to read.
     const rev = c?.rev ?? -1;
     const off = this.scroll.offset(), view = this.scroll.viewport_size(), all = this.scroll.content_size();
@@ -290,11 +456,11 @@ export default class Chat {
     this.rev = rev;
     this.follow = false;
 
-    const status = who?.status ?? null;
     const now = who ? nowLine(who) : null;
     const blocked = status === "blocked";
     const title = this.p.title ?? (who ? who.label ?? deskName(who) : "Chat");
-    const reader = !this.p.terminal;
+    const list = c?.todos ?? null;
+    const todo = !reader && going >= 0 && list?.some((x) => x.state !== "completed") ? list : null;
 
     return v_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(13)
       // A reader window brings its own bar (a pane has the pane header).
@@ -317,6 +483,7 @@ export default class Chat {
         .child(h_flex().id("chat-now").flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(11.5).text_color(t.dim)
           .when(status === "working", (e) => e.child(lamp(t, "working", 6)).child(now ?? "Working…"))))
       .when(!reader, (e) => e.child(v_flex().flex_none().px(16).pb(12).gap(6)
+        .when(Boolean(todo), (b) => b.child(this.todos(t, todo)))
         .when(blocked, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(12).text_color(t.blocked)
           .child(lamp(t, "blocked", 6))
           .child(div().flex_1().min_w(0).truncate().child(now ?? "It needs you in the terminal."))
