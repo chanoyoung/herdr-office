@@ -69,7 +69,7 @@ glance who is busy, who is waiting for you and who is done.
   empty room offers a "Hire an agent" desk). Double-click a desk's name to rename it. A git room's menu also
   makes, opens and removes worktrees.
 - **Read an agent as a chat.** A Claude Code agent's pane header has a "Chat" switch: the
-  terminal gives way to a chat of the same session (what you asked, what it said as
+  terminals give way to a chat of the same session (what you asked, what it said as
   Markdown) with a box that types into the terminal for
   you. "Terminal" switches back. The choice holds: in chat mode every Claude Code agent you
   go to opens as a chat, until you choose Terminal. A finished turn folds its

@@ -1,6 +1,7 @@
-// An agent's terminal as a chat (props { role: "chat", terminal, tab }, or { role: "chat", log,
-// title } to read a past session). It is a mod pane split off the agent's own pane and zoomed
-// over it (pane.js's Chat button; closing it shows the terminal again), drawn from Claude
+// An agent's terminal as a chat (props { role: "chat", follow: true }, or { role: "chat", log,
+// title } to read a past session). It is a block of the Office layout, stacked with the tab's
+// terminals (pane.js's Chat button turns the stack; Terminal turns it back), and shows the
+// agent in focus, drawn from Claude
 // Code's own log of the session: what you asked, what it said (Markdown), and its tool calls
 // as short dim lines, a finished turn folded into one line (the turn layout follows Synara's
 // transcript). The box below pastes into the terminal and presses Enter (`hc send`);
@@ -13,7 +14,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
-import { theme, props, run, hc, home, panes, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, window as appWindow } from "herdr";
+import { theme, props, run, hc, home, panes, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName } from "./tokens.js";
@@ -24,6 +25,7 @@ import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { alpha } from "./art.js";
 import { lamp } from "./tabs.js";
+import Pane from "./pane.js";
 
 /** How much of a log's end is parsed when it is first opened. */
 const TAIL = 1500000;
@@ -36,14 +38,21 @@ const PAGE = 12;
 const TEXT_MAX = 6000;
 const RELOAD_EVERY = 1500;
 
-/** Chat panes by tab → the terminal each shows, so that pane's header knows whose it is. */
-const chats = new Map();
-export const chatOf = (tab) => chats.get(tab) ?? null;
-/** Tabs whose new chat pane is to be zoomed once it is there (`run` gives no pane id back). */
-const toZoom = new Set();
-
-/** The chat pane of a tab, if it has one. */
-export const chatPane = (tab) => panes().find((x) => x.mod === "office" && x.tab === tab) ?? null;
+/** The Office layout's stack of the shown tab's terminals ("main") and the chat ("chat"). */
+const STACK = "main-body";
+function stackNode(node = layout()) {
+  if (!node || typeof node !== "object") return null;
+  if (node.id === STACK && node.type === "stack") return node;
+  for (const child of node.children ?? []) {
+    const found = stackNode(child);
+    if (found) return found;
+  }
+  return null;
+}
+/** Whether this layout can show a chat at all, and whether it shows one now. */
+export const canChat = () => Boolean(stackNode());
+export const chatShown = () => stackNode()?.active === "chat";
+const show = (child) => run("layout.select", { stack: STACK, child });
 
 /** Whether agents are read as chats: once you choose Chat it holds for every agent you go to,
  *  until you choose Terminal (shared, so it outlives the app). */
@@ -51,35 +60,60 @@ const MODE = "office.chat";
 export const chatMode = () => Boolean(shared(MODE));
 export function setChatMode(on) { if (chatMode() !== Boolean(on)) setShared(MODE, Boolean(on)); }
 /** Tabs whose chat stepped aside for the terminal (a dialog to answer there): they stay so
- *  until the agent works again or you choose Chat. When each tab was last tried, too. */
+ *  until the agent works again or you choose Chat. */
 const held = new Set();
-const tried = new Map();
-/** In chat mode, opens the chat of an agent's tab that shows its terminal. From render: at
- *  most once every few seconds a tab. */
-export function keepChat(pane, tab, who) {
-  if (!chatMode()) return;
-  // The terminal shows though the tab has a chat: something focused it (a toast, a key), which
-  // ended the chat's zoom. Back over it.
-  const there = chatPane(tab);
-  if (there) {
-    if (!there.zoomed && Date.now() - (tried.get(tab) ?? 0) >= 1500) { tried.set(tab, Date.now()); run("pane.zoom", { pane: there.pane }); }
-    return;
-  }
-  if (held.has(tab)) { if (who.status !== "working") return; held.delete(tab); }
-  if (who.status === "blocked") return;
-  const now = Date.now();
-  if (now - (tried.get(tab) ?? 0) < 4000) return;
-  tried.set(tab, now);
-  openChat(pane, tab, who.address);
+/** The agent the chat showed last, for when the keyboard is in the chat and no pane has it. */
+let last = null;
+let selected = 0;
+
+/** Only a Claude Code session on this computer has a log to draw a chat from. */
+export const chatty = (who) => Boolean(who?.session) && !who.address.includes("/");
+
+/** Whose chat the layout's chat block shows: the focused pane's agent, if it has a log. */
+export function subject(people) {
+  const f = focused();
+  if (!f) return null;
+  let who = people.find((x) => (f.pane ? x.pane === f.pane : f.terminal ? x.address === f.terminal : false)) ?? null;
+  // Nothing of the tab has the keyboard (it is in the chat's box): who was shown, if still there.
+  if (!who && !f.pane && !f.terminal) who = people.find((x) => x.address === last && x.tab === f.tab) ?? people.find((x) => x.tab === f.tab && chatty(x)) ?? null;
+  if (!chatty(who)) return null;
+  last = who.address;
+  return who;
 }
 
-/** Shows a tab's agent as a chat: its chat pane zoomed over the terminal's, made if need be. */
-export function openChat(pane, tab, terminal) {
-  held.delete(tab);
-  const there = chatPane(tab);
-  if (there) { if (!there.zoomed) run("pane.zoom", { pane: there.pane }); return; }
-  toZoom.add(tab);
-  run("pane.split", { pane, direction: "right", mod: "office", props: { role: "chat", terminal, tab } });
+/** Keeps the layout's stack on the right side: the chat in chat mode when the agent in focus
+ *  has one to show, the terminals otherwise (a shell, another program, a dialog to answer).
+ *  From the tab bar's render: it only acts when the side is wrong. */
+export function keepChat(people) {
+  const node = stackNode();
+  if (!node) return;
+  const on = node.active === "chat";
+  const who = chatMode() ? subject(people) : null;
+  let want = false;
+  if (who) {
+    if (held.has(who.tab) && who.status === "working") held.delete(who.tab);
+    // An agent that waits on a dialog isn't turned into a chat; one already shown stays.
+    want = !held.has(who.tab) && (on || who.status !== "blocked");
+  }
+  if (want === on) return;
+  const now = Date.now();
+  if (now - selected < 400) return;
+  selected = now;
+  show(want ? "chat" : "main");
+}
+
+/** Chat mode on, and this agent's chat shown. */
+export function openChat(who) {
+  setChatMode(true);
+  held.delete(who.tab);
+  run("pane.focus", { pane: who.pane });
+  show("chat");
+}
+
+/** Chat mode off: the terminals again. */
+export function closeChat() {
+  setChatMode(false);
+  show("main");
 }
 
 /** A past session's log in a window of its own, to read. */
@@ -412,6 +446,11 @@ const CMD_ROWS = 7;
 export default class Chat {
   init(p, cx) {
     this.p = props() ?? p ?? {};
+    /** The layout's chat block follows the agent in focus; a reader window has a log instead. */
+    this.following = Boolean(this.p.follow);
+    this.terminal = null;
+    this.tab = null;
+    this.head = null;
     this.path = this.p.log ?? null;
     this.session = null;
     this.show = PAGE;
@@ -435,21 +474,29 @@ export default class Chat {
     this.dock = new Dock();
     this.scroll = ScrollHandle.new();
     if (checking()) return;
-    if (this.p.tab && this.p.terminal) chats.set(this.p.tab, this.p.terminal);
-    if (this.p.terminal) {
+    if (this.following) {
+      // The pane header of the agent shown, drawn over its chat (the terminal's own is hidden).
+      this.head = new Pane();
+      this.head.init({}, cx);
+      this.head.chat = true;
       this.input = InputState.new({ placeholder: "Message the agent…" });
       this.input.on("submit", (_e, cx) => this.send(cx));
       // A "/" typed first opens the command list: what is typed picks from it.
       this.input.on("change", (_e, cx) => { this.at = 0; this.models = false; cx.notify(); });
     }
-    // The pane may not be listed yet at the first render: look again for the zoom.
-    cx.timer.after(500, (cx) => cx.notify());
     const pause = (ms) => new Promise((r) => cx.timer.after(ms, r));
     cx.spawn(async (cx) => {
       for (;;) {
-        if (!this.path) { await pause(1500); await this.locate(cx); continue; }
+        // Hidden behind the terminals: nothing to read for.
+        if (this.following && !chatShown()) { await pause(1000); continue; }
+        if (!this.path) { await pause(this.following ? 300 : 1500); await this.locate(cx); continue; }
+        const path = this.path;
         await this.reload(cx);
-        try { await watchFolder(this.path.replace(/[\\/][^\\/]+$/, "")); } catch { await pause(5000); }
+        if (this.path !== path) continue;
+        this.watch = watchFolder(this.path.replace(/[\\/][^\\/]+$/, ""));
+        try { await this.watch; } catch { await pause(5000); }
+        this.watch = null;
+        if (this.path !== path) continue;
         const wait = RELOAD_EVERY - (Date.now() - this.loadedAt);
         if (wait > 0) await pause(wait);
       }
@@ -457,16 +504,37 @@ export default class Chat {
   }
 
   close() {
-    if (this.p.tab && chats.get(this.p.tab) === this.p.terminal) chats.delete(this.p.tab);
+    this.watch?.cancel?.();
     this.input?.release();
     this.dock.release();
   }
 
   who() {
-    if (!this.p.terminal) return null;
+    if (!this.terminal && !this.following) return null;
     const snap = snapshot(meter());
     stamp(snap.people, Date.now());
-    return snap.people.find((x) => x.address === this.p.terminal) ?? null;
+    if (this.following) this.aim(subject(snap.people));
+    return snap.people.find((x) => x.address === this.terminal) ?? null;
+  }
+
+  /** Turns the layout's chat to another agent: its log, nothing left open from the last one. */
+  aim(who) {
+    if (!who || who.address === this.terminal) return;
+    this.terminal = who.address;
+    this.tab = who.tab;
+    this.path = null;
+    this.session = null;
+    this.show = PAGE;
+    this.rev = -1;
+    this.sent = null;
+    this.error = null;
+    this.models = false;
+    this.opened.clear();
+    this.whole.clear();
+    this.unfolded.clear();
+    this.dock.release();
+    this.dock.open = null;
+    this.watch?.cancel?.();
   }
 
   /** Finds the log of the session the terminal runs now (a new one after /clear or a restart). */
@@ -548,12 +616,12 @@ export default class Chat {
     // Sent while it works, Claude Code keeps the message for when the turn ends.
     const queued = this.who()?.status === "working";
     try {
-      const r = await hc(["send", this.p.terminal, text]);
+      const r = await hc(["send", this.terminal, text]);
       if (r.code === 0) {
         this.input.set_value("");
         // A command is not something said: the log never shows it as your words.
         if (!text.startsWith("/")) this.sent = { text, at: Date.now(), queued };
-        this.follow = true;
+        this.toEnd = true;
         if (away) this.leave();
       }
       else this.error = (r.stderr || r.stdout || "").trim().split(/\r?\n/)[0] || "Couldn't send it.";
@@ -565,9 +633,8 @@ export default class Chat {
   leave() {
     if (this.p.overlay ?? props()?.overlay) return closeOverlay(this.p.overlay ?? props()?.overlay);
     // Chat mode stays on: this tab alone shows its terminal for now.
-    if (this.p.tab) held.add(this.p.tab);
-    const mine = this.p.tab ? chatPane(this.p.tab) : null;
-    if (mine) run("pane.close", { pane: mine.pane });
+    if (this.tab) held.add(this.tab);
+    show("main");
   }
 
   /** A small dim word to click, under a message. */
@@ -789,12 +856,6 @@ export default class Chat {
   render(cx) {
     const t = theme();
     const who = this.who();
-    const tab = this.p.tab;
-    // A chat pane just made takes the terminal's place: zoomed over it.
-    if (tab && toZoom.has(tab)) {
-      const mine = chatPane(tab);
-      if (mine) { toZoom.delete(tab); if (!mine.zoomed) run("pane.zoom", { pane: mine.pane }); }
-    }
     // A new session in the terminal (/clear, a restart): find its log.
     if (who?.session && who.session !== this.session && !this.finding) {
       this.finding = true;
@@ -808,7 +869,7 @@ export default class Chat {
       else items = [...items, { kind: "ask", text: this.sent.text, at: this.sent.at, pending: true, queued: this.sent.queued, n: "sent" }];
     }
     const status = who?.status ?? null;
-    const reader = !this.p.terminal;
+    const reader = !this.following;
     const turns = turnsOf(items);
     const from = Math.max(0, turns.length - this.show);
     const cast = castOf();
@@ -834,9 +895,9 @@ export default class Chat {
     const rev = c?.rev ?? -1;
     const off = this.scroll.offset(), view = this.scroll.viewport_size(), all = this.scroll.content_size();
     const atEnd = view.height === 0 || off.y + view.height >= all.height - 60;
-    if ((rev !== this.rev && (atEnd || this.rev < 0)) || this.follow) this.scroll.scroll_to_item(rows.length + 1);
+    if ((rev !== this.rev && (atEnd || this.rev < 0)) || this.toEnd) this.scroll.scroll_to_item(rows.length + 1);
     this.rev = rev;
-    this.follow = false;
+    this.toEnd = false;
 
     const now = who ? nowLine(who) : null;
     const blocked = status === "blocked";
@@ -851,7 +912,9 @@ export default class Chat {
     return h_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(13)
       .when(!reader, (e) => e.on_drop((ev, cx) => this.attach(ev.paths, cx)))
       .child(v_flex().id("chat-main").flex_1().min_w(0).h_full()
-      // A reader window brings its own bar (a pane has the pane header).
+      // The agent's pane header, as over its terminal.
+      .when(Boolean(this.head) && Boolean(who), (e) => { this.head.p = { pane: who.pane }; return e.child(div().h(30).w_full().flex_none().child(this.head.render())); })
+      // A reader window brings its own bar.
       .when(reader, (e) => e.child(h_flex().h(36).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(title))
         .child(div().id("chat-close").px(7).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()

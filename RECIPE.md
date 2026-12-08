@@ -306,15 +306,19 @@ status bar names who has waited longest for you and counts today's tokens.
   <the folder's newest past session>] }` (or `pane.focus` if that session sits at a desk),
   else `argv: ["claude"]`; on another machine a plain `tab.new { space, folder }`. With a chest in the room the props skip the cabinet.
   (It began as a strip of door chips under the floor; the user asked for furniture.)
-- Chat (`chat.js`, props `{ role: "chat", terminal, tab }`): the pane header of a Claude
-  Code agent on this computer whose session is known shows a "Chat" chip. It runs
-  `pane.split { pane, direction: "right", mod: "office", props }` and, as `run` returns no
-  id, the new chat copy zooms itself (`pane.zoom`) when it finds its pane in `panes()`
-  (`mod === "office"`, same tab), so it covers the terminal. A header mod can't cover the
-  terminal itself (it is clipped to its row), and `terminal.park` would drop the core's
-  keep. The chat pane's header (a mod pane has only `pane`, `mod`, `tab`, `title`) shows
-  the same agent, found through a module map tab → terminal the chat copy fills, and a
-  "Terminal" chip that closes the pane (`pane.close`; the zoom ends with it). The chat
+- Chat (`chat.js`): the layout's work area is a stack `main-body` of the tab block
+  (`main`) and a block `chat` (`{ mod: "office", props: { role: "chat", follow: true } }`,
+  with the pane frame's radius, border and background). `layout.select { stack, child }`
+  turns it, so nothing is split or zoomed and focus can't undo it. (It began as a mod pane
+  split off the agent's pane and zoomed over it; any focus on the terminal ended the zoom,
+  and the user asked whether it had to be two panes.) The chat block shows the agent in
+  focus (`subject`: `focused().pane`, or its `terminal`; when neither is set, the agent it
+  showed last in that tab) if it is a Claude Code session on this computer, and draws
+  that agent's pane header itself as its first 30 px row (a `Pane` from `pane.js` given
+  `{ pane }`, with a "Terminal" chip in place of "Chat" and no hover buttons): the real
+  header is hidden with the terminals. Turning to another agent drops what was open and
+  cancels the folder watch. While the terminals show, the chat copy reads nothing. The
+  pane header of such an agent shows a "Chat" chip when the layout has the stack. The chat
   reads the session's log (the meter's `where[session]`, else the folder's project
   folder, else any): on first open only the last 1.5 MB is parsed, later reads go on from
   the last length; it reads again when `watchFolder` on the log's folder fires, at most
@@ -348,7 +352,7 @@ status bar names who has waited longest for you and counts today's tokens.
   Claude Code's own; ↑↓ move, Tab completes, Enter or a click picks: one that wants words
   (`/model`, `/effort`, `/btw`, `/loop`) is only written with a space, the others are
   sent. One that answers in the terminal (`/context`, `/resume`, `/config`…, marked "in
-  terminal") closes the chat pane once sent. The model chip ("Fable 5.2 ⌄") opens a list:
+  terminal") shows the terminals once sent. The model chip ("Fable 5.2 ⌄") opens a list:
   an Effort row (low to max, `/effort <level>`), Fable, Opus, Sonnet, Haiku, Default
   (`/model <alias>`) and "More…" (bare `/model`, then the terminal). All of it goes
   through the same `hc send`; a command sent leaves no pending bubble.
@@ -392,12 +396,11 @@ status bar names who has waited longest for you and counts today's tokens.
   `keep`. Elsewhere than Windows the file is still read whole and the same is worked out
   in JS (a system-program reader for macOS and Linux is not written yet).
   Chat mode is the shared boolean `office.chat`: "Chat" sets it, "Terminal" clears it.
-  While it is set, the pane header of a chat-able agent whose tab has no chat pane opens
-  one from render (`keepChat`: at most once in 4 s a tab, not while the agent is blocked).
-  Going to an agent (a desk, the boss's line, the search, the menus: `goTo` in `data.js`)
-  focuses its tab's chat pane rather than its terminal while the mode is on: focusing the
-  terminal under a zoomed chat shows the terminal again. Should the terminal show anyway
-  though the tab has a chat (a toast, a key), `keepChat` zooms the chat back over it.
+  The tab bar's render keeps the stack right (`keepChat(people)`, a `layout.select` only
+  when the side is wrong, 400 ms apart at least): the chat when the mode is on and the
+  focus is on such an agent, the terminals for a shell or another program. An agent that
+  is blocked is not turned into a chat; one already shown stays, with its red bar.
+  "Chat" also focuses the agent's pane.
   A chat that stepped aside itself ("Answer in terminal", a command that answers in the
   terminal) holds its tab as a terminal until the agent works again or Chat is pressed.
   "Show earlier" at the top first shows more of the parsed turns, then reads the log's
@@ -518,7 +521,8 @@ status bar names who has waited longest for you and counts today's tokens.
   resizable from 44 to 640. The tab bar is `{ mod: "office", props: { role: "tabs" } }`, the
   status bar `{ mod: "office", props: { role: "status" } }` and the pane frame's header
   `{ content: { mod: "office", props: { role: "pane" } }, height: 30 }` (Herdr adds `pane`
-  and `terminal` to those props). The sidebar's bar is `{ mod: "office", props: { role:
+  and `terminal` to those props). The tab block sits in a stack `main-body` beside the
+  chat block (see Chat). The sidebar's bar is `{ mod: "office", props: { role:
   "brand" } }` (46 px, `window_drag`) and there is no footer; the root has
   `"toast": "office"`, and the pane frame `"veil": 0.25` (panes other than the selected one
   fade a little). Keeps `files`, `changes` and the node ids they and the tab bar look for
@@ -543,7 +547,7 @@ status bar names who has waited longest for you and counts today's tokens.
   the boss's desk, chair and waiting bench, seven props, the worktree chest of drawers, the chat's line icons, windows by time of day, doors in wood and the five wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts, a repo's other worktrees),
-  `chat.js` (an agent's session as a chat pane, a past one as a reader window),
+  `chat.js` (the layout's chat block, a past session as a reader window),
   `sessions.js` (past sessions of a room's folder),
   `data.js` (one snapshot of `spaces()`,
   `agents()`, `terminals()`; folds), `tokens.js` (token meter), `demo.js` (pretend data),

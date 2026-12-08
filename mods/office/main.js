@@ -8,7 +8,7 @@
 //   { role: "pane" } / { pane }    a pane's header: who sits there and how they're doing (pane.js)
 //   { role: "brand" }              the Office layout's sidebar bar: chips and buttons (brand.js)
 //   { role: "find" }               go to a desk: the sidebar bar's search (find.js)
-//   { role: "chat", terminal }     an agent's terminal as a chat, a pane over it (chat.js)
+//   { role: "chat", follow }       the agent in focus as a chat, the layout's block beside the terminals (chat.js)
 //   { role: "sessions", space }    past Claude Code sessions of a room's folder, to resume or read (sessions.js)
 //   { title, body, level, … }      a notification, as the Office layout's "toast" (toast.js)
 

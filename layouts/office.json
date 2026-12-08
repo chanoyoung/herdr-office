@@ -112,6 +112,11 @@
           "gap": 8,
           "children": [
             {
+              "id": "main-body",
+              "type": "stack",
+              "active": "main",
+              "children": [
+            {
               "id": "main",
               "type": "block",
               "content": {
@@ -127,6 +132,16 @@
                   "header": { "content": { "mod": "office", "props": { "role": "pane" } }, "height": 30, "position": "top", "reveal": "always" }
                 }
               }
+            },
+            {
+              "id": "chat",
+              "type": "block",
+              "radius": 10,
+              "background": "background",
+              "border": { "width": 1, "color": "border" },
+              "content": { "mod": "office", "props": { "role": "chat", "follow": true } }
+            }
+              ]
             },
             {
               "id": "panel",

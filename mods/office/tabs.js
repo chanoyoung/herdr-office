@@ -20,6 +20,7 @@ import { agentTip, plateTip } from "./room.js";
 import { alpha } from "./art.js";
 import { DEMO, demoSpaces } from "./demo.js";
 import { tabFaces } from "./options.js";
+import { keepChat } from "./chat.js";
 
 export function find(node, id) {
   if (node?.id === id) return node;
@@ -145,6 +146,8 @@ export default class Tabs {
     const faces = tabFaces(); // Settings: "Faces on tabs" (else the program's icon)
     const now = Date.now();
     const snap = snapshot(meter());
+    // Terminals or the chat in the layout's stack, as chat mode and the focus have it.
+    if (!checking()) keepChat(snap.people);
     stamp(snap.people, now);
     // Pretend rooms show here too (clicks on their tabs do nothing).
     const space = (DEMO ? demoSpaces() : spaces()).find((p) => p.active);

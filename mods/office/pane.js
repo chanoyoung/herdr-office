@@ -18,7 +18,7 @@ import { WORD } from "./room.js";
 import { alpha, fillColor } from "./art.js";
 import { lamp } from "./tabs.js";
 import { DEMO, demoSpaces } from "./demo.js";
-import { openChat, chatOf, keepChat, setChatMode } from "./chat.js";
+import { openChat, closeChat, canChat, chatty } from "./chat.js";
 
 const HELPER_RANK = { blocked: 3, working: 2, idle: 1 };
 // What fits: the session's usage from this width (px), the helpers from this one.
@@ -221,19 +221,10 @@ export default class Pane {
       const shownTab = DEMO ? demoSpaces().find((s) => s.active)?.tabs.find((tab) => tab.active)?.id : null;
       who = snap.people.find((x) => (DEMO ? x.tab === shownTab : x.pane === p.pane)) ?? null;
     }
-    // A chat pane (chat.js) is its agent's desk too: the same header, over the same terminal.
-    const chat = !p.terminal && p.mod === "office";
-    let desk = p;
-    if (chat) {
-      const snap = snapshot(meter());
-      stamp(snap.people, now);
-      who = snap.people.find((x) => x.address === chatOf(p.tab)) ?? snap.people.find((x) => x.tab === p.tab) ?? null;
-      desk = (who && panes().find((x) => x.pane === who.pane)) || p;
-    }
-    // Only a Claude Code session on this computer has a log to draw the chat from.
-    const chatty = !chat && Boolean(who?.session) && !who.address.includes("/");
-    // Chat mode: an agent gone to shows as a chat without asking again.
-    if (chatty && !DEMO && !checking()) keepChat(p.pane, p.tab, who);
+    // Over the layout's chat (chat.js draws this header there): the same desk, seen as a chat.
+    const chat = Boolean(this.chat);
+    const desk = p;
+    const flips = !chat && chatty(who) && canChat();
     this.moving = Boolean(who && who.status !== "idle");
     const pane = p.pane;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
@@ -254,8 +245,8 @@ export default class Pane {
       .on_click(() => run("pane.focus", { pane }))
       .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
-      .when(chatty, (el) => el.child(this.flip(t, pane, "Chat", "Read this agent as a chat\nStays on for every agent you go to", () => { setChatMode(true); openChat(pane, p.tab, who.address); })))
-      .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal\nAgents show as terminals again", () => { setChatMode(false); run("pane.close", { pane }); })))
+      .when(flips, (el) => el.child(this.flip(t, pane, "Chat", "Read this agent as a chat\nStays on for every agent you go to", () => openChat(who))))
+      .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal\nAgents show as terminals again", () => closeChat())))
       // The terminal's address only with the buttons: hc's and the session's ids are rarely wanted.
       .when(this.hovered && !chat, (el) => el
         .children([this.ident(t, p, who)].filter(Boolean))
