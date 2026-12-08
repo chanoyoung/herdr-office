@@ -352,9 +352,14 @@ status bar names who has waited longest for you and counts today's tokens.
   Claude Code's own; ↑↓ move, Tab completes, Enter or a click picks: one that wants words
   (`/model`, `/effort`, `/btw`, `/loop`) is only written with a space, the others are
   sent. One that answers in the terminal (`/context`, `/resume`, `/config`…, marked "in
-  terminal") shows the terminals once sent. The model chip ("Fable 5.2 ⌄") opens a list:
-  an Effort row (low to max, `/effort <level>`), Fable, Opus, Sonnet, Haiku, Default
-  (`/model <alias>`) and "More…" (bare `/model`, then the terminal). All of it goes
+  terminal") shows the terminals once sent. The model chip ("Fable 5.2 medium ⌄") opens a panel
+  (360 px, under the chip): "Model" with Fable, Opus, Sonnet, Haiku, Default (`/model <alias>`,
+  the session's marked "current") and "More…" (bare `/model`, then the terminal), a rule, then
+  "Effort" as one track of five equal segments (low to max, `/effort <level>`, the current one
+  raised) over the note "Kept for this model's new sessions too." (Claude Code saves the level
+  as that model's default). A pick shows at once (`chose`, until the log agrees) and leaves the
+  panel open; the meter then reads that log again (`again`), where "Set effort level to …"
+  in a `<local-command-stdout>` line gives the effort before any reply does. All of it goes
   through the same `hc send`; a command sent leaves no pending bubble.
   Layout, after Synara: the transcript and the box keep to a 960 px column toward the
   left (each row `max_w(960)`): of the room left over, a third is the left padding and the

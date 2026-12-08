@@ -14,7 +14,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
-import { theme, props, run, hc, home, panes, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
+import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName } from "./tokens.js";
@@ -677,9 +677,9 @@ export default class Chat {
     return this.post(this.input?.value().trim(), cx);
   }
 
-  async post(text, cx) {
+  async post(text, cx, stay = false) {
     if (!text || this.sending) return;
-    this.models = false;
+    if (!stay) this.models = false;
     // What a command answers with a dialog (or with words its log doesn't keep) is in the terminal.
     const word = text.match(/^\/(\S+)\s*$/)?.[1];
     const away = Boolean(word) && (word === "model" || word === "effort" || this.cmds.some((c) => c.name === word && c.tui));
@@ -921,6 +921,46 @@ export default class Chat {
         .when(Boolean(r.mark), (e) => e.child(div().flex_none().text_color(t.dim).child(r.mark)))));
   }
 
+  /** The model chip's panel: the models, then how hard it thinks as one track of five. */
+  switcher(t, who) {
+    const chose = this.chosen();
+    const model = chose.model ?? modelName(who?.model).toLowerCase();
+    const effort = chose.effort ?? who?.effort ?? null;
+    const label = (text) => div().flex_none().mx(4).px(8).pt(4).pb(2).text_size(sz(10.5)).text_color(t.dim).child(text);
+    return this.panel(t, "chat-models", [
+      ...MODELS.map((m) => ({ name: m.name, text: m.text ?? "", lit: model.startsWith(m.id), mark: model.startsWith(m.id) ? "current" : null, on: (cx) => this.choose({ model: m.id }, cx) })),
+      { name: "More…", text: "Claude Code's own list", mark: "in terminal", on: (cx) => this.post("/model", cx) },
+    ], label("Model")).w_full().max_w(360).self_end()
+      .child(div().h(1).flex_none().mx(12).my(4).bg(t.border))
+      .child(label("Effort"))
+      .child(h_flex().flex_none().mx(12).mt(2).p(2).gap(2).rounded(8).bg(alpha(t.foreground, 0.06))
+        .children(EFFORTS.map((x) => div().id(`chat-effort-${x}`).flex_1().min_w(0).h(24).flex().items_center().justify_center().rounded(6).cursor_pointer()
+          .text_color(effort === x ? t.foreground : t.muted)
+          .when(effort === x, (e) => e.bg(t.background).font_medium())
+          .when(effort !== x, (e) => e.hover((s) => s.bg(t.hover).text_color(t.foreground)))
+          .on_click((_e, cx) => { cx.stop_propagation(); this.choose({ effort: x }, cx); }).child(x))))
+      .child(div().flex_none().mx(12).pt(5).pb(4).text_size(sz(10.5)).text_color(t.dim).child("Kept for this model's new sessions too."));
+  }
+
+  /** What was picked here and the log doesn't say yet (it tells the model with the next reply). */
+  chosen() {
+    const c = this.chose;
+    return c && c.terminal === this.terminal && Date.now() - c.at < 600000 ? c : {};
+  }
+
+  /** Sends the switch, shows it at once, and has the meter read the log again for the rest. */
+  async choose(what, cx) {
+    const terminal = this.terminal;
+    await this.post(what.model ? `/model ${what.model}` : `/effort ${what.effort}`, cx, true);
+    if (this.error || terminal !== this.terminal) return;
+    this.chose = { ...this.chosen(), ...what, terminal, at: Date.now() };
+    cx.notify();
+    cx.timer.after(1500, async () => {
+      meter().again(terminal);
+      await meter().refresh(snapshot(meter()).people, terminals());
+    });
+  }
+
   /** A small button of the box's row. */
   key(t, id, label, tip, on) {
     return div().id(id).flex_none().h(24).min_w(24).px(6).flex().items_center().justify_center().rounded(6)
@@ -1036,15 +1076,7 @@ export default class Chat {
         .when(offered.length > 0, (b) => b.child(this.panel(t, "chat-cmds", offered.slice(first, first + CMD_ROWS).map((c, k) => ({
           name: `/${c.name}`, text: c.text, mine: c.mine, lit: first + k === at, mark: c.tui ? "in terminal" : null, on: (cx) => this.pick(c, cx),
         })))))
-        .when(this.models && !offered.length, (b) => b.child(this.panel(t, "chat-models", [
-          ...MODELS.map((m) => ({ name: m.name, text: m.text ?? "", lit: modelName(who?.model).toLowerCase().startsWith(m.id), on: (cx) => this.post(`/model ${m.id}`, cx) })),
-          { name: "More…", text: "Claude Code's own list", mark: "in terminal", on: (cx) => this.post("/model", cx) },
-        ], h_flex().h(26).flex_none().mx(4).px(8).gap(4).items_center()
-          .child(div().flex_none().pr(6).text_color(t.dim).child("Effort"))
-          .children(EFFORTS.map((x) => div().id(`chat-effort-${x}`).flex_none().px(7).py(2).rounded(5).cursor_pointer()
-            .text_color(who?.effort === x ? t.foreground : t.muted).when(who?.effort === x, (e) => e.bg(t.hover))
-            .hover((s) => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); this.post(`/effort ${x}`, cx); }).child(x))))))
+        .when(this.models && !offered.length, (b) => b.child(this.switcher(t, who)))
         .child(h_flex().h(38).flex_none().pl(6).pr(12).gap(4).items_center().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
           .on_key_down((e, cx) => {
             if (e.key === "escape" && this.models) { this.models = false; cx.stop_propagation(); return cx.notify(); }
@@ -1062,7 +1094,7 @@ export default class Chat {
           }))
           .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
           .when(Boolean(this.input), (b) => b.child(Input.new(this.input).flex_1().h_full().text_size(sz(13)).text_color(t.foreground)))
-          .child(this.key(t, "chat-model", `${who?.model ? modelName(who.model) : "Model"} ⌄`, "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
+          .child(this.key(t, "chat-model", [who?.model ? modelName(who.model) : "Model", this.chosen().effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
           .child(div().id("chat-send").flex_none().px(8).py(3).rounded(6).text_size(sz(11.5)).font_medium()
             .text_color(this.sending ? t.dim : t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => this.send(cx)).child(this.sending ? "Sending…" : "Send ⏎")))))))

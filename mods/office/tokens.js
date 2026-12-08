@@ -181,6 +181,9 @@ export class TokenMeter {
     return { session: e?.session ?? null, ...Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null])) };
   }
 
+  /** Has the next refresh read a terminal's log whatever its status says (a command changed its session). */
+  again(address) { delete this.seen[address]; }
+
   /** Reads what may have changed; true if any count moved. */
   async refresh(people, terminals) {
     if (this.busy && Date.now() - this.busy < BUSY_FOR) return false;
@@ -386,6 +389,9 @@ export class TokenMeter {
       const at = line.indexOf('"usage":{');
       if (at < 0) {
         if (line.includes('"role":"user"')) {
+          // "/effort high" answers in the log at once; a reply would only tell it later.
+          const set = line.match(/<local-command-stdout>Set effort level to ([a-z]+)/)?.[1];
+          if (set) c.effort = set;
           const asked = askedIn(line);
           // A new ask starts afresh: the last turn's tool and words are not what it does or says now.
           if (asked) { c.asked = asked; c.replied = c.doing = c.doingKind = c.useId = null; c.useDone = false; use = said = null; }

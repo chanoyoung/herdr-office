@@ -79,8 +79,9 @@ glance who is busy, who is waiting for you and who is done.
   calls as they come, and its to-do list sits above the box. The box has "+" to add
   files (or drop them on the chat: they go in as "@path"), "/" for Claude Code's commands
   (typing "/" lists them too, your own commands and skills first) and the model's name to
-  switch model or effort. The chat keeps to a
-  column in the middle of a wide pane, with a line where the day changes and a time and
+  switch model or effort (the effort you pick is also kept for that model's new sessions:
+  Claude Code saves it). The chat keeps to a
+  column toward the left of a wide pane, with a line where the day changes and a time and
   "Copy" under each message. Click a tool call to unfold the whole of it where it stands (the command and its
   output, an edit's before and after) and again to fold it; a changed file or a file the
   agent names opens in the side panel, where Files is, to read. What only the terminal can answer (typing a free answer, a menu the chat
