@@ -356,8 +356,9 @@ status bar names who has waited longest for you and counts today's tokens.
   an Effort row (low to max, `/effort <level>`), Fable, Opus, Sonnet, Haiku, Default
   (`/model <alias>`) and "More…" (bare `/model`, then the terminal). All of it goes
   through the same `hc send`; a command sent leaves no pending bubble.
-  Layout, after Synara: the transcript and the box keep to a 760 px column in the middle
-  (the scroll area centers its rows, each `max_w(760)`). Your bubble is grey, its text a
+  Layout, after Synara: the transcript and the box keep to an 820 px column at the
+  left, 24 px in (each row `max_w(820)`; it was centered first, and the user asked for the
+  left). Your bubble is grey, its text a
   selectable `TextView.html` (escaped, lines joined with `<br>`: not read as Markdown),
   (`foreground` 7%), four fifths of the column at most, with its time and "Copy" under it
   and outside it; the answer has "Copy" and its time under it. Times are the clock today,
@@ -377,7 +378,14 @@ status bar names who has waited longest for you and counts today's tokens.
   file", its command, each edit's Before (red) and After (green), what a Write wrote, other
   tools' input as JSON, and the result, each a fenced `TextView.markdown` in a box that
   scrolls past 260 px, with its own Copy (inputs and results are kept to 4000
-  characters). A file opens in the dock (`Dock`), the right half of the pane (760 px at
+  characters). A file opens in the layout's side panel (`file.js`): `panel-body` has a third child
+  `{ id: "file", content: { mod: "office", props: { role: "file" } } }` beside Files and
+  Changes, `showFile` sets the shared `office.file` (`{ path, line, at }`) and runs
+  `layout.select { stack: "panel-body", child: "file" }` and `layout.show { id: "panel" }`;
+  its ✕ selects `files` again. (Herdr's Files mod takes no command or prop to open a
+  file, and the user didn't want a second place for files.) The tab bar's per-room panel
+  memory accepts `file` too. Where the layout has no such child (a reader window) the
+  file opens in the dock (`Dock`), the right half of the pane (760 px at
   most): read-only in an `Editor` as the Files panel shows one (`readTextFile`, so 1 MiB
   at most). The file chips and "Open file" open it. File names the agent writes in backticks
   (`room.js`, `src/a.ts:12`: a known extension or a slash) become links

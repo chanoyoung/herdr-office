@@ -83,7 +83,7 @@ glance who is busy, who is waiting for you and who is done.
   column in the middle of a wide pane, with a line where the day changes and a time and
   "Copy" under each message. Click a tool call to unfold the whole of it where it stands (the command and its
   output, an edit's before and after) and again to fold it; a changed file or a file the
-  agent names opens beside the chat to read. Permission prompts and menus are still answered in the
+  agent names opens in the side panel, where Files is, to read. Permission prompts and menus are still answered in the
   terminal; the chat says when one waits. It is drawn from Claude Code's own session log,
   so other agents have no chat, and words said in the middle of a long turn can show late.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held

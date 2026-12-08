@@ -9,6 +9,7 @@
 //   { role: "brand" }              the Office layout's sidebar bar: chips and buttons (brand.js)
 //   { role: "find" }               go to a desk: the sidebar bar's search (find.js)
 //   { role: "chat", follow }       the agent in focus as a chat, the layout's block beside the terminals (chat.js)
+//   { role: "file" }               a file a chat opened, in the side panel beside Files (file.js)
 //   { role: "sessions", space }    past Claude Code sessions of a room's folder, to resume or read (sessions.js)
 //   { title, body, level, … }      a notification, as the Office layout's "toast" (toast.js)
 
@@ -24,9 +25,10 @@ import Toast from "./toast.js";
 import Find from "./find.js";
 import Chat from "./chat.js";
 import Sessions from "./sessions.js";
+import FileView from "./file.js";
 import { forgetStamps } from "./data.js";
 
-const ROLES = { menu: Menu, tabs: Tabs, status: Status, pane: Pane, brand: Brand, toast: Toast, find: Find, chat: Chat, sessions: Sessions };
+const ROLES = { menu: Menu, tabs: Tabs, status: Status, pane: Pane, brand: Brand, toast: Toast, find: Find, chat: Chat, sessions: Sessions, file: FileView };
 
 // Copies that keep the status record current while they're up: the office, the tab bar and
 // the status bar (each goes with its layout slot or window and says goodbye then). When the
@@ -44,7 +46,7 @@ export default class Main extends View {
     this.watches = !checking() && (role == null || role === "tabs" || role === "status");
     if (this.watches) watching++;
     // `herdr-app check` draws only the office: the bars are drawn once too, so their mistakes show there.
-    this.extra = checking() ? [Tabs, Status, Pane, Brand, Toast, Find, Chat, Sessions].map((R) => { const r = new R(); r.init({}, cx); return r; }) : [];
+    this.extra = checking() ? [Tabs, Status, Pane, Brand, Toast, Find, Chat, Sessions, FileView].map((R) => { const r = new R(); r.init({}, cx); return r; }) : [];
   }
 
   render(cx) {

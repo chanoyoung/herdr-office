@@ -22,6 +22,7 @@ import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts } from "./dock.js";
 import { readLines } from "./logread.js";
 import { dialogOf } from "./dialog.js";
+import { hasFilePanel, showFile } from "./file.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { alpha } from "./art.js";
@@ -432,7 +433,7 @@ function dayOf(ms, now) {
   return ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : `${WEEKDAYS[new Date(ms).getDay()]}, ${dateOf(ms, now)}`;
 }
 /** The widest the chat's column gets, in the middle of a wide pane (Synara's 46rem). */
-const COL = 760;
+const COL = 820;
 /** Changed files named under a folded turn. */
 const FILES_SHOWN = 6;
 /** A line of plain text as HTML: its signs as they are, its indent kept. */
@@ -724,7 +725,11 @@ export default class Chat {
 
   /** Shows a file beside the chat (a path as the agent wrote it). */
   openFile(path, cx, line = null) {
-    this.dock.file(resolve(path, this.cwd), cx, line);
+    // In the Office layout a file opens in the side panel, where Files is; a reader window
+    // (or another layout) has no panel and shows it beside the chat.
+    const full = resolve(path, this.cwd);
+    if (hasFilePanel()) showFile(full, line);
+    else this.dock.file(full, cx, line);
   }
 
   /** A link in its words: a file it named opens beside the chat, anything else as links do. */
@@ -992,7 +997,7 @@ export default class Chat {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => this.leave()).child("Close"))))
-      .child(v_flex().id("chat-list").flex_1().min_h(0).px(20).items_center().overflow_y_scrollbar().track_scroll(this.scroll)
+      .child(v_flex().id("chat-list").flex_1().min_h(0).px(24).items_start().overflow_y_scrollbar().track_scroll(this.scroll)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(11.5).text_color(t.dim)
           .when(from > 0 || more, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
@@ -1014,7 +1019,7 @@ export default class Chat {
         // What it is doing now, as the desk's tooltip says it.
         .child(h_flex().id("chat-now").w_full().max_w(COL).flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(11.5).text_color(t.dim)
           .when(status === "working", (e) => e.child(lamp(t, "working", 6)).child(now ?? "Working…"))))
-      .when(!reader, (e) => e.child(h_flex().flex_none().px(20).pb(12).justify_center().child(v_flex().w_full().max_w(COL).gap(6)
+      .when(!reader, (e) => e.child(h_flex().flex_none().px(24).pb(12).justify_start().child(v_flex().w_full().max_w(COL).gap(6)
         .when(Boolean(todo), (b) => b.child(this.todos(t, todo)))
         .when(Boolean(dialog), (b) => b.child(this.asked(t, dialog, now)))
         .when(blocked && !dialog, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(12).text_color(t.blocked)

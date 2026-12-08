@@ -100,19 +100,21 @@ export class Dock {
   }
 
   /** The dock, or null when no file is open. */
-  render(t) {
+  render(t, { fill = false, shut = null } = {}) {
     this.theme = t;
     const o = this.open;
     if (!o) return null;
     const font = settings();
-    return v_flex().id("chat-dock").flex_1().min_w(0).max_w(760).h_full().border_l(1).border_color(t.border).bg(t.background)
+    return v_flex().id("chat-dock").flex_1().min_w(0).h_full().bg(t.background)
+      // Beside a chat it is half the pane at most; in the side panel it is the panel.
+      .when(!fill, (e) => e.max_w(760).border_l(1).border_color(t.border))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(h_flex().h(36).flex_none().pl(12).pr(6).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().flex_none().max_w_4_5().truncate().font_medium().text_color(t.foreground).child(o.path.split("/").pop()))
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(o.path))
         .child(div().id("dock-close").flex_none().size(24).flex().items_center().justify_center().rounded(6).text_color(t.muted).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Close")
-          .on_click((_e, cx) => { cx.stop_propagation(); this.shut(cx); }).child("✕")))
+          .on_click((_e, cx) => { cx.stop_propagation(); if (shut) shut(); else this.shut(cx); }).child("✕")))
       .child(this.code
         ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
         : div().p(12).text_size(12).text_color(t.dim).child(this.error ?? "Reading…"));
