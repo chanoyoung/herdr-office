@@ -12,10 +12,11 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
-import { theme, props, run, hc, home, panes, openOverlay, closeOverlay, watchFolder, checking, window as appWindow } from "herdr";
+import { theme, props, run, hc, home, panes, openOverlay, closeOverlay, watchFolder, checking, pickFiles, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
-import { meter, doingOf, nowLine } from "./tokens.js";
+import { meter, doingOf, nowLine, modelName } from "./tokens.js";
+import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { alpha } from "./art.js";
@@ -216,6 +217,8 @@ const clock = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String
 /** A long request shows this much until you ask for the rest. */
 const ASK_LINES = 10;
 const ASK_CHARS = 600;
+/** Rows of the command list above the box. */
+const CMD_ROWS = 7;
 
 export default class Chat {
   init(p, cx) {
@@ -232,12 +235,19 @@ export default class Chat {
     this.opened = new Map();
     this.whole = new Set();
     this.copied = null;
+    /** The message box's lists: the commands to offer, which row is picked, the model list open. */
+    this.cmds = BUILTIN;
+    this.at = 0;
+    this.models = false;
+    this.cwd = null;
     this.scroll = ScrollHandle.new();
     if (checking()) return;
     if (this.p.tab && this.p.terminal) chats.set(this.p.tab, this.p.terminal);
     if (this.p.terminal) {
       this.input = InputState.new({ placeholder: "Message the agent…" });
       this.input.on("submit", (_e, cx) => this.send(cx));
+      // A "/" typed first opens the command list: what is typed picks from it.
+      this.input.on("change", (_e, cx) => { this.at = 0; this.models = false; cx.notify(); });
     }
     // The pane may not be listed yet at the first render: look again for the zoom.
     cx.timer.after(500, (cx) => cx.notify());
@@ -271,6 +281,10 @@ export default class Chat {
     const session = who?.session ?? null;
     if (!session || (session === this.session && this.path)) return;
     const cwd = panes().find((x) => x.pane === who.pane)?.cwd ?? null;
+    if (cwd !== this.cwd || this.cmds === BUILTIN) {
+      this.cwd = cwd;
+      commandsFor(cwd).then((list) => { this.cmds = list; cx.notify(); }).catch(() => {});
+    }
     const path = await findLog(session, cwd);
     if (!path) return;
     this.session = session;
@@ -292,9 +306,48 @@ export default class Chat {
     } finally { this.loading = false; }
   }
 
-  async send(cx) {
-    const text = this.input?.value().trim();
+  /** The commands the box's text picks from: it is "/" and a command's first letters, no more. */
+  offered() {
+    const typed = this.input?.value() ?? "";
+    if (!/^\/[^\s]*$/.test(typed)) return [];
+    const f = typed.slice(1).toLowerCase();
+    return [...this.cmds.filter((c) => c.name.toLowerCase().startsWith(f)), ...this.cmds.filter((c) => !c.name.toLowerCase().startsWith(f) && c.name.toLowerCase().includes(f))];
+  }
+
+  /** Writes text into the box where the cursor is, and puts the keyboard there. */
+  type(text, whole = false) {
+    if (whole) { this.input.set_value(text); this.input.set_selected_range({ start: text.length, end: text.length }); }
+    else this.input.replace(text);
+    this.input.focus();
+  }
+
+  /** A command picked from the list: sent as it is, or written for you to finish. */
+  pick(c, cx) {
+    if (!c) return;
+    if (c.args) { this.type(`/${c.name} `, true); cx.notify(); return; }
+    this.post(`/${c.name}`, cx);
+  }
+
+  /** Files to tell the agent about, written into the box as "@path". */
+  attach(paths, cx) {
+    if (!paths?.length || !this.input) return;
+    const typed = this.input.value();
+    this.type(`${typed && !/\s$/.test(typed) ? " " : ""}${mention(paths, this.cwd)} `);
+    cx.notify();
+  }
+
+  send(cx) {
+    const list = this.offered();
+    if (list.length) return this.pick(list[Math.min(this.at, list.length - 1)], cx);
+    return this.post(this.input?.value().trim(), cx);
+  }
+
+  async post(text, cx) {
     if (!text || this.sending) return;
+    this.models = false;
+    // What a command answers with a dialog (or with words its log doesn't keep) is in the terminal.
+    const word = text.match(/^\/(\S+)\s*$/)?.[1];
+    const away = Boolean(word) && (word === "model" || word === "effort" || this.cmds.some((c) => c.name === word && c.tui));
     this.sending = true;
     this.error = null;
     cx.notify();
@@ -302,7 +355,13 @@ export default class Chat {
     const queued = this.who()?.status === "working";
     try {
       const r = await hc(["send", this.p.terminal, text]);
-      if (r.code === 0) { this.input.set_value(""); this.sent = { text, at: Date.now(), queued }; this.follow = true; }
+      if (r.code === 0) {
+        this.input.set_value("");
+        // A command is not something said: the log never shows it as your words.
+        if (!text.startsWith("/")) this.sent = { text, at: Date.now(), queued };
+        this.follow = true;
+        if (away) this.leave();
+      }
       else this.error = (r.stderr || r.stdout || "").trim().split(/\r?\n/)[0] || "Couldn't send it.";
     } catch (e) { this.error = String(e?.message ?? e); }
     this.sending = false;
@@ -359,7 +418,7 @@ export default class Chat {
       .when(more > 0, (e) => e.child(div().child(summary([{ kind: "tools", list: item.list.slice(0, more) }]).label)))
       .children(shown.map((x) => h_flex().gap(7).items_center()
         .child(div().w(12).flex_none().text_color(x.state === "failed" ? t.blocked : t.dim).child(x.state === "failed" ? "✕" : TOOL_MARK[x.kind] ?? "•"))
-        .child(div().flex_1().min_w(0).truncate().when(x.state === "out", (d) => d.text_color(t.muted)).child(x.kind === "run" ? x.text.replace(/^$ /, "") : x.text))));
+        .child(div().flex_1().min_w(0).truncate().when(x.state === "out", (d) => d.text_color(t.muted)).child(x.kind === "run" && x.text.startsWith("$ ") ? x.text.slice(2) : x.text))));
   }
 
   /** A finished turn's work folded into a line: how long it took and what it did. A click unfolds it. */
@@ -415,6 +474,29 @@ export default class Chat {
         .child(div().flex_1().min_w(0).truncate().text_color(x.state === "in_progress" ? t.foreground : x.state === "completed" ? t.dim : t.muted).child(x.text))));
   }
 
+  /** A list above the box: rows of a name and a few dim words, the picked one lit. */
+  panel(t, id, rows, head = null) {
+    return v_flex().id(id).flex_none().py(4).rounded(10).border_1().border_color(t.border).bg(t.surface).text_size(12)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .when(Boolean(head), (e) => e.child(head))
+      .children(rows.map((r, i) => h_flex().id(`${id}-${i}`).h(26).flex_none().mx(4).px(8).gap(10).items_center().rounded(6).cursor_pointer()
+        .when(Boolean(r.lit), (e) => e.bg(t.hover))
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => { cx.stop_propagation(); r.on(cx); })
+        .child(div().flex_none().text_color(r.mine ? t.accent : t.foreground).child(r.name))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(r.text ?? ""))
+        .when(Boolean(r.mark), (e) => e.child(div().flex_none().text_color(t.dim).child(r.mark)))));
+  }
+
+  /** A small button of the box's row. */
+  key(t, id, label, tip, on) {
+    return div().id(id).flex_none().h(24).min_w(24).px(6).flex().items_center().justify_center().rounded(6)
+      .text_size(12).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
+  }
+
   render(cx) {
     const t = theme();
     const who = this.who();
@@ -461,8 +543,13 @@ export default class Chat {
     const title = this.p.title ?? (who ? who.label ?? deskName(who) : "Chat");
     const list = c?.todos ?? null;
     const todo = !reader && going >= 0 && list?.some((x) => x.state !== "completed") ? list : null;
+    // The command list under the cursor: a window of rows around the picked one.
+    const offered = reader ? [] : this.offered();
+    const at = Math.min(this.at, Math.max(0, offered.length - 1));
+    const first = Math.max(0, Math.min(at - CMD_ROWS + 2, offered.length - CMD_ROWS));
 
     return v_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(13)
+      .when(!reader, (e) => e.on_drop((ev, cx) => this.attach(ev.paths, cx)))
       // A reader window brings its own bar (a pane has the pane header).
       .when(reader, (e) => e.child(h_flex().h(36).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(title))
@@ -490,8 +577,36 @@ export default class Chat {
           .child(div().id("chat-answer").flex_none().px(8).py(2).rounded(5).font_medium().cursor_pointer()
             .hover((s) => s.bg(alpha(t.blocked, 0.2))).on_click(() => this.leave()).child("Answer in terminal"))))
         .when(Boolean(this.error), (b) => b.child(div().text_size(11.5).text_color(t.blocked).child(this.error)))
-        .child(h_flex().h(38).flex_none().px(12).gap(8).items_center().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
+        .when(offered.length > 0, (b) => b.child(this.panel(t, "chat-cmds", offered.slice(first, first + CMD_ROWS).map((c, k) => ({
+          name: `/${c.name}`, text: c.text, mine: c.mine, lit: first + k === at, mark: c.tui ? "in terminal" : null, on: (cx) => this.pick(c, cx),
+        })))))
+        .when(this.models && !offered.length, (b) => b.child(this.panel(t, "chat-models", [
+          ...MODELS.map((m) => ({ name: m.name, text: m.text ?? "", lit: modelName(who?.model).toLowerCase().startsWith(m.id), on: (cx) => this.post(`/model ${m.id}`, cx) })),
+          { name: "More…", text: "Claude Code's own list", mark: "in terminal", on: (cx) => this.post("/model", cx) },
+        ], h_flex().h(26).flex_none().mx(4).px(8).gap(4).items_center()
+          .child(div().flex_none().pr(6).text_color(t.dim).child("Effort"))
+          .children(EFFORTS.map((x) => div().id(`chat-effort-${x}`).flex_none().px(7).py(2).rounded(5).cursor_pointer()
+            .text_color(who?.effort === x ? t.foreground : t.muted).when(who?.effort === x, (e) => e.bg(t.hover))
+            .hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_click((_e, cx) => { cx.stop_propagation(); this.post(`/effort ${x}`, cx); }).child(x))))))
+        .child(h_flex().h(38).flex_none().pl(6).pr(12).gap(4).items_center().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
+          .on_key_down((e, cx) => {
+            if (e.key === "escape" && this.models) { this.models = false; cx.stop_propagation(); return cx.notify(); }
+            if (!offered.length) return;
+            if (e.key === "down") this.at = (at + 1) % offered.length;
+            else if (e.key === "up") this.at = (at + offered.length - 1) % offered.length;
+            else if (e.key === "tab") this.type(`/${offered[at].name} `, true);
+            else if (e.key === "escape") this.input.set_value("");
+            else return;
+            cx.stop_propagation();
+            cx.notify();
+          })
+          .child(this.key(t, "chat-attach", "+", "Add files to the message", (cx) => {
+            pickFiles({ prompt: "Add", multiple: true }).then((paths) => this.attach(paths, cx)).catch((e) => { this.error = String(e?.message ?? e); cx.notify(); });
+          }))
+          .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
           .when(Boolean(this.input), (b) => b.child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
+          .child(this.key(t, "chat-model", `${who?.model ? modelName(who.model) : "Model"} ⌄`, "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
           .child(div().id("chat-send").flex_none().px(8).py(3).rounded(6).text_size(11.5).font_medium()
             .text_color(this.sending ? t.dim : t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => this.send(cx)).child(this.sending ? "Sending…" : "Send ⏎")))));

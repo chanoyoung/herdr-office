@@ -74,7 +74,10 @@ glance who is busy, who is waiting for you and who is done.
   you. "Terminal" switches back. A finished turn folds its
   steps into one line ("Worked for 2m", "Edited 2 files, ran 3 commands", the files it
   touched) that opens on a click, so you read the answers; the turn in hand shows its tool
-  calls as they come, and its to-do list sits above the box. Permission prompts and menus are still answered in the
+  calls as they come, and its to-do list sits above the box. The box has "+" to add
+  files (or drop them on the chat: they go in as "@path"), "/" for Claude Code's commands
+  (typing "/" lists them too, your own commands and skills first) and the model's name to
+  switch model or effort. Permission prompts and menus are still answered in the
   terminal; the chat says when one waits. It is drawn from Claude Code's own session log,
   so other agents have no chat, and words said in the middle of a long turn can show late.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held

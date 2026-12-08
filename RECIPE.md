@@ -339,6 +339,19 @@ status bar names who has waited longest for you and counts today's tokens.
   a `blocked` banner with "Answer in terminal" while it needs you, and an `Input` whose
   submit runs `hc send <terminal> <text>` (the sent text shows as a pending bubble until
   the log has it, "Queued until it finishes" if it was working; hc's first error line shows above the box).
+  The box's row (`commands.js` holds the data): "+" runs `pickFiles({ multiple: true })`
+  and writes the files at the cursor as `@path` (relative to the pane's cwd when inside it,
+  forward slashes, `@"…"` with a space); `on_drop` on the chat does the same. "/" writes a
+  slash into the box. While the box holds only "/" and a word's start, a list of up to
+  seven rows sits above it: the cwd's and `~/.claude`'s `commands/*.md` and
+  `skills/*/SKILL.md` (accent, their front matter's `description`), then about twenty of
+  Claude Code's own; ↑↓ move, Tab completes, Enter or a click picks: one that wants words
+  (`/model`, `/effort`, `/btw`, `/loop`) is only written with a space, the others are
+  sent. One that answers in the terminal (`/context`, `/resume`, `/config`…, marked "in
+  terminal") closes the chat pane once sent. The model chip ("Fable 5.2 ⌄") opens a list:
+  an Effort row (low to max, `/effort <level>`), Fable, Opus, Sonnet, Haiku, Default
+  (`/model <alias>`) and "More…" (bare `/model`, then the terminal). All of it goes
+  through the same `hc send`; a command sent leaves no pending bubble.
   With `{ role: "chat", log, title }` and no terminal it is a read-only window (720×620,
   key `office-reader`) with its own title bar and Close.
 - Past sessions (`sessions.js`, props `{ role: "sessions", space, folder, name }`, a 600 px
