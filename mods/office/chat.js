@@ -11,7 +11,7 @@
 // there afterwards; it is read again when its folder changes (watchFolder), at most once a
 // second, and only while the window shows.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
 import { theme, props, run, hc, home, panes, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
@@ -178,7 +178,7 @@ function add(c, line) {
       const path = b.input?.file_path ?? b.input?.notebook_path ?? null;
       const detail = detailOf(b.name, b.input ?? {});
       const tool = {
-        id: b.id, name: b.name, text: d.text, kind: d.kind, state: "out", detail, out: null,
+        id: b.id, name: b.name, text: d.text, kind: d.kind, state: "out", detail, out: null, ...shownOf(b.name, b.input ?? {}),
         path: path ? String(path).split("\\").join("/") : null, file: d.kind === "edit" ? baseName(path) : null,
         add: d.kind === "edit" ? (detail.edits ?? []).reduce((n, e) => n + linesOf(e.new), 0) + linesOf(detail.content) : 0,
         del: d.kind === "edit" ? (detail.edits ?? []).reduce((n, e) => n + linesOf(e.old), 0) : 0,
@@ -340,7 +340,36 @@ function took(ms) {
   return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 60)}h`;
 }
 
-const TOOL_MARK = { edit: "✎", run: "$", read: "▤", search: "⌕", delegate: "⇢", ask: "?", other: "•" };
+/** A row of the transcript's work, and how many calls of a run show while it works. */
+const ROW_H = 26;
+const LIVE_STEPS = 4;
+/** One of the chat's line icons (art/icons, drawn in the text color given). */
+const icon = (name, color, size = 14) => svg(`mods/office/art/icons/${name}.svg`).size(size).flex_none().text_color(color);
+const short = (s, n = 160) => { const x = String(s ?? "").replace(/\s+/g, " ").trim(); return x.length > n ? `${x.slice(0, n)}…` : x; };
+
+/** How a tool call reads on its row: an icon, what it did, and to what. */
+function shownOf(name, i) {
+  const n = String(name ?? "");
+  const base = baseName(i.file_path ?? i.notebook_path);
+  switch (n) {
+    case "Bash": case "PowerShell": return { icon: "terminal", verb: "", arg: short(i.description || i.command) };
+    case "Edit": case "MultiEdit": case "NotebookEdit": return { icon: "pen", verb: "Edited", arg: base };
+    case "Write": return { icon: "pen", verb: "Wrote", arg: base };
+    case "Read": return { icon: "file", verb: "Read", arg: base };
+    case "Grep": return { icon: "search", verb: "Searched for", arg: short(i.pattern, 80) };
+    case "Glob": return { icon: "search", verb: "Looked for", arg: short(i.pattern, 80) };
+    case "WebSearch": return { icon: "globe", verb: "Searched the web", arg: short(i.query) };
+    case "WebFetch": return { icon: "globe", verb: "Fetched", arg: short(String(i.url ?? "").replace(/^https?:[/][/]/, ""), 80) };
+    case "Task": case "Agent": return { icon: "users", verb: "Handed off", arg: short(i.description) };
+    case "TodoWrite": return { icon: "list", verb: "", arg: "Updated the to-do list" };
+    case "AskUserQuestion": return { icon: "ask", verb: "Asked you", arg: short(i.questions?.[0]?.question) || "a question" };
+    case "ExitPlanMode": return { icon: "list", verb: "", arg: "Plan ready for review" };
+  }
+  // An MCP tool (mcp__<server>__<tool>), or one not known here: its name, and the first thing it was given.
+  const mcp = n.match(/^mcp__(.+?)__(.+)$/);
+  const first = Object.values(i).find((v) => typeof v === "string" && v.trim());
+  return { icon: "wrench", verb: mcp ? mcp[2].replace(/_/g, " ") : n, arg: short(first ?? (mcp ? mcp[1].replace(/^claude_ai_/, "").replace(/_/g, " ") : "")) };
+}
 const TODO_MARK = { completed: "✓", in_progress: "▸", pending: "○" };
 const clock = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -596,25 +625,29 @@ export default class Chat {
         .child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md).selectable(true).on_link_click((url, cx) => this.follow(url, cx))));
   }
 
-  /** One tool call: a line that unfolds the whole of it where it stands (dock.js's `callParts`). */
+  /** One tool call: its icon, what it did (dim) and to what (brighter), and a chevron. A click
+   *  unfolds the whole of it where it stands (dock.js's `callParts`). */
   step(t, x) {
     const open = this.unfolded.has(x.id);
-    const row = h_flex().id(`chat-step-${x.id}`).h(22).flex_none().px(6).gap(7).items_center().rounded(5).cursor_pointer()
+    const failed = x.state === "failed";
+    const row = h_flex().id(`chat-step-${x.id}`).h(ROW_H).flex_none().px(6).gap(8).items_center().rounded(6).cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         if (open) this.unfolded.delete(x.id); else this.unfolded.add(x.id);
         cx.notify();
       })
-      .child(div().w(12).flex_none().text_color(x.state === "failed" ? t.blocked : t.dim).child(x.state === "failed" ? "✕" : TOOL_MARK[x.kind] ?? "•"))
-      .child(div().flex_1().min_w(0).truncate().text_color(x.state === "out" || open ? t.muted : t.dim).child(x.kind === "run" && x.text.startsWith("$ ") ? x.text.slice(2) : x.text))
+      .child(icon(failed ? "x" : x.icon, failed ? t.blocked : t.muted)
+        .when(x.state === "out", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 1200 })))
+      .when(Boolean(x.verb), (e) => e.child(div().flex_none().text_color(t.muted).child(x.verb)))
+      .child(div().flex_1().min_w(0).truncate().text_color(failed ? t.blocked : alpha(t.foreground, 0.9)).child(x.arg))
       .when(x.add > 0, (e) => e.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
       .when(x.del > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)))
-      .child(div().w(10).flex_none().text_color(t.dim).child(open ? "⌄" : "›"));
+      .child(icon(open ? "down" : "right", t.dim, 13));
     if (!open) return row;
     return v_flex().id(`chat-call-${x.id}`).flex_none()
       .child(row)
-      .child(v_flex().pl(25).pr(6).pt(4).pb(8).gap(8)
+      .child(v_flex().pl(28).pr(6).pt(4).pb(10).gap(8)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .children(callParts(t, x, {
           copied: this.copied,
@@ -623,41 +656,53 @@ export default class Chat {
         })));
   }
 
-  /** A run of tool calls, a dim line each: the last few while it works, all once you open the turn. */
+  /** A run of tool calls: what they came to in a line ("Ran 2 commands, read 1 file", a check
+   *  once all are back), and under it a row each, hung on a thin guide line. `all`: every
+   *  call; else the last few, while it works. */
   tools(t, item, all) {
-    const shown = all ? item.list : item.list.slice(-4);
-    const more = item.list.length - shown.length;
-    return v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(28).pt(6).gap(1).text_size(11.5).text_color(t.dim)
-      .when(more > 0, (e) => e.child(div().pl(6).pb(2).child(summary([{ kind: "tools", list: item.list.slice(0, more) }]).label)))
-      .children(shown.map((x) => this.step(t, x)));
+    const shown = all ? item.list : item.list.slice(-LIVE_STEPS);
+    const sum = summary([item]);
+    const going = item.list.some((x) => x.state === "out");
+    const rows = v_flex().gap(1).children(shown.map((x) => this.step(t, x)));
+    const box = v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(28).pt(8).text_size(12.5);
+    if (item.list.length < 2) return box.child(rows);
+    return box
+      .child(h_flex().h(ROW_H).px(6).gap(8).items_center()
+        .child(icon("wrench", t.muted))
+        .child(div().min_w(0).truncate().text_color(t.muted).child(sum.label))
+        .when(sum.failed > 0, (e) => e.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`)))
+        .when(!going, (e) => e.child(icon("check", t.dim, 13)))
+        .when(shown.length < item.list.length, (e) => e.child(div().flex_none().text_color(t.dim).child(`last ${shown.length} shown`))))
+      .child(rows.ml(12).pl(8).border_l(1).border_color(alpha(t.foreground, 0.1)));
   }
 
   /** A finished turn's work folded into a line: how long it took and what it did (a click
    *  unfolds it), and under it the files it changed, each to open. */
-  folded(t, turn, open, cx) {
+  folded(t, turn, open) {
     const sum = summary(turn.work);
     const files = sum.files.slice(0, FILES_SHOWN);
-    return v_flex().id(`chat-fold-${turn.key}`).w_full().flex_none().pl(34).pt(10).gap(2).text_size(11.5)
-      .child(v_flex().id(`chat-fold-head-${turn.key}`).gap(1).cursor_pointer()
+    return v_flex().id(`chat-fold-${turn.key}`).w_full().flex_none().pl(28).pt(12).gap(3).text_size(12.5)
+      .child(v_flex().id(`chat-fold-head-${turn.key}`).px(6).py(2).gap(2).rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
         .tooltip(open ? "Hide the steps" : "Show every step of this turn")
         .on_click((_e, cx) => { cx.stop_propagation(); this.opened.set(turn.key, !open); cx.notify(); })
-        .child(h_flex().gap(6).items_center().text_color(t.muted)
+        .child(h_flex().h(22).gap(6).items_center().text_color(t.muted)
           .child(div().flex_none().child(turn.ms ? `Worked for ${took(turn.ms)}` : `${sum.steps} ${sum.steps === 1 ? "step" : "steps"}`))
-          .child(div().flex_none().text_color(t.dim).child(open ? "⌄" : "›"))
+          .child(icon(open ? "down" : "right", t.dim, 13))
           .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08))))
-        .when(!open && Boolean(sum.label), (e) => e.child(h_flex().gap(8).text_color(t.dim)
-          .child(div().min_w(0).truncate().child(sum.label))
+        .when(!open && Boolean(sum.label), (e) => e.child(h_flex().h(20).gap(8).items_center()
+          .child(icon("wrench", t.dim, 13))
+          .child(div().min_w(0).truncate().text_color(t.muted).child(sum.label))
           .when(sum.failed > 0, (f) => f.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`))))))
-      .when(!open && files.length > 0, (e) => e.child(h_flex().flex_wrap().gap(4).pt(2).ml(-6)
-        .children(files.map((x, i) => h_flex().id(`chat-file-${turn.key}-${i}`).h(22).flex_none().px(6).gap(5).items_center().rounded(5)
-          .border_1().border_color(alpha(t.foreground, 0.1)).cursor_pointer().hover((s) => s.bg(t.hover))
+      .when(!open && files.length > 0, (e) => e.child(h_flex().flex_wrap().gap(5).px(6)
+        .children(files.map((x, i) => h_flex().id(`chat-file-${turn.key}-${i}`).h(24).flex_none().px(7).gap(6).items_center().rounded(6)
+          .border_1().border_color(alpha(t.foreground, 0.12)).cursor_pointer().hover((s) => s.bg(t.hover))
           .tooltip(`Show ${x.path}`)
           .on_click((_e, cx) => { cx.stop_propagation(); this.openFile(x.path, cx); })
-          .child(div().flex_none().text_color(t.dim).child("✎"))
-          .child(div().max_w(220).truncate().text_color(t.muted).child(x.name))
+          .child(icon("pen", t.dim, 12))
+          .child(div().max_w(220).truncate().text_color(alpha(t.foreground, 0.9)).child(x.name))
           .when(x.add > 0, (c) => c.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
           .when(x.del > 0, (c) => c.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)))))
-        .when(sum.files.length > files.length, (r) => r.child(div().px(6).text_color(t.dim).child(`and ${sum.files.length - files.length} more`)))));
+        .when(sum.files.length > files.length, (r) => r.child(div().h(24).px(4).flex().items_center().text_color(t.dim).child(`and ${sum.files.length - files.length} more`)))));
   }
 
   /** A turn's rows. `live`: it is still going, so its work stays in view. */

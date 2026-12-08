@@ -359,8 +359,14 @@ status bar names who has waited longest for you and counts today's tokens.
   and outside it; the answer has "Copy" and its time under it. Times are the clock today,
   "Monday 14:02" within a week, else "Dec 1 14:02"; a hairline row names the day
   ("Today", "Yesterday", "Monday, Dec 7") where it changes between turns.
-  A tool call is a 22 px row to click (an edit's "+12 −3" at its end, counted from the
-  lines of its old and new text); a folded turn lists its changed files as chips with the
+  A tool call is a 26 px row at 12.5 px (`shownOf`): a line icon (`art/icons/*.svg`,
+  Lucide-style strokes in the text color: terminal, pen, file, search, globe, users, ask,
+  list, wrench), what it did in `muted` ("Read", "Edited", "Searched the web"; a command
+  has none) and to what in the foreground color, an edit's "+12 −3" (counted from the
+  lines of its old and new text) and a chevron; a failed one is an x and red, one still
+  out pulses. A run of two or more has a head row (wrench, "Ran 2 commands, read 1 file",
+  a check once all are back) and hangs its rows on a hairline to the left (glyphs like
+  "$" and "✎" on 11.5 px dim lines read poorly: the user's word); a folded turn lists its changed files as chips with the
   same counts. A click on a call's row unfolds it under the row (› becomes ⌄, the user
   asked for this instead of a side panel; `callParts` in `dock.js`): its path with "Open
   file", its command, each edit's Before (red) and After (green), what a Write wrote, other
@@ -520,7 +526,7 @@ status bar names who has waited longest for you and counts today's tokens.
   sidebar, rail), `room.js` (walls, floors, desks), `decor.js` (a room's finish: wall color, floor, door color), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   many polygons as one cached path with `pattern`, props, clock, door lamp, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  the boss's desk, chair and waiting bench, seven props, the worktree chest of drawers, windows by time of day, doors in wood and the five wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
+  the boss's desk, chair and waiting bench, seven props, the worktree chest of drawers, the chat's line icons, windows by time of day, doors in wood and the five wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts, a repo's other worktrees),
   `chat.js` (an agent's session as a chat pane, a past one as a reader window),
