@@ -5,7 +5,7 @@
 // as short dim lines, a finished turn folded into one line (the turn layout follows Synara's
 // transcript). The box below pastes into the terminal and presses Enter (`hc send`);
 // anything the program asks in its own dialogs (permissions, menus) is answered in the terminal.
-// A click on a tool call or a file opens it beside the chat (dock.js).
+// A click on a tool call unfolds it where it stands; a file opens beside the chat (dock.js).
 //
 // A log is read whole (the app has no partial read) but only its end is parsed, and on from
 // there afterwards; it is read again when its folder changes (watchFolder), at most once a
@@ -18,7 +18,7 @@ import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
-import { Dock, resolve } from "./dock.js";
+import { Dock, resolve, callParts } from "./dock.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
 import { alpha } from "./art.js";
@@ -384,13 +384,15 @@ export default class Chat {
     /** Turns whose work you opened or shut by hand (key → true/false), requests shown whole. */
     this.opened = new Map();
     this.whole = new Set();
+    /** Tool calls unfolded where they stand (their ids). */
+    this.unfolded = new Set();
     this.copied = null;
     /** The message box's lists: the commands to offer, which row is picked, the model list open. */
     this.cmds = BUILTIN;
     this.at = 0;
     this.models = false;
     this.cwd = null;
-    /** What a click opened beside the chat: a tool call or a file. */
+    /** The file a click opened beside the chat. */
     this.dock = new Dock();
     this.scroll = ScrollHandle.new();
     if (checking()) return;
@@ -591,21 +593,31 @@ export default class Chat {
         .child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md).selectable(true).on_link_click((url, cx) => this.follow(url, cx))));
   }
 
-  /** One tool call: a line to click for the whole of it (dock.js). */
+  /** One tool call: a line that unfolds the whole of it where it stands (dock.js's `callParts`). */
   step(t, x) {
-    const lit = this.dock.open?.tool === x;
-    return h_flex().id(`chat-step-${x.id}`).h(22).flex_none().px(6).gap(7).items_center().rounded(5).cursor_pointer()
-      .when(lit, (e) => e.bg(t.hover))
+    const open = this.unfolded.has(x.id);
+    const row = h_flex().id(`chat-step-${x.id}`).h(22).flex_none().px(6).gap(7).items_center().rounded(5).cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .tooltip(x.name === "Read" && x.path ? "Show the file" : "Show the whole call")
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        if (x.name === "Read" && x.path) this.openFile(x.path, cx); else this.dock.tool(x, cx);
+        if (open) this.unfolded.delete(x.id); else this.unfolded.add(x.id);
+        cx.notify();
       })
       .child(div().w(12).flex_none().text_color(x.state === "failed" ? t.blocked : t.dim).child(x.state === "failed" ? "✕" : TOOL_MARK[x.kind] ?? "•"))
-      .child(div().flex_1().min_w(0).truncate().text_color(x.state === "out" || lit ? t.muted : t.dim).child(x.kind === "run" && x.text.startsWith("$ ") ? x.text.slice(2) : x.text))
+      .child(div().flex_1().min_w(0).truncate().text_color(x.state === "out" || open ? t.muted : t.dim).child(x.kind === "run" && x.text.startsWith("$ ") ? x.text.slice(2) : x.text))
       .when(x.add > 0, (e) => e.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
-      .when(x.del > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)));
+      .when(x.del > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)))
+      .child(div().w(10).flex_none().text_color(t.dim).child(open ? "⌄" : "›"));
+    if (!open) return row;
+    return v_flex().id(`chat-call-${x.id}`).flex_none()
+      .child(row)
+      .child(v_flex().pl(25).pr(6).pt(4).pb(8).gap(8)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .children(callParts(t, x, {
+          copied: this.copied,
+          copy: (key, text, cx) => { cx.write_to_clipboard(text); this.copied = key; cx.notify(); },
+          openFile: (path, cx) => this.openFile(path, cx),
+        })));
   }
 
   /** A run of tool calls, a dim line each: the last few while it works, all once you open the turn. */
@@ -753,7 +765,7 @@ export default class Chat {
     }).map((r) => r.max_w(COL));
     // The log goes further back than what is parsed: "Show earlier" reads that in too.
     const more = from === 0 && Boolean(c?.cut) && Boolean(c?.start);
-    const dock = this.dock.render(t, cx, (path, cx) => this.openFile(path, cx));
+    const dock = this.dock.render(t);
     // New messages keep the end in view, unless you scrolled up to read.
     const rev = c?.rev ?? -1;
     const off = this.scroll.offset(), view = this.scroll.viewport_size(), all = this.scroll.content_size();

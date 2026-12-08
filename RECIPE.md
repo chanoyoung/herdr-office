@@ -360,12 +360,14 @@ status bar names who has waited longest for you and counts today's tokens.
   ("Today", "Yesterday", "Monday, Dec 7") where it changes between turns.
   A tool call is a 22 px row to click (an edit's "+12 −3" at its end, counted from the
   lines of its old and new text); a folded turn lists its changed files as chips with the
-  same counts. A click opens the dock (`dock.js`), the right half of the pane (760 px at
-  most): a tool call's command, each edit's Before (red) and After (green), what a Write
-  wrote, other tools' input as JSON, and the result, each a fenced `TextView.markdown`
-  with its own Copy (inputs and results are kept to 4000 characters); or a file, read-only
-  in an `Editor` as the Files panel shows one (`readTextFile`, so 1 MiB at most). A Read
-  row and the dock's "Open file" open the file. File names the agent writes in backticks
+  same counts. A click on a call's row unfolds it under the row (› becomes ⌄, the user
+  asked for this instead of a side panel; `callParts` in `dock.js`): its path with "Open
+  file", its command, each edit's Before (red) and After (green), what a Write wrote, other
+  tools' input as JSON, and the result, each a fenced `TextView.markdown` in a box that
+  scrolls past 260 px, with its own Copy (inputs and results are kept to 4000
+  characters). A file opens in the dock (`Dock`), the right half of the pane (760 px at
+  most): read-only in an `Editor` as the Files panel shows one (`readTextFile`, so 1 MiB
+  at most). The file chips and "Open file" open it. File names the agent writes in backticks
   (`room.js`, `src/a.ts:12`: a known extension or a slash) become links
   (`https://office.invalid/file/<path>`), and `on_link_click` opens those in the dock and
   hands other URLs to `cx.open_url`. Relative paths are taken from the pane's cwd.
