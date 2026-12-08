@@ -290,7 +290,7 @@ status bar names who has waited longest for you and counts today's tokens.
   (the sorted space ids: a room that only moved isn't new).
 - Worktree doors: with the ahead/behind a main checkout's room is also asked
   `git worktree list --porcelain` (the first entry is itself; bare and prunable ones are
-  dropped, at most 8 kept) and each worktree `git status --porcelain=v2 --branch` (its
+  dropped) and each of the first 8 `git status --porcelain=v2 --branch` (its
   `# branch.ab +A -B` line, and one changed file per other line). Those whose path is no
   room's place (compared with slashes one way, no trailing slash, case aside) are drawn
   along the foot of the open room, under the floor, on a darker strip: up to three chips

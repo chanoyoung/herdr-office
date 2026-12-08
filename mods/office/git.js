@@ -49,11 +49,13 @@ export async function sync(folder, on) {
 /** A path as one string however it is written: slashes one way, no trailing one, case aside. */
 export const samePath = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
-/** How many of a repo's other worktrees a room shows as doors. */
+/** How many of a repo's other worktrees are asked their state (a repo can have dozens that
+ *  agents left behind; a room shows a few as doors and counts the rest). */
 const DOORS_MAX = 8;
 
 /** A repo's linked worktrees, seen from its main checkout: `[{ path, branch, ahead, behind,
- *  changed }]` (branch null when detached; changed: files with uncommitted changes). Bare and
+ *  changed }]` (branch null when detached; changed: files with uncommitted changes; the
+ *  counts only for the first few). Bare and
  *  prunable ones (their folder is gone) are left out. */
 export async function worktrees(folder, on) {
   const r = await exec("git", ["worktree", "list", "--porcelain"], { cwd: folder, on });
@@ -66,8 +68,8 @@ export async function worktrees(folder, on) {
     else if (cur && (l === "bare" || l.startsWith("prunable"))) cur.skip = true;
   }
   // The first is the main checkout itself.
-  const others = list.slice(1).filter((w) => !w.skip).slice(0, DOORS_MAX);
-  for (const w of others) {
+  const others = list.slice(1).filter((w) => !w.skip);
+  for (const w of others.slice(0, DOORS_MAX)) {
     const st = await exec("git", ["status", "--porcelain=v2", "--branch"], { cwd: w.path, on }).catch(() => null);
     if (!st || st.code !== 0) continue;
     for (const l of st.stdout.split(/\r?\n/)) {
