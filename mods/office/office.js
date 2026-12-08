@@ -7,7 +7,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, window as appWindow } from "herdr";
 import { meter, keyOf } from "./tokens.js";
-import { checkouts } from "./git.js";
+import { checkouts, places, samePath } from "./git.js";
 import { growth } from "./buddies.js";
 import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy, dropIndex, tidyPins } from "./data.js";
 import { alpha } from "./art.js";
@@ -493,6 +493,9 @@ export default class Office {
     // Who waits on you stands in the boss's office above the rooms (as wide as their grid),
     // their desks left empty, and stays once seen until given a new task (`lineup`). An
     // offline room's news is stale: its agents stay put.
+    // A repo's worktrees that no room is in yet wait as doors at the foot of its room.
+    const taken = new Set([...places(spaces()).values()].map(samePath));
+    const spareOf = (id) => ((DEMO ? demoCheckouts().get(id) : this.checkouts.info(id))?.others ?? []).filter((w) => !taken.has(samePath(w.path)));
     const line = queue(awake, DEMO ? demoLine() : checking() ? null : lineup(snap.people));
     // With the boss's door shut there is no line to stand in: everyone waits at their own desk.
     const shut = bossShut() || !bossOffice();
@@ -511,7 +514,7 @@ export default class Office {
         .children(rooms.map((r, i) => room(t, s, cast, r, roomPx, {
           live: !DEMO, now, git: DEMO ? (id) => demoCheckouts().get(id) ?? null : (id) => this.checkouts.info(id),
           folded: Boolean(folded[r.space.id]), drag, move, floorSelects: this.sidebar,
-          shown: shown[i], screened: filter !== "all" && !shown[i].length, unscreen: () => setOfficeFilter("all"), gone,
+          shown: shown[i], screened: filter !== "all" && !shown[i].length, unscreen: () => setOfficeFilter("all"), gone, spare: spareOf(r.space.id),
         }))));
   }
 }

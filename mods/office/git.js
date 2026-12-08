@@ -46,16 +46,49 @@ export async function sync(folder, on) {
   return { ahead: ahead || 0, behind: behind || 0 };
 }
 
+/** A path as one string however it is written: slashes one way, no trailing one, case aside. */
+export const samePath = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+
+/** How many of a repo's other worktrees a room shows as doors. */
+const DOORS_MAX = 8;
+
+/** A repo's linked worktrees, seen from its main checkout: `[{ path, branch, ahead, behind,
+ *  changed }]` (branch null when detached; changed: files with uncommitted changes). Bare and
+ *  prunable ones (their folder is gone) are left out. */
+export async function worktrees(folder, on) {
+  const r = await exec("git", ["worktree", "list", "--porcelain"], { cwd: folder, on });
+  if (r.code !== 0) return [];
+  const list = [];
+  let cur = null;
+  for (const l of r.stdout.split(/\r?\n/)) {
+    if (l.startsWith("worktree ")) list.push((cur = { path: l.slice(9), branch: null, ahead: 0, behind: 0, changed: 0 }));
+    else if (cur && l.startsWith("branch ")) cur.branch = l.slice(7).replace(/^refs\/heads\//, "");
+    else if (cur && (l === "bare" || l.startsWith("prunable"))) cur.skip = true;
+  }
+  // The first is the main checkout itself.
+  const others = list.slice(1).filter((w) => !w.skip).slice(0, DOORS_MAX);
+  for (const w of others) {
+    const st = await exec("git", ["status", "--porcelain=v2", "--branch"], { cwd: w.path, on }).catch(() => null);
+    if (!st || st.code !== 0) continue;
+    for (const l of st.stdout.split(/\r?\n/)) {
+      const ab = l.match(/^# branch\.ab \+(\d+) -(\d+)/);
+      if (ab) { w.ahead = Number(ab[1]); w.behind = Number(ab[2]); }
+      else if (l && !l.startsWith("#")) w.changed++;
+    }
+  }
+  return others;
+}
+
 /** Remembers each space's checkout (asked when the space appears or moves, and again after a
  *  failed try) and its ahead/behind (asked again at most once a minute). Runs git: call it
  *  from the timer, or from render only when rooms come or go. A lookup cut off when its copy
  *  closed (tasks are cancelled) leaves `busy`; that is ignored after a while. */
 export class Checkouts {
   constructor() {
-    this.known = new Map(); // space id → { where, checked, kind, repo, ahead, behind, at, busy }
+    this.known = new Map(); // space id → { where, checked, kind, repo, ahead, behind, others, at, busy }
   }
 
-  /** { kind, repo, ahead, behind } for a space, or null. */
+  /** { kind, repo, ahead, behind, others (a main checkout's linked worktrees) } for a space, or null. */
   info(id) {
     return this.known.get(id) ?? null;
   }
@@ -83,12 +116,13 @@ export class Checkouts {
         let found = ask ? undefined : { kind: was.kind, repo: was.repo };
         if (ask) { try { found = await checkout(here, on); } catch { found = undefined; } }
         const counts = found?.kind ? await sync(here, on).catch(() => null) : null;
+        const others = found?.kind === "main" ? await worktrees(here, on).catch(() => []) : [];
         const before = this.known.get(s.id);
         if (before?.where !== here) return;
         if (found === undefined) { this.known.set(s.id, { ...before, checked: false, busy: false, at: Date.now() }); return; }
-        const next = { where: here, checked: true, kind: found?.kind ?? null, repo: found?.repo ?? null, ahead: counts?.ahead ?? 0, behind: counts?.behind ?? 0, at: Date.now() };
+        const next = { where: here, checked: true, kind: found?.kind ?? null, repo: found?.repo ?? null, ahead: counts?.ahead ?? 0, behind: counts?.behind ?? 0, others, at: Date.now() };
         this.known.set(s.id, next);
-        if (before.kind !== next.kind || before.repo !== next.repo || before.ahead !== next.ahead || before.behind !== next.behind) cx.notify();
+        if (before.kind !== next.kind || before.repo !== next.repo || before.ahead !== next.ahead || before.behind !== next.behind || JSON.stringify(before.others ?? []) !== JSON.stringify(others)) cx.notify();
       });
     }
   }

@@ -10,6 +10,7 @@ import {
   PROPS, daylight, lookOf, whiteboard, wallDecor, DECORS, sparkles, fillColor, doorLamp,
 } from "./art.js";
 import { WALL_H, finishOf, wallBack, flooring, doorArt } from "./decor.js";
+import { mix } from "./art.js";
 import { buddy, SEAT_W, SEAT_H } from "./buddies.js";
 import { topStatus, duration, toggleFold, deskName } from "./data.js";
 import { contextFill, nowLine } from "./tokens.js";
@@ -341,6 +342,42 @@ function dropMark(el, t, id, drag) {
     });
 }
 
+/** A repo's worktrees that aren't rooms yet, along the foot of its room: a shut door each with
+ *  its branch, commits to push and pull, and how many files wait to be committed. A click
+ *  opens it as a room (as Herdr's Open worktree does). */
+/** How many worktree doors a room shows; the rest are a "+N more" that opens Herdr's list. */
+const SPARE_MAX = 3;
+
+function spareDoors(t, s, fin, space, all, live) {
+  const small = Math.max(9, 11 * s);
+  const list = all.slice(0, SPARE_MAX);
+  const more = all.length - list.length;
+  const chip = (id) => h_flex().id(id).flex_none().h(24 * s).pl(5 * s).pr(8 * s).gap(6 * s).items_center().rounded(6 * s)
+    .bg(alpha(t.background, 0.55)).border(1).border_color(alpha(t.foreground, 0.12)).text_size(small)
+    .cursor_pointer().hover((e) => e.bg(alpha(t.background, 0.85)))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("right", (_e, cx) => cx.stop_propagation());
+  return h_flex().w_full().flex_none().flex_wrap().gap(6 * s).px(FLOOR_PAD * s).py(7 * s).bg(mix(fin.floorC, "#000000", fin.light ? 0.12 : 0.3))
+    .children(list.map((w, i) => {
+      const name = w.branch ?? String(w.path).split(/[\\/]/).filter(Boolean).pop() ?? "worktree";
+      const sync = [w.ahead > 0 ? `${w.ahead} to push` : null, w.behind > 0 ? `${w.behind} to pull` : null].filter(Boolean).join(", ");
+      const tip = [`Open the ${name} worktree as a room`, sync ? `Commits: ${sync}` : null,
+        w.changed > 0 ? `${w.changed} ${w.changed === 1 ? "file" : "files"} not committed` : null, w.path].filter(Boolean).join("\n");
+      return chip(`room-spare-${space.id}-${i}`)
+        .tooltip(tip)
+        .on_click((_e, cx) => { cx.stop_propagation(); if (live) run("space.new", { folder: w.path, machine: space.machine ?? "" }); })
+        .child(div().relative().w(12 * s).h(16 * s).flex_none().child(pic(s, doorArt(fin, true), 0, 0, 12, 16)))
+        .child(div().min_w(0).max_w(150 * s).truncate().text_color(t.foreground).child(name))
+        .when(w.ahead > 0, (e) => e.child(div().flex_none().text_color(t.ansi2).child(`↑${w.ahead}`)))
+        .when(w.behind > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`↓${w.behind}`)))
+        .when(w.changed > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(`${w.changed} changed`)));
+    }))
+    .when(more > 0, (e) => e.child(chip(`room-spare-${space.id}-more`).pl(8 * s).text_color(t.muted)
+      .tooltip("Every worktree of this repo")
+      .on_click((_e, cx) => { cx.stop_propagation(); if (live) openOverlay({ mod: "worktree", kind: "dialog", width: 560, height: 480, props: { space: space.id, action: "open" } }); })
+      .child(`+${more} more`)));
+}
+
 /** A room (`r`: space, people, offline). `git(spaceId)`: the space's checkout,
  *  `{ kind: "main" | "linked" | null, repo, ahead, behind }` or null, as git.js last found it
  *  (asked when the room appears or its place moves; `repo` is the shared git folder). Here
@@ -351,8 +388,9 @@ function dropMark(el, t, id, drag) {
  *  `shown`: the people whose desks are on the floor (the office's filter), all by default; the
  *  wall still tells about everyone. `screened`: the filter leaves no desk here; the room is
  *  only its wall, faded, and its door shows everyone again (`unscreen`). `gone`: addresses of
- *  who stands in the boss's office (boss.js) instead of at their desks. */
-export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, move = null, floorSelects = true, shown = null, screened = false, unscreen = null, gone = null } = {}) {
+ *  who stands in the boss's office (boss.js) instead of at their desks. `spare`: the repo's
+ *  worktrees not open as rooms (`spareDoors`), drawn while the room is open. */
+export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git = null, folded = false, drag = null, move = null, floorSelects = true, shown = null, screened = false, unscreen = null, gone = null, spare = null } = {}) {
   const W = roomPx / s;
   const fin = finishOf(t, r.space.id);
   const shut = folded || screened;
@@ -408,6 +446,7 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
       .children(backdrop(t, s, r.space.id, items.map((i) => i.w), inner))
       .child(h_flex().absolute().left(FLOOR_PAD * s).top(FLOOR_PAD * s).w(inner * s)
         .flex_wrap().items_end().gap(SEAT_GAP * s).children(items.map((i) => i.el))));
+    if (spare?.length) el.child(spareDoors(t, s, fin, r.space, spare, live));
   }
   return dropMark(el, t, r.space.id, drag).when(top === "blocked", (e) => e.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
     .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));

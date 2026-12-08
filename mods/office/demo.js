@@ -32,7 +32,10 @@ export const demoToday = 4.8e6;
 
 // What git would say about the rooms (git.js asks the real ones): name plates show ahead/behind.
 export const demoCheckouts = () => new Map([
-  ["s1", { kind: "main", ahead: 2, behind: 0 }],
+  ["s1", { kind: "main", ahead: 2, behind: 0, others: [
+    { path: "/demo/worktrees/fix-login", branch: "fix-login", ahead: 2, behind: 0, changed: 3 },
+    { path: "/demo/worktrees/try-sqlite", branch: "try-sqlite", ahead: 0, behind: 4, changed: 0 },
+  ] }],
   ["s2", { kind: "linked", ahead: 1, behind: 3 }],
 ]);
 
