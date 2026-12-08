@@ -42,7 +42,7 @@ status bar names who has waited longest for you and counts today's tokens.
   "Needs you 4m" / "Working 12m" / "Done 7m" / "Idle") and its tabs without an agent by the
   tab bar's name. Typing keeps the desks and tabs whose desk, room, branch, machine or
   program name holds the text. ↑/↓ choose, Enter or a click goes there (`pane.focus`,
-  `agent.focus` for a helper, `tab.select`), Esc closes. It opens on whoever waits
+  `terminal.peek` for a helper, `tab.select`), Esc closes. It opens on whoever waits
   longest, else the desk in focus. Between the field and the list (a steady 360 px, so the
   dialog doesn't jump) a 26 px segmented control, as the desk filter looks: "All",
   "Waiting 3" (the count `blocked`: the boss's line), "Working 3", "Pinned 1"; a click or
@@ -106,7 +106,7 @@ status bar names who has waited longest for you and counts today's tokens.
     second saying how it waits: "Needs you for 5m" / "Done 3m ago" / "Seen, back to its desk in
     4m"; a helper's: its name and room, that line, "Helping drowsy faces". Someone seen stands calmly (the peek body whole, open
     eyes and a smile, blinking; a Doodle with its arms down), with no bubble.
-    Click: `pane.focus` (`agent.focus` for a helper); right-click: the desk's menu (a
+    Click: `pane.focus` (`terminal.peek` for a helper); right-click: the desk's menu (a
     helper's intern menu), with "Back to desk" under a line for someone seen. The one in
     focus (the focused agent, or a helper being shown: `focused()`'s terminal, shown or
     agent) is lit as its desk is: `accent` at 16 % behind it, a 1 px `accent` border at 55 %,
@@ -363,7 +363,7 @@ status bar names who has waited longest for you and counts today's tokens.
   tab.new starts in the focused terminal's). The terminal stays on top so a long list
   (it scrolls past seven rows) never hides it.
 - A status chip walks one list for its state: each agent in that state itself (`pane.focus`),
-  else each of its terminal interns in it (`agent.focus`), else the agent (a Claude Code
+  else each of its terminal interns in it (`terminal.peek`, as its desk does: `agent.focus` only picks what an agent block shows and this layout has none), else the agent (a Claude Code
   helper has no terminal to show). A click goes to the entry after the one in focus
   (`focused()`'s `terminal`, `shown` or `agent` for an intern, the agent's `focused`
   otherwise), so clicking again walks through them. Its tooltip (and the status bar's
@@ -431,7 +431,7 @@ status bar names who has waited longest for you and counts today's tokens.
   The address's tooltip adds the Claude Code session id (the `session` the token meter keeps);
   a click copies it (the address when there is none) and the tooltip says "Copied".
 - **Status bar:** the Needs you pill goes to the longest waiting (`pane.focus`, or
-  `agent.focus` for a helper), the next click to the next one; each count walks its agents
+  `terminal.peek` for a helper), the next click to the next one; each count walks its agents
   as the office's chips do; the palette key opens the palette. Only reachable rooms count.
   While anyone needs you the window's title reads "2 need you · Herdr" (people, as the chips
   count them) (taskbars, window

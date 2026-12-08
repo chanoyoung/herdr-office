@@ -195,9 +195,11 @@ export function targets(people, status) {
   });
 }
 
-/** Shows a target: its helper's terminal, else its agent's pane. */
+/** Shows a target: a peek at its helper's terminal (as the helper's desk does; `agent.focus`
+ *  only picks what an agent block shows, and the Office layout has none, so a helper in the
+ *  boss's office couldn't be clicked), else its agent's pane. */
 export function visit(x) {
-  if (x.helper) run("agent.focus", { terminal: x.helper.address });
+  if (x.helper) run("terminal.peek", { terminal: x.helper.address });
   else run("pane.focus", { pane: x.person.pane });
 }
 
@@ -205,7 +207,7 @@ export function visit(x) {
  *  again walks through them all. */
 export function nextTarget(list) {
   if (!list.length) return null;
-  // Where focus is now: a helper shown (agent.focus on a helper shows it), else an agent.
+  // Where focus is now: a helper shown (peeked at), else an agent.
   // Focus on an agent whose helpers are listed comes just before its first one.
   const f = focused();
   const on = [f?.terminal, f?.shown, f?.agent].filter(Boolean);
