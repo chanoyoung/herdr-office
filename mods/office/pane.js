@@ -18,6 +18,7 @@ import { WORD } from "./room.js";
 import { alpha, fillColor } from "./art.js";
 import { lamp } from "./tabs.js";
 import { DEMO, demoSpaces } from "./demo.js";
+import { openChat, chatOf } from "./chat.js";
 
 const HELPER_RANK = { blocked: 3, working: 2, idle: 1 };
 // What fits: the session's usage from this width (px), the helpers from this one.
@@ -114,6 +115,18 @@ export default class Pane {
       .child(svg(`mods/pane/${iconName}.svg`).size(14));
   }
 
+  // The switch between an agent's terminal and its chat (chat.js): always there, as the two
+  // are one desk seen two ways.
+  flip(t, pane, label, tip, act) {
+    return div().id(`pane-flip-${pane}`).flex_none().h(18).px(7).flex().items_center().rounded(5)
+      .bg(alpha(t.foreground, 0.06)).text_size(10.5).font_medium().text_color(t.muted)
+      .cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); if (!DEMO) act(); })
+      .child(label);
+  }
+
   // Who sits at this pane's desk: head, name, status, session, helpers.
   agent(t, who, pane, now) {
     const st = who.status;
@@ -208,10 +221,21 @@ export default class Pane {
       const shownTab = DEMO ? demoSpaces().find((s) => s.active)?.tabs.find((tab) => tab.active)?.id : null;
       who = snap.people.find((x) => (DEMO ? x.tab === shownTab : x.pane === p.pane)) ?? null;
     }
+    // A chat pane (chat.js) is its agent's desk too: the same header, over the same terminal.
+    const chat = !p.terminal && p.mod === "office";
+    let desk = p;
+    if (chat) {
+      const snap = snapshot(meter());
+      stamp(snap.people, now);
+      who = snap.people.find((x) => x.address === chatOf(p.tab)) ?? snap.people.find((x) => x.tab === p.tab) ?? null;
+      desk = (who && panes().find((x) => x.pane === who.pane)) || p;
+    }
+    // Only a Claude Code session on this computer has a log to draw the chat from.
+    const chatty = !chat && Boolean(who?.session) && !who.address.includes("/");
     this.moving = Boolean(who && who.status !== "idle");
     const pane = p.pane;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
-    const where = [folder(p.cwd), p.branch].filter(Boolean).join(" · ");
+    const where = [folder(desk.cwd), desk.branch].filter(Boolean).join(" · ");
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -228,8 +252,10 @@ export default class Pane {
       .on_click(() => run("pane.focus", { pane }))
       .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
+      .when(chatty, (el) => el.child(this.flip(t, pane, "Chat", "Read this agent as a chat", () => openChat(pane, p.tab, who.address))))
+      .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal", () => run("pane.close", { pane }))))
       // The terminal's address only with the buttons: hc's and the session's ids are rarely wanted.
-      .when(this.hovered, (el) => el
+      .when(this.hovered && !chat, (el) => el
         .children([this.ident(t, p, who)].filter(Boolean))
         .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
         .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
