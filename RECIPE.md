@@ -560,7 +560,9 @@ status bar names who has waited longest for you and counts today's tokens.
   (1h, 4h, 8h, off), `context_gauge` (always, filling: from 70 %, off), `rooms_differ`
   (off: every room is finished alike, see a room's finish), `growth_sparkle`,
   `tab_faces` (off: the program's icon on tabs), `window_count` (off: Herdr's own title and
-  no Dock badge); switches default on.
+  no Dock badge), `chat_text` (small, default, large, larger: every text size of the chat
+  goes through `sz`, which scales it from the 13 px body to 12, 13, 14.5 or 16); switches
+  default on.
 - `mods/office/`: `main.js` picks a role from props (office, menu, tabs, status, pane, brand,
   toast; props with a `pane` and no role are a header, with a `level` or `title` a
   notification); `tabs.js`, `status.js`, `pane.js` (the layout's bars, ported from Herdr's

@@ -44,3 +44,7 @@ export const growthSparkle = () => on("growth_sparkle");
 
 /** Each room finished its own way: wall color and paper, floor, door (decor.js). Off: all alike. */
 export const roomsDiffer = () => on("rooms_differ");
+
+const CHAT_TEXT = { small: 12 / 13, large: 14.5 / 13, larger: 16 / 13 };
+/** A text size of the chat (written for its default 13 px body), at the size chosen in Settings. */
+export const sz = (n) => Math.round(n * (CHAT_TEXT[opt("chat_text")] ?? 1) * 2) / 2;

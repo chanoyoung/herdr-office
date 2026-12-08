@@ -82,6 +82,18 @@
       "label": "Count in window title",
       "description": "How many agents need you, in the window's title and the macOS Dock badge.",
       "default": true
+    },
+    "chat_text": {
+      "kind": "choice",
+      "label": "Chat text",
+      "description": "The size of the text in an agent's chat.",
+      "default": "default",
+      "choices": [
+        { "value": "small", "label": "Small" },
+        { "value": "default", "label": "Default" },
+        { "value": "large", "label": "Large" },
+        { "value": "larger", "label": "Larger" }
+      ]
     }
   },
   "divider": { "width": 1, "color": "border" },

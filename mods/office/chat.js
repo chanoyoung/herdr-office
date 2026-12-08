@@ -22,6 +22,7 @@ import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts } from "./dock.js";
 import { readLines } from "./logread.js";
 import { dialogOf } from "./dialog.js";
+import { sz } from "./options.js";
 import { hasFilePanel, showFile } from "./file.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
@@ -550,23 +551,23 @@ export default class Chat {
       .hover((s) => s.bg(alpha(t.foreground, 0.08)))
       .on_click((_e, cx) => { cx.stop_propagation(); on(cx); })
       .children(body);
-    return v_flex().id("chat-asked").w_full().flex_none().p(6).gap(2).rounded(10).border_1().border_color(alpha(t.blocked, 0.45)).bg(alpha(t.blocked, 0.07)).text_size(12.5)
+    return v_flex().id("chat-asked").w_full().flex_none().p(6).gap(2).rounded(10).border_1().border_color(alpha(t.blocked, 0.45)).bg(alpha(t.blocked, 0.07)).text_size(sz(12.5))
       .child(h_flex().w_full().px(8).pt(4).pb(2).gap(8).items_start()
         .child(div().flex_none().pt(5).child(lamp(t, "blocked", 6)))
         .child(v_flex().flex_1().min_w(0).gap(1)
           .children((d.ask.length ? d.ask : [now ?? "It needs you."]).map((line, k) => div().w_full().text_color(k === d.ask.length - 1 || !d.ask.length ? t.foreground : t.muted)
             .when(k === d.ask.length - 1, (e) => e.font_medium()).child(line))))
-        .child(div().id("chat-answer").flex_none().px(7).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
+        .child(div().id("chat-answer").flex_none().px(7).py(2).rounded(5).text_size(sz(11)).text_color(t.dim).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .tooltip("Show the terminal to answer there")
           .on_click(() => this.leave()).child("Terminal")))
       .children(d.options.map((o) => row(`chat-opt-${o.key}`, [
-        div().flex_none().w(18).h(18).flex().items_center().justify_center().rounded(5).bg(alpha(t.foreground, 0.08)).text_size(11).text_color(t.muted)
+        div().flex_none().w(18).h(18).flex().items_center().justify_center().rounded(5).bg(alpha(t.foreground, 0.08)).text_size(sz(11)).text_color(t.muted)
           .child(o.box == null ? o.key : o.box ? "✓" : ""),
         v_flex().flex_1().min_w(0)
           .child(div().w_full().text_color(t.foreground).child(o.label))
-          .when(Boolean(o.note), (e) => e.child(div().w_full().text_size(11.5).text_color(t.dim).child(o.note))),
-        ...(o.typed ? [div().flex_none().text_size(11).text_color(t.dim).child("in terminal")] : []),
+          .when(Boolean(o.note), (e) => e.child(div().w_full().text_size(sz(11.5)).text_color(t.dim).child(o.note))),
+        ...(o.typed ? [div().flex_none().text_size(sz(11)).text_color(t.dim).child("in terminal")] : []),
       ], (cx) => (o.typed ? this.leave() : this.press(o.key, cx)))))
       .when(d.next, (e) => e.child(h_flex().w_full().px(8).pt(2).pb(2).justify_end()
         .child(div().id("chat-next").flex_none().px(10).py(3).rounded(6).font_medium().text_color(t.accent).cursor_pointer()
@@ -711,7 +712,7 @@ export default class Chat {
 
   /** A small dim word to click, under a message. */
   link(t, id, label, on) {
-    return div().id(id).flex_none().px(5).py(1).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
+    return div().id(id).flex_none().px(5).py(1).rounded(5).text_size(sz(11)).text_color(t.dim).cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
   }
@@ -760,7 +761,7 @@ export default class Chat {
         // Your words as you typed them (not read as Markdown), and to select like the answers.
         .child(TextView.html(`chat-ask-text-${this.path}-${item.n}-${whole ? 1 : 0}`, `<p>${lines.map(plain).join("<br>")}</p>`).selectable(true)))
       .child(h_flex().gap(4).items_center()
-        .when(Boolean(note), (e) => e.child(div().pr(4).text_size(10.5).text_color(t.dim).child(note)))
+        .when(Boolean(note), (e) => e.child(div().pr(4).text_size(sz(10.5)).text_color(t.dim).child(note)))
         .when(long, (e) => e.child(this.link(t, `chat-ask-more-${item.n}`, whole ? "Show less" : "Show all", (cx) => {
           if (whole) this.whole.delete(item.n); else this.whole.add(item.n);
           cx.notify();
@@ -811,7 +812,7 @@ export default class Chat {
    *  once all are back), shut until you click it; then a row each under it, hung on a thin
    *  guide line. One call alone is just its row. */
   tools(t, item) {
-    const box = v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(28).pt(8).text_size(12.5);
+    const box = v_flex().id(`chat-tools-${item.n}`).w_full().flex_none().pl(28).pt(8).text_size(sz(12.5));
     if (item.list.length < 2) return box.child(this.step(t, item.list[0]));
     const key = `run-${item.n}`;
     const open = this.unfolded.has(key);
@@ -840,7 +841,7 @@ export default class Chat {
   folded(t, turn, open) {
     const sum = summary(turn.work);
     const files = sum.files.slice(0, FILES_SHOWN);
-    return v_flex().id(`chat-fold-${turn.key}`).w_full().flex_none().pl(28).pt(12).gap(3).text_size(12.5)
+    return v_flex().id(`chat-fold-${turn.key}`).w_full().flex_none().pl(28).pt(12).gap(3).text_size(sz(12.5))
       .child(v_flex().id(`chat-fold-head-${turn.key}`).px(6).py(2).gap(2).rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
         .tooltip(open ? "Hide the steps" : "Show every step of this turn")
         .on_click((_e, cx) => { cx.stop_propagation(); this.opened.set(turn.key, !open); cx.notify(); })
@@ -880,14 +881,14 @@ export default class Chat {
       const at = turn.final[turn.final.length - 1].at;
       rows.push(h_flex().id(`chat-acts-${turn.key}`).w_full().flex_none().pl(29).pt(2).gap(4).items_center()
         .child(this.copy(t, `say-${turn.key}`, () => turn.final.map((x) => x.text).join("\n\n")))
-        .when(Boolean(at), (e) => e.child(div().pl(4).text_size(10.5).text_color(t.dim).child(stampOf(at, now)))));
+        .when(Boolean(at), (e) => e.child(div().pl(4).text_size(sz(10.5)).text_color(t.dim).child(stampOf(at, now)))));
     }
     return rows;
   }
 
   /** A line between turns of different days: "Yesterday", "Monday, Dec 7". */
   day(t, at, now) {
-    return h_flex().id(`chat-day-${at}`).w_full().flex_none().pt(18).gap(10).items_center().text_size(11).text_color(t.dim)
+    return h_flex().id(`chat-day-${at}`).w_full().flex_none().pt(18).gap(10).items_center().text_size(sz(11)).text_color(t.dim)
       .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)))
       .child(div().flex_none().child(dayOf(at, now)))
       .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)));
@@ -899,7 +900,7 @@ export default class Chat {
     // Around the one in hand, when the list is long.
     const at = Math.max(0, list.findIndex((x) => x.state !== "completed"));
     const from = Math.max(0, Math.min(at - 1, list.length - 5));
-    return v_flex().id("chat-todos").flex_none().px(10).py(7).gap(2).rounded(8).bg(alpha(t.foreground, 0.04)).text_size(11.5)
+    return v_flex().id("chat-todos").flex_none().px(10).py(7).gap(2).rounded(8).bg(alpha(t.foreground, 0.04)).text_size(sz(11.5))
       .child(div().text_color(t.dim).child(`${done} of ${list.length} done`))
       .children(list.slice(from, from + 5).map((x) => h_flex().gap(7).items_center()
         .child(div().w(12).flex_none().text_color(x.state === "in_progress" ? t.working : t.dim).child(TODO_MARK[x.state] ?? "○"))
@@ -908,7 +909,7 @@ export default class Chat {
 
   /** A list above the box: rows of a name and a few dim words, the picked one lit. */
   panel(t, id, rows, head = null) {
-    return v_flex().id(id).flex_none().py(4).rounded(10).border_1().border_color(t.border).bg(t.surface).text_size(12)
+    return v_flex().id(id).flex_none().py(4).rounded(10).border_1().border_color(t.border).bg(t.surface).text_size(sz(12))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .when(Boolean(head), (e) => e.child(head))
       .children(rows.map((r, i) => h_flex().id(`${id}-${i}`).h(26).flex_none().mx(4).px(8).gap(10).items_center().rounded(6).cursor_pointer()
@@ -923,7 +924,7 @@ export default class Chat {
   /** A small button of the box's row. */
   key(t, id, label, tip, on) {
     return div().id(id).flex_none().h(24).min_w(24).px(6).flex().items_center().justify_center().rounded(6)
-      .text_size(12).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .text_size(sz(12)).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
       .tooltip(tip)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
@@ -988,7 +989,7 @@ export default class Chat {
     const first = Math.max(0, Math.min(at - CMD_ROWS + 2, offered.length - CMD_ROWS));
 
     const pad = padOf(this.wide ?? 0);
-    return h_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(13)
+    return h_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(sz(13))
       .when(!reader, (e) => e.on_drop((ev, cx) => this.attach(ev.paths, cx)))
       .child(v_flex().id("chat-main").flex_1().min_w(0).h_full()
       .on_size_change((size, cx) => { const w = size.width / (Number(settings()?.zoom) || 1); const moved = padOf(w) !== padOf(this.wide ?? 0); this.wide = w; if (moved) cx.notify(); })
@@ -997,13 +998,13 @@ export default class Chat {
       // A reader window brings its own bar.
       .when(reader, (e) => e.child(h_flex().h(36).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().flex_1().min_w(0).truncate().font_medium().text_color(t.foreground).child(title))
-        .child(div().id("chat-close").px(7).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
+        .child(div().id("chat-close").px(7).py(2).rounded(5).text_size(sz(11)).text_color(t.dim).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => this.leave()).child("Close"))))
       .child(v_flex().id("chat-list").flex_1().min_h(0).pl(pad).pr(24).items_start().overflow_y_scrollbar().track_scroll(this.scroll)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(11.5).text_color(t.dim)
+        .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(sz(11.5)).text_color(t.dim)
           .when(from > 0 || more, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => {
               if (from > 0) { this.show += PAGE; return cx.notify(); }
@@ -1021,17 +1022,17 @@ export default class Chat {
           .when(Boolean(c) && !items.length, (e) => e.child("Nothing said yet.")))
         .children(rows)
         // What it is doing now, as the desk's tooltip says it.
-        .child(h_flex().id("chat-now").w_full().max_w(COL).flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(11.5).text_color(t.dim)
+        .child(h_flex().id("chat-now").w_full().max_w(COL).flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(sz(11.5)).text_color(t.dim)
           .when(status === "working", (e) => e.child(lamp(t, "working", 6)).child(now ?? "Working…"))))
       .when(!reader, (e) => e.child(h_flex().flex_none().pl(pad).pr(24).pb(12).justify_start().child(v_flex().w_full().max_w(COL).gap(6)
         .when(Boolean(todo), (b) => b.child(this.todos(t, todo)))
         .when(Boolean(dialog), (b) => b.child(this.asked(t, dialog, now)))
-        .when(blocked && !dialog, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(12).text_color(t.blocked)
+        .when(blocked && !dialog, (b) => b.child(h_flex().id("chat-blocked").h(32).px(10).gap(8).items_center().rounded(8).bg(alpha(t.blocked, 0.14)).text_size(sz(12)).text_color(t.blocked)
           .child(lamp(t, "blocked", 6))
           .child(div().flex_1().min_w(0).truncate().child(now ?? "It needs you in the terminal."))
           .child(div().id("chat-answer").flex_none().px(8).py(2).rounded(5).font_medium().cursor_pointer()
             .hover((s) => s.bg(alpha(t.blocked, 0.2))).on_click(() => this.leave()).child("Answer in terminal"))))
-        .when(Boolean(this.error), (b) => b.child(div().text_size(11.5).text_color(t.blocked).child(this.error)))
+        .when(Boolean(this.error), (b) => b.child(div().text_size(sz(11.5)).text_color(t.blocked).child(this.error)))
         .when(offered.length > 0, (b) => b.child(this.panel(t, "chat-cmds", offered.slice(first, first + CMD_ROWS).map((c, k) => ({
           name: `/${c.name}`, text: c.text, mine: c.mine, lit: first + k === at, mark: c.tui ? "in terminal" : null, on: (cx) => this.pick(c, cx),
         })))))
@@ -1060,9 +1061,9 @@ export default class Chat {
             pickFiles({ prompt: "Add", multiple: true }).then((paths) => this.attach(paths, cx)).catch((e) => { this.error = String(e?.message ?? e); cx.notify(); });
           }))
           .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
-          .when(Boolean(this.input), (b) => b.child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
+          .when(Boolean(this.input), (b) => b.child(Input.new(this.input).flex_1().h_full().text_size(sz(13)).text_color(t.foreground)))
           .child(this.key(t, "chat-model", `${who?.model ? modelName(who.model) : "Model"} ⌄`, "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
-          .child(div().id("chat-send").flex_none().px(8).py(3).rounded(6).text_size(11.5).font_medium()
+          .child(div().id("chat-send").flex_none().px(8).py(3).rounded(6).text_size(sz(11.5)).font_medium()
             .text_color(this.sending ? t.dim : t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
             .on_click((_e, cx) => this.send(cx)).child(this.sending ? "Sending…" : "Send ⏎")))))))
       .children(dock ? [dock] : []);

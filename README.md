@@ -141,6 +141,7 @@ With the Office layout showing, Settings → Look lists its options:
 - **Context gauge**: always, from 70%, or off.
 - **Rooms differ**: each room gets its own wall color and door; off, every room is finished alike.
 - **Growth sparkle**, **Faces on tabs**, **Count in window title** (and the Dock badge): on or off.
+- **Chat text**: the size of the text in an agent's chat: small, default, large or larger.
 
 The Office window over another layout uses the defaults (and the "⋯" menu's cast).
 
