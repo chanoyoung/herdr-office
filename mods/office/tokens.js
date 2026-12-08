@@ -22,6 +22,7 @@
 
 import { readTextFile, home, hc, shared, setShared } from "herdr";
 import * as fs from "fs/promises";
+import { readLines, readWhole, sizes } from "./logread.js";
 
 const KEY = "office.tokens";
 /** How entries count (`v`): 2 leaves cache reads out. Entries counted otherwise are dropped,
@@ -37,6 +38,11 @@ const MISS_FOR = 120000;
 const DAY = 86400000;
 /** A refresh still marked running after this was cut off (its copy closed): start anew. */
 const BUSY_FOR = 120000;
+/** A log this long is read a stretch at a time by a program of the system's (logread.js);
+ *  a shorter one whole, which is quicker than starting the program. */
+const LONG_LOG = 8000000;
+const folderOf = (path) => path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
+const nameOf = (path) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
 
 /** The usage object starting at `at` (its "{"), braces matched. */
 function usageAt(line, at) {
@@ -192,6 +198,9 @@ export class TokenMeter {
       return p.status === "working" && now - last.at >= WORKING_EVERY;
     });
     if (!due.length) return false;
+    // Who is at work first: an idle one's count can wait behind theirs.
+    const rank = { working: 0, blocked: 1, done: 2 };
+    due.sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
     this.busy = Date.now();
     try {
       const root = `${home()}/.claude`;
@@ -217,7 +226,11 @@ export class TokenMeter {
           ? { ...e, total, ...said }
           : { session: session.sessionId, carry: e.carry + e.total, total, ...said, v: VERSION };
         const moved = ["total", "session", ...SESSION].some((k) => (next[k] ?? null) !== (e[k] ?? null));
-        if (!current(was) || moved) changes[key] = { ...next, at: now };
+        if (!current(was) || moved) {
+          changes[key] = { ...next, at: now };
+          // Told at once: the next one may be a session whose first count takes minutes.
+          setShared(KEY, { ...(shared(KEY) ?? {}), [key]: changes[key] });
+        }
       }
       // Written over what's there now (the reads above take a while), touching only what moved.
       // Live terminals' entries are kept fresh once a day; gone ones are forgotten after a week.
@@ -292,7 +305,8 @@ export class TokenMeter {
     const log = await this.locate(root, session);
     if (!log) return null;
     const counted = (this.counted[session.sessionId] ??= new Set());
-    let total = await this.count(log, counted);
+    const own = await sizes(folderOf(log));
+    let total = await this.count(log, counted, own?.get(nameOf(log)) ?? null);
     if (total == null) return null;
     const c = this.logs[log];
     const main = {
@@ -306,9 +320,10 @@ export class TokenMeter {
     if (await fs.exists(dir).catch(() => false)) {
       try { subs = await fs.readdir(dir); } catch { return null; }
     }
+    const theirs = subs.length ? await sizes(dir) : null;
     for (const n of subs) {
       if (!n.endsWith(".jsonl")) continue;
-      const sub = await this.count(`${dir}/${n}`, counted);
+      const sub = await this.count(`${dir}/${n}`, counted, theirs?.get(n) ?? null);
       if (sub == null) return null;
       total += sub;
     }
@@ -336,28 +351,38 @@ export class TokenMeter {
 
   /** A log's tokens, read on from where the last read stopped. `counted`: the replies its
    *  session has counted in any log, so one copied into another log isn't counted again. */
-  async count(path, counted) {
-    // readTextFile gives up on big files; fs reads any size under the home folder.
-    let text;
-    try { text = await fs.readFile(path, "utf8"); } catch { return null; }
+  async count(path, counted, size = null) {
+    // A long log a stretch at a time (logread.js): whole, it is more than the app's fs reads.
+    // Its offsets are bytes and a whole read's characters, so one that grew long is read anew.
+    const long = (size ?? 0) >= LONG_LOG;
+    const read = long ? readLines : readWhole;
     let c = this.logs[path];
-    if (!c || text.length < c.length) {
+    // As long as at the last read: nothing new in it (a session can have hundreds of logs).
+    if (c && size != null && c.size === size && c.long === long) return c.total;
+    if (c && c.long !== long) c.length = Infinity;
+    let r = await read(path, c && c.length !== Infinity ? c.length : 0);
+    if (!r) return null;
+    if (!c || r.size < c.length) {
       // Read anew (the log was rewritten): what it counted is no longer counted.
       for (const id of c?.ids ?? []) counted.delete(id);
-      c = this.logs[path] = { length: 0, total: 0, ids: new Set(), model: null, effort: null, context: null, asked: null, replied: null, doing: null, doingKind: null, useId: null, useDone: false };
+      const again = Boolean(c) && c.length !== Infinity;
+      c = this.logs[path] = { length: 0, total: 0, long, ids: new Set(), model: null, effort: null, context: null, asked: null, replied: null, doing: null, doingKind: null, useId: null, useDone: false };
+      if (again) { r = await read(path, 0); if (!r) return null; }
     }
-    const end = text.lastIndexOf("\n") + 1;
-    if (end <= c.length) return c.total;
+    if (r.end <= c.length) return c.total;
     // The last tool call read (parsed once, after the loop: tool lines can be long) and whether
     // its result came back: one still out is what an agent waiting on you asks to do.
     // The agent's last words likewise.
-    let use = null, said = null;
-    for (const line of text.slice(c.length, end).split("\n")) {
+    let use = null, said = null, cut = false;
+    // A read hands back so much at most: on while there is more (a long log's first count
+    // takes many; what is counted so far stands if one fails).
+    for (let round = 0; r && r.end > c.length && round < 400; round++) {
+    for (const line of r.text.split("\n")) {
       if (sayingLine(line)) said = line;
       if (line.includes('"type":"tool_use"') && line.includes('"role":"assistant"') && !line.startsWith('{"type":"api-request-blob"') && !line.includes('"isSidechain":true')) {
         const ids = [...line.matchAll(/"type":"tool_use","id":"([^"]+)"/g)];
         if (ids.length) { use = line; c.useId = ids[ids.length - 1][1]; c.useDone = false; }
-      } else if (c.useId && line.includes('"tool_result"') && line.includes(c.useId)) c.useDone = true;
+      } else if (c.useId && (line.includes('"tool_result"') || line.startsWith('{"officeBig"')) && line.includes(c.useId)) c.useDone = true;
       const at = line.indexOf('"usage":{');
       if (at < 0) {
         if (line.includes('"role":"user"')) {
@@ -391,6 +416,14 @@ export class TokenMeter {
         c.effort = line.match(/"perTurnEffort":"([a-z]+)"/)?.[1] ?? efforts[efforts.length - 1]?.[1] ?? c.effort ?? null;
       }
     }
+    c.length = r.end;
+    const more = r.end < r.size;
+    r = more ? await read(path, c.length) : null;
+    cut = more && !r;
+    // A first count of a long session takes minutes: still at it.
+    if (this.busy) this.busy = Date.now();
+    }
+    if (!cut) c.size = size;
     if (use) {
       const u = toolUseIn(use);
       const d = u ? doingOf(u.name, u.input) : null;
@@ -398,7 +431,6 @@ export class TokenMeter {
       c.doingKind = d?.kind ?? null;
     }
     if (said) c.replied = repliedIn(said) ?? c.replied;
-    c.length = end;
     return c.total;
   }
 }

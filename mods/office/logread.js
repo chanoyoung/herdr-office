@@ -125,3 +125,29 @@ export async function readLines(path, from, to = 0, { align = false, keep = 0 } 
   if (![size, start, end].every(Number.isFinite)) return null;
   return { size, start, end, text: r.stdout.slice(cut + 1) };
 }
+
+/** The same from a file read whole: for small files, where starting a program for each
+ *  costs more than the read (a session can have hundreds of helpers' logs). Offsets are
+ *  characters here, so a log is read one way or the other, not both. */
+export const readWhole = (path, from, to = 0, { align = false, keep = 0 } = {}) => whole(path, from, to, align, keep);
+
+/** The sizes of a folder's .jsonl files (name → bytes), or null where they can't be told
+ *  (not Windows yet, no such folder). */
+export async function sizes(dir) {
+  const windows = process.platform === "win32" || process.platform === "windows";
+  if (!windows) return null;
+  const script = [
+    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
+    `Get-ChildItem -LiteralPath ${quote(dir)} -Filter *.jsonl -File -ErrorAction Stop | ForEach-Object { [Console]::Out.Write([string]$_.Length + ' ' + $_.Name + "\`n") }`,
+  ].join("\n");
+  let r;
+  try { r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 20000 }); }
+  catch { return null; }
+  if (r.code !== 0) return null;
+  const out = new Map();
+  for (const line of r.stdout.split("\n")) {
+    const cut = line.indexOf(" ");
+    if (cut > 0) out.set(line.slice(cut + 1).trim(), Number(line.slice(0, cut)) || 0);
+  }
+  return out;
+}
