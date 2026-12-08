@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="416" height="472" viewBox="0 0 104 118">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7f93ad"/><stop offset=".3" stop-color="#a9bbd1"/><stop offset="1" stop-color="#687c97"/></linearGradient>
+    <linearGradient id="dr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c9dc"/><stop offset="1" stop-color="#93a7bf"/></linearGradient>
+    <filter id="soft" x="-20%" y="-200%" width="140%" height="500%"><feGaussianBlur stdDeviation="1.4"/></filter>
+  </defs>
+  <ellipse cx="52" cy="115.6" rx="48" ry="2.2" fill="#000" opacity=".42" filter="url(#soft)"/>
+  <!-- the top slab, then the body with three drawers -->
+  <rect x="3" y="33" width="98" height="4.4" rx="1.6" fill="#c3d1e2" stroke="#4d5f78" stroke-width=".6"/>
+  <rect x="5" y="37" width="94" height="78" rx="2.4" fill="url(#body)" stroke="#4d5f78" stroke-width=".6"/>
+  <g stroke="#55677f" stroke-width=".5">
+    <rect x="8" y="40" width="88" height="23" rx="1.8" fill="url(#dr)"/>
+    <rect x="8" y="65" width="88" height="23" rx="1.8" fill="url(#dr)"/>
+    <rect x="8" y="90" width="88" height="23" rx="1.8" fill="url(#dr)"/>
+  </g>
+  <g fill="#fff" opacity=".5">
+    <rect x="9" y="40.5" width="86" height=".8" rx=".4"/><rect x="9" y="65.5" width="86" height=".8" rx=".4"/><rect x="9" y="90.5" width="86" height=".8" rx=".4"/>
+  </g>
+  <!-- a handle under each drawer's label -->
+  <g fill="#4d5f78">
+    <rect x="44" y="58.4" width="16" height="2" rx="1"/><rect x="44" y="83.4" width="16" height="2" rx="1"/><rect x="44" y="108.4" width="16" height="2" rx="1"/>
+  </g>
+</svg>

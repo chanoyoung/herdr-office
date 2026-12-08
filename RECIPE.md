@@ -288,16 +288,20 @@ status bar names who has waited longest for you and counts today's tokens.
   room is asked `git rev-list --left-right --count HEAD...@{upstream}` at most once a
   minute. Git runs from the 30 s timer, and from render only when the set of rooms changes
   (the sorted space ids: a room that only moved isn't new).
-- Worktree doors: with the ahead/behind a main checkout's room is also asked
+- Worktree drawers: with the ahead/behind a main checkout's room is also asked
   `git worktree list --porcelain` (the first entry is itself; bare and prunable ones are
   dropped) and each of the first 8 `git status --porcelain=v2 --branch` (its
   `# branch.ab +A -B` line, and one changed file per other line). Those whose path is no
-  room's place (compared with slashes one way, no trailing slash, case aside) are drawn
-  along the foot of the open room, under the floor, on a darker strip: up to three chips
-  (24 units high: the room's shut door at 12×16, the branch, ↑ and ↓ in `ansi2`/`ansi1`,
-  "3 changed" dim), then "+N more", which opens Herdr's `worktree` dialog (`action:
-  "open"`). A chip runs `space.new { folder, machine }`. They stay inside the room's
-  element, so the scroll area's children are still the rooms.
+  room's place (compared with slashes one way, no trailing slash, case aside) get a chest
+  of drawers, one more floor item after the last desk of the open room (a seat's 104×118
+  units, `art/drawers.svg`: steel body from y=37, three drawer fronts 88×23 at y=40, 65,
+  90). Up to three worktrees take a drawer each from the top; the rest stay blank. Over a
+  drawer's front sits its label card (80×14, off-white, dark ink since the art's colors
+  are fixed): the branch without a leading "worktree-", ↑ and ↓ in green and red, "±3"
+  grey for uncommitted files. More than three put a "+N more" folder tab on top, which
+  opens Herdr's `worktree` dialog (`action: "open"`). A drawer runs
+  `space.new { folder, machine }`. With a chest in the room the props skip the cabinet.
+  (It began as a strip of door chips under the floor; the user asked for furniture.)
 - Chat (`chat.js`, props `{ role: "chat", terminal, tab }`): the pane header of a Claude
   Code agent on this computer whose session is known shows a "Chat" chip. It runs
   `pane.split { pane, direction: "right", mod: "office", props }` and, as `run` returns no
@@ -454,7 +458,7 @@ status bar names who has waited longest for you and counts today's tokens.
   sidebar, rail), `room.js` (walls, floors, desks), `decor.js` (a room's finish: wall color, floor, door color), `boss.js` (the boss's office), `buddies.js` (the two casts and growth),
   `art.js` (colors, a painter in office units, filled paths with `window.paint_path`,
   many polygons as one cached path with `pattern`, props, clock, door lamp, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
-  the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in wood and the five wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
+  the boss's desk, chair and waiting bench, seven props, the worktree chest of drawers, windows by time of day, doors in wood and the five wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
   `menu.js` (popups), `git.js` (which rooms are git checkouts, a repo's other worktrees),
   `chat.js` (an agent's session as a chat pane, a past one as a reader window),

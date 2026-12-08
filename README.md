@@ -77,9 +77,10 @@ glance who is busy, who is waiting for you and who is done.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
   in that room's folder, newest first, each by the first thing you asked. Enter takes one
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.
-- **Worktrees wait as doors.** A repo's worktrees that aren't open as rooms stand along
-  the foot of its room, a small shut door each with its branch, commits to push and pull
-  and how many files are uncommitted. Click one to open it as a room.
+- **Worktrees wait in a chest of drawers.** A repo's worktrees that aren't open as rooms
+  get a chest after the last desk of its room, a labelled drawer each with its branch,
+  commits to push and pull and how many files are uncommitted. Click a drawer to open it
+  as a room; past three, "+N more" on top lists them all.
 
 ## Install
 

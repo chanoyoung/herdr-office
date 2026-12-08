@@ -493,7 +493,7 @@ export default class Office {
     // Who waits on you stands in the boss's office above the rooms (as wide as their grid),
     // their desks left empty, and stays once seen until given a new task (`lineup`). An
     // offline room's news is stale: its agents stay put.
-    // A repo's worktrees that no room is in yet wait as doors at the foot of its room.
+    // A repo's worktrees that no room is in yet wait in a chest of drawers after its desks.
     const taken = new Set([...places(spaces()).values()].map(samePath));
     const spareOf = (id) => ((DEMO ? demoCheckouts().get(id) : this.checkouts.info(id))?.others ?? []).filter((w) => !taken.has(samePath(w.path)));
     const line = queue(awake, DEMO ? demoLine() : checking() ? null : lineup(snap.people));

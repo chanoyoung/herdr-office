@@ -50,7 +50,7 @@ export async function sync(folder, on) {
 export const samePath = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
 /** How many of a repo's other worktrees are asked their state (a repo can have dozens that
- *  agents left behind; a room shows a few as doors and counts the rest). */
+ *  agents left behind; a room shows a few as drawers and counts the rest). */
 const DOORS_MAX = 8;
 
 /** A repo's linked worktrees, seen from its main checkout: `[{ path, branch, ahead, behind,
