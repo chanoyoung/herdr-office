@@ -353,7 +353,8 @@ status bar names who has waited longest for you and counts today's tokens.
   (`/model <alias>`) and "More…" (bare `/model`, then the terminal). All of it goes
   through the same `hc send`; a command sent leaves no pending bubble.
   Layout, after Synara: the transcript and the box keep to a 760 px column in the middle
-  (the scroll area centers its rows, each `max_w(760)`). Your bubble is grey
+  (the scroll area centers its rows, each `max_w(760)`). Your bubble is grey, its text a
+  selectable `TextView.html` (escaped, lines joined with `<br>`: not read as Markdown),
   (`foreground` 7%), four fifths of the column at most, with its time and "Copy" under it
   and outside it; the answer has "Copy" and its time under it. Times are the clock today,
   "Monday 14:02" within a week, else "Dec 1 14:02"; a hairline row names the day

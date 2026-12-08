@@ -364,6 +364,8 @@ function dayOf(ms, now) {
 const COL = 760;
 /** Changed files named under a folded turn. */
 const FILES_SHOWN = 6;
+/** A line of plain text as HTML: its signs as they are, its indent kept. */
+const plain = (line) => line.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/^ +/, (s) => "&nbsp;".repeat(s.length));
 /** A long request shows this much until you ask for the rest. */
 const ASK_LINES = 10;
 const ASK_CHARS = 600;
@@ -575,7 +577,8 @@ export default class Chat {
     return v_flex().id(`chat-ask-${item.n}`).w_full().flex_none().items_end().pt(18).gap(3)
       .child(v_flex().min_w(0).max_w_4_5().px(14).py(9).rounded(14).bg(alpha(t.foreground, 0.07)).text_color(t.foreground)
         .when(Boolean(item.pending), (e) => e.opacity(0.75))
-        .children(lines.map((l) => div().min_h(8).child(l))))
+        // Your words as you typed them (not read as Markdown), and to select like the answers.
+        .child(TextView.html(`chat-ask-text-${this.path}-${item.n}-${whole ? 1 : 0}`, `<p>${lines.map(plain).join("<br>")}</p>`).selectable(true)))
       .child(h_flex().gap(4).items_center()
         .when(Boolean(note), (e) => e.child(div().pr(4).text_size(10.5).text_color(t.dim).child(note)))
         .when(long, (e) => e.child(this.link(t, `chat-ask-more-${item.n}`, whole ? "Show less" : "Show all", (cx) => {
