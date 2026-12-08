@@ -277,7 +277,7 @@ status bar names who has waited longest for you and counts today's tokens.
   its boss's pane; a name plate or (in the sidebar) the bare floor: `space.select`; the door: fold or
   unfold; the empty room's "Hire an agent" and the wall's "+": the hire popup. Right-click a desk (or a Claude Code helper): Go to
   agent, Peek, Pin/Unpin, Rename desk, Hire a colleague. A terminal intern: Peek, Give it
-  a desk. A room: Hire an agent, New tab, then (a line above) New worktree and Open
+  a desk. A room: Hire an agent, New tab, Past sessions (this computer's rooms only), then (a line above) New worktree and Open
   worktree (in a git checkout), Remove worktree (in a linked worktree), then (a line above)
   Rename room, Close room (Herdr asks first). Going there and folding are left to the
   plate's and the door's clicks. Worktree items open Herdr's `worktree` dialog
@@ -288,6 +288,49 @@ status bar names who has waited longest for you and counts today's tokens.
   room is asked `git rev-list --left-right --count HEAD...@{upstream}` at most once a
   minute. Git runs from the 30 s timer, and from render only when the set of rooms changes
   (the sorted space ids: a room that only moved isn't new).
+- Worktree doors: with the ahead/behind a main checkout's room is also asked
+  `git worktree list --porcelain` (the first entry is itself; bare and prunable ones are
+  dropped, at most 8 kept) and each worktree `git status --porcelain=v2 --branch` (its
+  `# branch.ab +A -B` line, and one changed file per other line). Those whose path is no
+  room's place (compared with slashes one way, no trailing slash, case aside) are drawn
+  along the foot of the open room, under the floor, on a darker strip: up to three chips
+  (24 units high: the room's shut door at 12×16, the branch, ↑ and ↓ in `ansi2`/`ansi1`,
+  "3 changed" dim), then "+N more", which opens Herdr's `worktree` dialog (`action:
+  "open"`). A chip runs `space.new { folder, machine }`. They stay inside the room's
+  element, so the scroll area's children are still the rooms.
+- Chat (`chat.js`, props `{ role: "chat", terminal, tab }`): the pane header of a Claude
+  Code agent on this computer whose session is known shows a "Chat" chip. It runs
+  `pane.split { pane, direction: "right", mod: "office", props }` and, as `run` returns no
+  id, the new chat copy zooms itself (`pane.zoom`) when it finds its pane in `panes()`
+  (`mod === "office"`, same tab), so it covers the terminal. A header mod can't cover the
+  terminal itself (it is clipped to its row), and `terminal.park` would drop the core's
+  keep. The chat pane's header (a mod pane has only `pane`, `mod`, `tab`, `title`) shows
+  the same agent, found through a module map tab → terminal the chat copy fills, and a
+  "Terminal" chip that closes the pane (`pane.close`; the zoom ends with it). The chat
+  reads the session's log (the meter's `where[session]`, else the folder's project
+  folder, else any): on first open only the last 1.5 MB is parsed, later reads go on from
+  the last length; it reads again when `watchFolder` on the log's folder fires, at most
+  once a second and only while the window shows. User lines (not meta, not a compaction
+  summary, not starting with `<`) are bubbles on the right with their time, assistant text
+  blocks are `TextView.markdown` beside the agent's face (first of a run only), tool calls
+  one dim line each by `doingOf` (the last four of a run, "N earlier steps" above; ✕ in
+  `blocked` for a failed result). 40 items show, "Show earlier" adds 40, 400 are kept. New
+  items scroll the end into view unless you scrolled up. Below: "Doing: …" while working,
+  a `blocked` banner with "Answer in terminal" while it needs you, and an `Input` whose
+  submit runs `hc send <terminal> <text>` (the sent text shows as a pending bubble until
+  the log has it; hc's first error line shows above the box).
+  With `{ role: "chat", log, title }` and no terminal it is a read-only window (720×620,
+  key `office-reader`) with its own title bar and Close.
+- Past sessions (`sessions.js`, props `{ role: "sessions", space, folder, name }`, a 600 px
+  dialog like the search): reads `~/.claude/history.jsonl` (one line per prompt: `display`,
+  `timestamp`, `project`, `sessionId`), keeps the lines whose `project` is the room's
+  place, groups them by session (first and last prompt that isn't a slash command, newest
+  timestamp) and keeps those whose log is still in
+  `~/.claude/projects/<folder with non-alphanumerics as ->/`, newest first, 80 at most.
+  A row: the first prompt and "3h ago" (the day after a week); one running at a desk says
+  "At a desk" with its lamp. Enter or a click: `tab.new { space, folder, argv: ["claude",
+  "--resume", id] }`, or `pane.focus` for one at a desk. The selected row has "Read": the
+  chat reader on its log. The hire list offers "Resume a session…" under Terminal.
 - The sidebar copy keeps each worktree room right under its repo's own room with
   `space.move`, as the spaces list does (a dragged worktree room goes back; its repo's
   room takes it along). Not while a room is being dragged, and only once every moved
@@ -413,7 +456,9 @@ status bar names who has waited longest for you and counts today's tokens.
   many polygons as one cached path with `pattern`, props, clock, door lamp, whiteboard, wall decorations), `art/*.svg` (the illustrations: desk, chair, laptops, mug,
   the boss's desk, chair and waiting bench, seven props, windows by time of day, doors in wood and the five wall hues, clock face, whiteboard, four wall decorations; drawn in office units and
   saved at 4× so `image()` keeps them sharp; words, status colors and motion stay in code),
-  `menu.js` (popups), `git.js` (which rooms are git checkouts),
+  `menu.js` (popups), `git.js` (which rooms are git checkouts, a repo's other worktrees),
+  `chat.js` (an agent's session as a chat pane, a past one as a reader window),
+  `sessions.js` (past sessions of a room's folder),
   `data.js` (one snapshot of `spaces()`,
   `agents()`, `terminals()`; folds), `tokens.js` (token meter), `demo.js` (pretend data),
   `cast.js` + `cast/*.png` (the cast's pictures, sizes and face spots: copy them from the
@@ -455,6 +500,10 @@ status bar names who has waited longest for you and counts today's tokens.
 - `readTextFile` returns null for big files; the session logs are 10 MB and more, so read
   them with `fs.readFile(path, "utf8")`.
 - A reply is several log lines with the same message id and the same usage: count it once.
+- Claude Code doesn't always write a reply's text to the log while the turn runs (its tool
+  calls do appear at once): the chat can show words late. Don't scrape the terminal for them.
+- A mod can't import another mod's files ("resolves outside the application directory"),
+  and a pane header mod is clipped to its row.
 - `herdr-app check` runs `init` but not async work, so check token counting in the app.
 - Opacity loops outside 0..1 must clamp; if a future version stops clamping, waving and
   blinking will show both pictures.

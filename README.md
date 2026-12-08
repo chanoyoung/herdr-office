@@ -68,6 +68,18 @@ glance who is busy, who is waiting for you and who is done.
   hire a new agent (or open a terminal) in a room with the "+" beside its name plate (an
   empty room offers a "Hire an agent" desk). Double-click a desk's name to rename it. A git room's menu also
   makes, opens and removes worktrees.
+- **Read an agent as a chat.** A Claude Code agent's pane header has a "Chat" switch: the
+  terminal gives way to a chat of the same session (what you asked, what it said as
+  Markdown, its tool calls as short dim lines) with a box that types into the terminal for
+  you. "Terminal" switches back. Permission prompts and menus are still answered in the
+  terminal; the chat says when one waits. It is drawn from Claude Code's own session log,
+  so other agents have no chat, and words said in the middle of a long turn can show late.
+- **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
+  in that room's folder, newest first, each by the first thing you asked. Enter takes one
+  up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.
+- **Worktrees wait as doors.** A repo's worktrees that aren't open as rooms stand along
+  the foot of its room, a small shut door each with its branch, commits to push and pull
+  and how many files are uncommitted. Click one to open it as a room.
 
 ## Install
 
