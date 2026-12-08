@@ -181,6 +181,18 @@ function linked(text) {
 
 function add(c, line) {
   if (!line || line.startsWith('{"type":"api-request-blob"') || line.includes('"isSidechain":true')) return;
+  // What waits in Claude Code's own queue (typed while it works, here or in the terminal):
+  // the log notes each going in, with its words, and each coming out, first in first out.
+  if (line.startsWith('{"type":"queue-operation"')) {
+    let q;
+    try { q = JSON.parse(line); } catch { return; }
+    c.queue ??= [];
+    if (q.operation === "enqueue") { if (String(q.content ?? "").trim()) c.queue.push({ text: clip(String(q.content).trim()), at: Date.parse(q.timestamp) || null }); else c.queue.push(null); }
+    else if (q.operation === "dequeue") c.queue.shift();
+    else c.queue.length = 0;
+    c.queued = (c.queued ?? 0) + 1;
+    return;
+  }
   const took = line.includes('"subtype":"turn_duration"');
   if (!took && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
   // A result that carried a picture (a screenshot it read) comes as its ids only (logread.js).
@@ -260,6 +272,7 @@ async function load(path) {
   if (!r) return false;
   const before = c.seq;
   const states = [...c.tools.values()].map((x) => x.state).join();
+  const queued = c.queued ?? 0;
   // A read hands back so much at most: go on while there is more behind it.
   for (let i = 0; r && r.end > c.length && i < 8; i++) {
     take(c, r.text);
@@ -268,7 +281,7 @@ async function load(path) {
   }
   // What is dropped here can't be read back in (`earlier` goes on from `start`).
   if (c.items.length > KEEP) { c.items.splice(0, c.items.length - KEEP); c.cut = true; c.start = null; }
-  const changed = c.seq !== before || states !== [...c.tools.values()].map((x) => x.state).join();
+  const changed = c.seq !== before || queued !== (c.queued ?? 0) || states !== [...c.tools.values()].map((x) => x.state).join();
   if (changed) c.rev++;
   return changed;
 }
@@ -980,11 +993,15 @@ export default class Chat {
     }
     const c = this.path ? logs.get(this.path) : null;
     let items = c?.items ?? [];
-    // What was just sent shows at once, until the log has it.
+    // What waits in its queue, as the log has it (whoever typed it, and however many).
+    const waiting = (c?.queue ?? []).filter(Boolean);
+    // What was just sent shows at once, until the log has it one way or the other.
     if (this.sent) {
-      if (items.some((x) => x.kind === "ask" && (x.at ?? 0) >= this.sent.at - 2000) || Date.now() - this.sent.at > (this.sent.queued ? 3600000 : 60000)) this.sent = null;
+      const from = this.sent.at - 2000;
+      if (items.some((x) => x.kind === "ask" && (x.at ?? 0) >= from) || waiting.some((x) => (x.at ?? 0) >= from) || Date.now() - this.sent.at > 60000) this.sent = null;
       else items = [...items, { kind: "ask", text: this.sent.text, at: this.sent.at, pending: true, queued: this.sent.queued, n: "sent" }];
     }
+    if (waiting.length) items = [...items.filter((x) => x.n !== "sent"), ...waiting.map((x, k) => ({ kind: "ask", text: x.text, at: x.at, pending: true, queued: true, n: `queued-${k}` })), ...items.filter((x) => x.n === "sent")];
     const status = who?.status ?? null;
     const reader = !this.following;
     const turns = turnsOf(items);

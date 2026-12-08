@@ -342,7 +342,11 @@ status bar names who has waited longest for you and counts today's tokens.
   items scroll the end into view unless you scrolled up. Below: "Doing: …" while working,
   a `blocked` banner with "Answer in terminal" while it needs you, and an `Input` whose
   submit runs `hc send <terminal> <text>` (the sent text shows as a pending bubble until
-  the log has it, "Queued until it finishes" if it was working; hc's first error line shows above the box).
+  the log has it; hc's first error line shows above the box). What waits in Claude Code's
+  queue shows after everything else as bubbles marked "Queued until it finishes", read from
+  the log's `{"type":"queue-operation"}` lines (`enqueue` carries `content`, `dequeue` takes
+  the first out, anything else empties it), so every waiting message shows, typed here or
+  in the terminal.
   The box's row (`commands.js` holds the data): "+" runs `pickFiles({ multiple: true })`
   and writes the files at the cursor as `@path` (relative to the pane's cwd when inside it,
   forward slashes, `@"…"` with a space); `on_drop` on the chat does the same. "/" writes a
