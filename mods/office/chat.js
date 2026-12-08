@@ -13,7 +13,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
-import { theme, props, run, hc, home, panes, openOverlay, closeOverlay, watchFolder, checking, pickFiles, window as appWindow } from "herdr";
+import { theme, props, run, hc, home, panes, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName } from "./tokens.js";
@@ -29,7 +29,7 @@ const TAIL = 1500000;
 /** A line longer than this isn't parsed whole when it is a tool's result. */
 const BIG_LINE = 200000;
 /** Messages kept from a log, and turns drawn at first (Show earlier adds as many). */
-const KEEP = 1500;
+const KEEP = 6000;
 const PAGE = 12;
 const TEXT_MAX = 6000;
 const RELOAD_EVERY = 1000;
@@ -43,8 +43,30 @@ const toZoom = new Set();
 /** The chat pane of a tab, if it has one. */
 export const chatPane = (tab) => panes().find((x) => x.mod === "office" && x.tab === tab) ?? null;
 
+/** Whether agents are read as chats: once you choose Chat it holds for every agent you go to,
+ *  until you choose Terminal (shared, so it outlives the app). */
+const MODE = "office.chat";
+export const chatMode = () => Boolean(shared(MODE));
+export function setChatMode(on) { if (chatMode() !== Boolean(on)) setShared(MODE, Boolean(on)); }
+/** Tabs whose chat stepped aside for the terminal (a dialog to answer there): they stay so
+ *  until the agent works again or you choose Chat. When each tab was last tried, too. */
+const held = new Set();
+const tried = new Map();
+/** In chat mode, opens the chat of an agent's tab that shows its terminal. From render: at
+ *  most once every few seconds a tab. */
+export function keepChat(pane, tab, who) {
+  if (!chatMode() || chatPane(tab)) return;
+  if (held.has(tab)) { if (who.status !== "working") return; held.delete(tab); }
+  if (who.status === "blocked") return;
+  const now = Date.now();
+  if (now - (tried.get(tab) ?? 0) < 4000) return;
+  tried.set(tab, now);
+  openChat(pane, tab, who.address);
+}
+
 /** Shows a tab's agent as a chat: its chat pane zoomed over the terminal's, made if need be. */
 export function openChat(pane, tab, terminal) {
+  held.delete(tab);
   const there = chatPane(tab);
   if (there) { if (!there.zoomed) run("pane.zoom", { pane: there.pane }); return; }
   toZoom.add(tab);
@@ -191,7 +213,7 @@ async function load(path) {
   if (!c || text.length < c.length) {
     // Only the end of a long log: the line that starts inside the tail's first cut is skipped.
     const from = tailStart(text, end);
-    c = { length: from, cut: from > 0, items: [], tools: new Map(), todos: null, seq: 0, rev: 0 };
+    c = { length: from, start: from, low: -1, cut: from > 0, items: [], tools: new Map(), todos: null, seq: 0, rev: 0 };
     logs.set(path, c);
   }
   if (end <= c.length) return false;
@@ -199,10 +221,34 @@ async function load(path) {
   const states = [...c.tools.values()].map((x) => x.state).join();
   for (const line of text.slice(c.length, end).split("\n")) add(c, line);
   c.length = end;
-  if (c.items.length > KEEP) { c.items.splice(0, c.items.length - KEEP); c.cut = true; }
+  // What is dropped here can't be read back in (`earlier` goes on from `start`).
+  if (c.items.length > KEEP) { c.items.splice(0, c.items.length - KEEP); c.cut = true; c.start = null; }
   const changed = c.seq !== before || states !== [...c.tools.values()].map((x) => x.state).join();
   if (changed) c.rev++;
   return changed;
+}
+
+/** Reads the stretch of a log before what is parsed (as long again), and puts it in front; how
+ *  many items that brought. A call made there whose result lies in the part already read
+ *  counts as done. */
+async function earlier(path) {
+  const c = logs.get(path);
+  if (!c?.start) return 0;
+  let text;
+  try { text = await fs.readFile(path, "utf8"); } catch { return 0; }
+  if (text.length < c.length) return 0;
+  const from = tailStart(text, c.start);
+  const part = { items: [], tools: new Map(), todos: null, seq: 0 };
+  for (const line of text.slice(from, c.start).split("\n")) add(part, line);
+  for (const x of part.tools.values()) x.state = "ok";
+  // Their numbers run down from the first one there, so no element id is used twice.
+  part.items.forEach((x, i) => { x.n = c.low - (part.items.length - 1 - i); });
+  c.low -= part.items.length;
+  c.items.unshift(...part.items);
+  c.start = from;
+  c.cut = from > 0;
+  c.rev++;
+  return part.items.length;
 }
 
 /** A session's log: where the meter found it, else where Claude Code would put it for the
@@ -477,6 +523,8 @@ export default class Chat {
 
   leave() {
     if (this.p.overlay ?? props()?.overlay) return closeOverlay(this.p.overlay ?? props()?.overlay);
+    // Chat mode stays on: this tab alone shows its terminal for now.
+    if (this.p.tab) held.add(this.p.tab);
     const mine = this.p.tab ? chatPane(this.p.tab) : null;
     if (mine) run("pane.close", { pane: mine.pane });
   }
@@ -703,6 +751,8 @@ export default class Chat {
       if (at) day = dayStart(at);
       return [...mark, ...this.turn(t, turn, from + k === going, face, nowMs)];
     }).map((r) => r.max_w(COL));
+    // The log goes further back than what is parsed: "Show earlier" reads that in too.
+    const more = from === 0 && Boolean(c?.cut) && Boolean(c?.start);
     const dock = this.dock.render(t, cx, (path, cx) => this.openFile(path, cx));
     // New messages keep the end in view, unless you scrolled up to read.
     const rev = c?.rev ?? -1;
@@ -735,9 +785,19 @@ export default class Chat {
       .child(v_flex().id("chat-list").flex_1().min_h(0).px(20).items_center().overflow_y_scrollbar().track_scroll(this.scroll)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(11.5).text_color(t.dim)
-          .when(from > 0, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
-            .on_click((_e, cx) => { this.show += PAGE; cx.notify(); }).child("Show earlier"))
-          .when(from === 0 && Boolean(c?.cut), (e) => e.child(reader ? "Earlier messages aren't shown." : "Earlier messages are in the terminal."))
+          .when(from > 0 || more, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => {
+              if (from > 0) { this.show += PAGE; return cx.notify(); }
+              if (this.reading) return;
+              // The log's stretch before this one: read in, and a page of it shown.
+              this.reading = true;
+              cx.notify();
+              cx.spawn(async (cx) => {
+                try { if (await earlier(this.path)) { this.show += PAGE; this.rev = logs.get(this.path)?.rev ?? this.rev; } }
+                finally { this.reading = false; cx.notify(); }
+              });
+            }).child(this.reading ? "Reading…" : "Show earlier"))
+          .when(from === 0 && Boolean(c?.cut) && !more, (e) => e.child(reader ? "Earlier messages aren't shown." : "Earlier messages are in the terminal."))
           .when(!c, (e) => e.child(this.path ? "Reading…" : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
           .when(Boolean(c) && !items.length, (e) => e.child("Nothing said yet.")))
         .children(rows)

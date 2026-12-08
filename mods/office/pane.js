@@ -18,7 +18,7 @@ import { WORD } from "./room.js";
 import { alpha, fillColor } from "./art.js";
 import { lamp } from "./tabs.js";
 import { DEMO, demoSpaces } from "./demo.js";
-import { openChat, chatOf } from "./chat.js";
+import { openChat, chatOf, keepChat, setChatMode } from "./chat.js";
 
 const HELPER_RANK = { blocked: 3, working: 2, idle: 1 };
 // What fits: the session's usage from this width (px), the helpers from this one.
@@ -232,6 +232,8 @@ export default class Pane {
     }
     // Only a Claude Code session on this computer has a log to draw the chat from.
     const chatty = !chat && Boolean(who?.session) && !who.address.includes("/");
+    // Chat mode: an agent gone to shows as a chat without asking again.
+    if (chatty && !DEMO && !checking()) keepChat(p.pane, p.tab, who);
     this.moving = Boolean(who && who.status !== "idle");
     const pane = p.pane;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
@@ -252,8 +254,8 @@ export default class Pane {
       .on_click(() => run("pane.focus", { pane }))
       .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
-      .when(chatty, (el) => el.child(this.flip(t, pane, "Chat", "Read this agent as a chat", () => openChat(pane, p.tab, who.address))))
-      .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal", () => run("pane.close", { pane }))))
+      .when(chatty, (el) => el.child(this.flip(t, pane, "Chat", "Read this agent as a chat\nStays on for every agent you go to", () => { setChatMode(true); openChat(pane, p.tab, who.address); })))
+      .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal\nAgents show as terminals again", () => { setChatMode(false); run("pane.close", { pane }); })))
       // The terminal's address only with the buttons: hc's and the session's ids are rarely wanted.
       .when(this.hovered && !chat, (el) => el
         .children([this.ident(t, p, who)].filter(Boolean))

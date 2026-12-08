@@ -71,7 +71,8 @@ glance who is busy, who is waiting for you and who is done.
 - **Read an agent as a chat.** A Claude Code agent's pane header has a "Chat" switch: the
   terminal gives way to a chat of the same session (what you asked, what it said as
   Markdown) with a box that types into the terminal for
-  you. "Terminal" switches back. A finished turn folds its
+  you. "Terminal" switches back. The choice holds: in chat mode every Claude Code agent you
+  go to opens as a chat, until you choose Terminal. A finished turn folds its
   steps into one line ("Worked for 2m", "Edited 2 files, ran 3 commands", the files it
   touched) that opens on a click, so you read the answers; the turn in hand shows its tool
   calls as they come, and its to-do list sits above the box. The box has "+" to add

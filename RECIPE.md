@@ -332,7 +332,7 @@ status bar names who has waited longest for you and counts today's tokens.
   it lists every step and the words between. Under the final text a dim "Copy"
   (`cx.write_to_clipboard`). The last turn while the agent is working or blocked is never
   folded: its runs show their last four calls with the earlier ones summed up the same
-  way. 12 turns show, "Show earlier" adds 12, 1500 items are kept. The last `TodoWrite`
+  way. 12 turns show, "Show earlier" adds 12. The last `TodoWrite`
   list, while that turn goes and something is left, is a card above the box ("2 of 5
   done", five lines around the one in hand). New
   items scroll the end into view unless you scrolled up. Below: "Doing: …" while working,
@@ -372,6 +372,16 @@ status bar names who has waited longest for you and counts today's tokens.
   A log's tail is measured in ordinary lines: a tool result over 200 000 characters (a
   picture it read) isn't parsed, only its `tool_use_id`s are taken, and it doesn't count
   toward the 1.5 MB (a few screenshots would otherwise be the whole tail).
+  Chat mode is the shared boolean `office.chat`: "Chat" sets it, "Terminal" clears it.
+  While it is set, the pane header of a chat-able agent whose tab has no chat pane opens
+  one from render (`keepChat`: at most once in 4 s a tab, not while the agent is blocked).
+  A chat that stepped aside itself ("Answer in terminal", a command that answers in the
+  terminal) holds its tab as a terminal until the agent works again or Chat is pressed.
+  "Show earlier" at the top first shows more of the parsed turns, then reads the log's
+  stretch before the parsed one (as long again, `earlier`) and puts it in front: its items
+  are numbered downward from −1 so ids stay unique, and a call there whose result lies in
+  the part already read counts as done. Only when live growth passed 6000 items and the
+  oldest were dropped does it say "Earlier messages are in the terminal".
   With `{ role: "chat", log, title }` and no terminal it is a read-only window (720×620,
   key `office-reader`) with its own title bar and Close.
 - Past sessions (`sessions.js`, props `{ role: "sessions", space, folder, name }`, a 600 px
