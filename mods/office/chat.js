@@ -123,6 +123,8 @@ export function openReader(log, title) {
   return openOverlay({ mod: "office", kind: "window", key: "office-reader", width: 720, height: 620, props: { role: "chat", log, title } });
 }
 
+// Commands that switch model or effort: the model chip shows them, the chat leaves them out.
+const SWITCHES = /^\/?(effort|model)(\s|$)/;
 const clip = (s) => (s.length > TEXT_MAX ? `${s.slice(0, TEXT_MAX)}…` : s);
 const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 
@@ -209,7 +211,7 @@ function add(c, line) {
   try { o = JSON.parse(line); } catch { return; }
   if (!o || o.isSidechain) return;
   const at = Date.parse(o.timestamp) || null;
-  const push = (item) => c.items.push({ ...item, at, n: c.seq++ });
+  const push = (item) => { c.hush = false; c.items.push({ ...item, at, n: c.seq++ }); };
   if (o.type === "system") {
     if (o.subtype === "turn_duration" && o.durationMs > 0) push({ kind: "done", ms: o.durationMs });
     // The conversation summed up to free context: a line across the chat.
@@ -242,6 +244,13 @@ function add(c, line) {
       for (const [, name, body] of text.matchAll(/<(command-name|command-args|bash-input|local-command-stdout|bash-stdout|bash-stderr)>([\s\S]*?)<\/\1>/g)) {
         const value = body.trim();
         const cmd = c.items[c.items.length - 1];
+        // A switch of model or effort shows on the model chip, not as a line of the chat; what it
+        // printed (on a line of its own, after it) goes with it.
+        if (name === "command-name" && SWITCHES.test(value)) { c.hush = true; continue; }
+        if (c.hush && name !== "command-name" && name !== "bash-input") {
+          if (name === "local-command-stdout" && /^Set (effort level|model) to/.test(value)) c.switched = (c.switched ?? 0) + 1;
+          continue;
+        }
         if (name === "command-name") push({ kind: "cmd", text: `${value.startsWith("/") ? "" : "/"}${value}`, out: null });
         else if (name === "bash-input") push({ kind: "cmd", text: `! ${value}`, out: null });
         else if (cmd?.kind !== "cmd" || !value) continue;
@@ -705,7 +714,11 @@ export default class Chat {
     this.loading = true;
     try {
       this.loadedAt = Date.now();
+      const was = logs.has(this.path) ? logs.get(this.path).switched ?? 0 : undefined;
       const changed = await load(this.path);
+      // A switch of model or effort (from here or typed in the terminal) is in the log now:
+      // have the meter read it, as it otherwise would only once the agent moves on.
+      if (was !== undefined && (logs.get(this.path)?.switched ?? 0) !== was) this.reread(this.terminal, cx);
       if (changed || this.rev < 0) cx.notify();
     } finally { this.loading = false; }
   }
@@ -747,9 +760,9 @@ export default class Chat {
   }
 
   async post(text, cx, stay = false) {
-    if (!text || this.sending) return;
+    if (!text || this.sending) return false;
     // Waiting on a dialog, what is typed goes into it (Enter would pick its first choice).
-    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; cx.notify(); return; }
+    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; cx.notify(); return false; }
     if (!stay) this.models = false;
     // What a command answers with a dialog (or with words its log doesn't keep) is in the terminal.
     const word = text.match(/^\/(\S+)\s*$/)?.[1];
@@ -759,19 +772,23 @@ export default class Chat {
     cx.notify();
     // Sent while it works, Claude Code keeps the message for when the turn ends.
     const queued = this.who()?.status === "working";
+    let ok = false;
     try {
       const r = await hc(["send", this.terminal, text]);
-      if (r.code === 0) {
+      ok = r.code === 0;
+      // A switch from the model panel (`stay`) leaves what is in the box, and where you read.
+      if (ok && !stay) {
         this.input.set_value("");
         // A command is not something said: the log never shows it as your words.
         if (!text.startsWith("/")) this.sent = { text, at: Date.now(), queued };
         this.toEnd = true;
         if (away) this.leave();
       }
-      else this.error = (r.stderr || r.stdout || "").trim().split(/\r?\n/)[0] || "Couldn't send it.";
+      else if (!ok) this.error = (r.stderr || r.stdout || "").trim().split(/\r?\n/)[0] || "Couldn't send it.";
     } catch (e) { this.error = String(e?.message ?? e); }
     this.sending = false;
     cx.notify();
+    return ok;
   }
 
   /** Stops what it is doing: Esc in its terminal, as you would press it there. */
@@ -1088,30 +1105,50 @@ export default class Chat {
         .when(Boolean(about), (e) => e.child(div().text_color(t.dim).child(about.session ? "For this session only." : "Also kept as the default for new sessions."))));
   }
 
-  /** What was picked here and the log doesn't say yet: each until the log tells anything new
-   *  of it (the switch, or another made in the terminal), ten minutes at most. */
+  /** What was picked here and the log doesn't say yet. A pick holds while the meter still says
+   *  what was in use before it (or a pick made before it, still on its way); once the log shows
+   *  it, or anything else (a switch typed in the terminal), the log wins. Ten minutes at most. */
   chosen(who) {
     const c = this.chose;
     if (!c || c.terminal !== this.terminal || Date.now() - c.at > 600000) return {};
+    // The log names a model in full ("claude-opus-5-5"), a pick by its alias ("opus").
+    const same = (k, logged, x) => logged === x || (k === "model" && Boolean(logged && x) && modelName(logged).toLowerCase().startsWith(x));
     const out = {};
-    if (c.model && (who?.model ?? null) === c.wasModel) out.model = c.model;
-    if (c.effort && (who?.effort ?? null) === c.wasEffort) out.effort = c.effort;
+    for (const k of ["model", "effort"]) {
+      const pick = c[k];
+      const logged = who?.[k] ?? null;
+      if (!pick || same(k, logged, pick.value)) continue;
+      if (pick.before.some((x) => same(k, logged, x))) out[k] = pick.value;
+    }
     return out;
   }
 
-  /** Sends the switch, shows it at once, and has the meter read the log again for the rest. */
-  async choose(what, who, cx) {
+  /** Shows a switch at once and sends it; one picked while another is on its way goes after it. */
+  choose(what, who, cx) {
     const terminal = this.terminal;
-    await this.post(what.model ? `/model ${what.model}` : `/effort ${what.effort}`, cx, true);
-    if (this.error || terminal !== this.terminal) return;
+    const k = what.model ? "model" : "effort";
+    const value = what[k];
     const kept = this.chose?.terminal === terminal ? this.chose : {};
-    this.chose = { ...kept, terminal, at: Date.now(),
-      ...(what.model ? { model: what.model, wasModel: who?.model ?? null } : { effort: what.effort, wasEffort: who?.effort ?? null }) };
+    const shown = this.chosen(who)[k] ?? null;
+    const before = [...(shown ? kept[k].before : []), who?.[k] ?? null, ...(shown ? [shown] : [])];
+    this.chose = { ...kept, terminal, at: Date.now(), [k]: { value, before } };
     cx.notify();
-    cx.timer.after(1500, async () => {
-      meter().again(terminal);
+    this.switching = (this.switching ?? Promise.resolve()).then(async () => {
+      if (terminal !== this.terminal) return;
+      const ok = await this.post(`/${k} ${value}`, cx, true);
+      // Not sent: the chip goes back to what is in use.
+      if (!ok && this.chose?.[k]?.value === value) { delete this.chose[k]; cx.notify(); }
+    }).catch(() => {});
+  }
+
+  /** Has the meter read a terminal's log now (a little later if it is busy with another read). */
+  reread(terminal, cx) {
+    meter().again(terminal);
+    const go = async (tries) => {
+      if (meter().busy && tries > 0) { await new Promise((r) => cx.timer.after(2000, r)); return go(tries - 1); }
       await meter().refresh(snapshot(meter()).people, terminals());
-    });
+    };
+    go(5).catch(() => {});
   }
 
   /** A small button of the box's row. */
@@ -1134,7 +1171,7 @@ export default class Chat {
     const c = this.path ? logs.get(this.path) : null;
     let items = c?.items ?? [];
     // What waits in its queue, as the log has it (whoever typed it, and however many).
-    const waiting = (c?.queue ?? []).filter(Boolean);
+    const waiting = (c?.queue ?? []).filter((x) => x && !SWITCHES.test(x.text));
     // What was just sent shows at once, until the log has it one way or the other.
     if (this.sent) {
       const from = this.sent.at - 2000;
