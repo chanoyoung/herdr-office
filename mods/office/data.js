@@ -72,6 +72,7 @@ export function snapshot(meter = null) {
     p.tokens = meter?.get(p) ?? null;
     if (meter) Object.assign(p, meter.info(p));
   }
+  if (!DEMO) unhush(people);
   const byAddress = new Map(people.map((p) => [p.address, p]));
 
   for (const t of terms) {
@@ -385,20 +386,55 @@ export const bossShut = () => Boolean(shared(BOSS_SHUT));
 export const toggleBoss = () => setShared(BOSS_SHUT, !bossShut());
 
 // A switch of model or effort made while an agent rests ends like a turn: Herdr calls it done
-// and notifies. Such a terminal is hushed a while, and toast.js drops its notification.
+// and notifies. Such a terminal is hushed a while: toast.js drops its notification, and a
+// "done" it takes on then is no work to see, so it stays what it was (out of the boss's line
+// and the counts) until it moves on. Kept in shared `office.hush`: { address: { at, was, held } }.
 const HUSH = "office.hush";
 const HUSH_FOR = 20000;
+const hushes = () => {
+  const all = shared(HUSH) ?? {};
+  return typeof all === "object" ? all : {};
+};
 
-/** Hushes a terminal's notifications for a while (a switch was just sent or read in its log). */
-export function hush(address) {
+/** Hushes a terminal's notifications for a while: a switch was just sent, or read in its log.
+ *  `was` is the status it had before the switch. */
+export function hush(address, was = null) {
   const now = Date.now();
-  const next = Object.fromEntries(Object.entries(shared(HUSH) ?? {}).filter(([, at]) => now - at < HUSH_FOR));
-  next[address] = now;
+  const all = hushes();
+  const next = Object.fromEntries(Object.entries(all).filter(([, e]) => e?.held || now - (e?.at ?? 0) < HUSH_FOR));
+  const kept = next[address];
+  // A second switch in a row keeps what it was before the first.
+  next[address] = { at: now, was: kept && now - kept.at < HUSH_FOR ? kept.was : was, held: false };
   setShared(HUSH, next);
 }
 
 /** True while a terminal is hushed. */
 export function hushed(address) {
-  const at = (shared(HUSH) ?? {})[address];
-  return at != null && Date.now() - at < HUSH_FOR;
+  const e = hushes()[address];
+  return Boolean(e) && Date.now() - (e.at ?? 0) < HUSH_FOR;
+}
+
+/** Takes a switch's "done" back to what the agent was before it. */
+function unhush(people) {
+  const all = hushes();
+  if (!Object.keys(all).length) return;
+  const now = Date.now();
+  let next = null;
+  for (const p of people) {
+    const e = all[p.address];
+    if (!e) continue;
+    if (p.status !== "done") {
+      // Moved on (working, waiting on you): the switch is behind it.
+      if (e.held) { next ??= { ...all }; delete next[p.address]; }
+      continue;
+    }
+    if (e.was === "done" || !e.was) continue;
+    if (!e.held) {
+      if (now - (e.at ?? 0) >= HUSH_FOR) continue;
+      next ??= { ...all };
+      next[p.address] = { ...e, held: true };
+    }
+    p.status = e.was;
+  }
+  if (next) setShared(HUSH, next);
 }

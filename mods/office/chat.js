@@ -1148,7 +1148,8 @@ export default class Chat {
     this.switching = (this.switching ?? Promise.resolve()).then(async () => {
       if (terminal !== this.terminal) return;
       // Claude Code answers a switch made while it rests as a finished turn: no "done" for it.
-      if (this.who()?.status !== "working") hush(terminal);
+      const status = this.who()?.status ?? null;
+      if (status !== "working") hush(terminal, status);
       const ok = await this.post(`/${k} ${value}`, cx, true);
       // Not sent: the chip goes back to what is in use.
       if (!ok && this.chose?.[k]?.value === value) { delete this.chose[k]; cx.notify(); }
@@ -1161,7 +1162,9 @@ export default class Chat {
   switched(c, was, cx) {
     const who = this.who();
     if (!who) return;
-    if (who.status !== "working") hush(who.address);
+    // Typed in the terminal, the switch may have made it "done" already: just now, it was resting.
+    const fresh = who.status === "done" && Date.now() - (who.stateSince ?? 0) < 10000;
+    if (who.status !== "working") hush(who.address, fresh ? "idle" : who.status);
     const book = shared(TOKENS) ?? {};
     const key = keyOf(who);
     const e = book[key];
