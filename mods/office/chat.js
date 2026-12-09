@@ -17,9 +17,9 @@ import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
-import { meter, doingOf, nowLine, modelName } from "./tokens.js";
+import { meter, doingOf, nowLine, modelName, formatTokens } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
-import { Dock, resolve, callParts } from "./dock.js";
+import { Dock, resolve, callParts, diffStat } from "./dock.js";
 import { readLines } from "./logread.js";
 import { dialogOf } from "./dialog.js";
 import { sz } from "./options.js";
@@ -193,8 +193,8 @@ function add(c, line) {
     c.queued = (c.queued ?? 0) + 1;
     return;
   }
-  const took = line.includes('"subtype":"turn_duration"');
-  if (!took && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
+  const note = line.includes('"subtype":"turn_duration"') || line.includes('"subtype":"compact_boundary"');
+  if (!note && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
   // A result that carried a picture (a screenshot it read) comes as its ids only (logread.js).
   if (line.startsWith('{"officeBig":')) {
     let ids = [];
@@ -212,6 +212,8 @@ function add(c, line) {
   const push = (item) => c.items.push({ ...item, at, n: c.seq++ });
   if (o.type === "system") {
     if (o.subtype === "turn_duration" && o.durationMs > 0) push({ kind: "done", ms: o.durationMs });
+    // The conversation summed up to free context: a line across the chat.
+    else if (o.subtype === "compact_boundary") push({ kind: "compact", tokens: o.compactMetadata?.preTokens ?? null });
     return;
   }
   const m = o.message;
@@ -221,26 +223,57 @@ function add(c, line) {
     for (const b of blocks) {
       if (b?.type !== "tool_result") continue;
       const tool = c.tools.get(b.tool_use_id);
-      if (tool) { tool.state = b.is_error ? "failed" : "ok"; tool.out = resultOf(b); c.tools.delete(b.tool_use_id); }
+      if (!tool) continue;
+      tool.out = resultOf(b);
+      // Turned down in its permission dialog, or failed (a command's exit code, when it says).
+      tool.state = !b.is_error ? "ok" : /^The user doesn't want to proceed/.test(tool.out ?? "") ? "declined" : "failed";
+      if (tool.state === "failed") tool.exit = tool.out?.match(/^Exit code (\d+)/)?.[1] ?? null;
+      if (at && tool.at) tool.ms = at - tool.at;
+      c.tools.delete(b.tool_use_id);
     }
     if (o.isMeta || o.isCompactSummary) return;
     const text = (typeof m.content === "string" ? m.content : blocks.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n")).trim();
-    if (!text || text.startsWith("<")) return;
-    push({ kind: "ask", text: clip(text) });
+    const images = blocks.filter((b) => b?.type === "image").length;
+    // Stopped (Esc), as Claude Code notes it in your words' place.
+    if (/^\[Request interrupted by user/.test(text)) { push({ kind: "stop" }); return; }
+    // A command you ran (/model, or ! and a shell command), and what it printed.
+    const tag = (name) => text.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1]?.trim() ?? null;
+    const command = tag("command-name"), shell = tag("bash-input");
+    if (command || shell) {
+      const args = command ? tag("command-args") : null;
+      push({ kind: "cmd", text: command ? `${command.startsWith("/") ? "" : "/"}${command}${args ? ` ${args}` : ""}` : `! ${shell}`, out: null });
+      return;
+    }
+    const printed = tag("local-command-stdout") ?? tag("bash-stdout") ?? tag("bash-stderr");
+    if (printed != null) {
+      const cmd = c.items[c.items.length - 1];
+      if (cmd?.kind === "cmd" && printed) cmd.out = clip([cmd.out, printed.replace(/\x1b\[[0-9;]*m/g, "")].filter(Boolean).join("\n"));
+      return;
+    }
+    if ((!text && !images) || text.startsWith("<")) return;
+    push({ kind: "ask", text: clip(text), images });
     return;
   }
   if (o.type !== "assistant" || !Array.isArray(m.content)) return;
+  // A failed request (a dropped connection, an overloaded server): Claude Code's own words, as an error.
+  if (o.isApiErrorMessage) {
+    const text = m.content.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n").trim();
+    if (text) push({ kind: "error", text: clip(text) });
+    return;
+  }
   for (const b of m.content) {
     if (b?.type === "text" && b.text?.trim()) push({ kind: "say", text: clip(b.text.trim()) });
     else if (b?.type === "tool_use") {
       const d = doingOf(b.name, b.input);
       const path = b.input?.file_path ?? b.input?.notebook_path ?? null;
       const detail = detailOf(b.name, b.input ?? {});
+      // An edit's lines as a diff counts them (only what changed, not the context it quoted).
+      const stats = (detail.edits ?? []).map((e) => diffStat(e.old, e.new));
       const tool = {
-        id: b.id, name: b.name, text: d.text, kind: d.kind, state: "out", detail, out: null, ...shownOf(b.name, b.input ?? {}),
+        id: b.id, name: b.name, text: d.text, kind: d.kind, state: "out", detail, out: null, at, ms: null, exit: null, ...shownOf(b.name, b.input ?? {}),
         path: path ? String(path).split("\\").join("/") : null, file: d.kind === "edit" ? baseName(path) : null,
-        add: d.kind === "edit" ? (detail.edits ?? []).reduce((n, e) => n + linesOf(e.new), 0) + linesOf(detail.content) : 0,
-        del: d.kind === "edit" ? (detail.edits ?? []).reduce((n, e) => n + linesOf(e.old), 0) : 0,
+        add: d.kind === "edit" ? stats.reduce((n, s) => n + s.add, 0) + linesOf(detail.content) : 0,
+        del: d.kind === "edit" ? stats.reduce((n, s) => n + s.del, 0) : 0,
       };
       c.tools.set(b.id, tool);
       if (b.name === "TodoWrite" && Array.isArray(b.input?.todos)) c.todos = b.input.todos.map((x) => ({ text: String(x?.content ?? ""), state: x?.status ?? "pending" })).filter((x) => x.text);
@@ -332,22 +365,28 @@ async function findLog(session, cwd) {
 function turnsOf(items) {
   const turns = [];
   let cur = null;
-  const open = (ask) => { cur = { ask, body: [], took: null }; turns.push(cur); };
+  const open = (ask) => { cur = { ask, body: [], took: null, stopped: null }; turns.push(cur); };
   for (const item of items) {
-    if (item.kind === "ask") open(item);
+    // A command you ran opens a turn too (what it set off belongs to it).
+    if (item.kind === "ask" || item.kind === "cmd") open(item);
+    // The conversation compacted: a line of its own between turns.
+    else if (item.kind === "compact") { turns.push({ mark: item, ask: null, body: [], took: null, stopped: null }); cur = null; }
     else {
       if (!cur) open(null);
-      if (item.kind === "done") cur.took = item.ms; else cur.body.push(item);
+      if (item.kind === "done") cur.took = item.ms;
+      else if (item.kind === "stop") cur.stopped = item;
+      else cur.body.push(item);
     }
   }
   for (const turn of turns) {
     let cut = turn.body.length;
-    while (cut > 0 && turn.body[cut - 1].kind === "say") cut--;
+    // It ended on its words, or on an error it couldn't get past.
+    while (cut > 0 && (turn.body[cut - 1].kind === "say" || turn.body[cut - 1].kind === "error")) cut--;
     turn.work = turn.body.slice(0, cut);
     turn.final = turn.body.slice(cut);
-    const last = turn.body[turn.body.length - 1];
+    const last = turn.stopped ?? turn.body[turn.body.length - 1];
     turn.ms = turn.took ?? (turn.ask?.at && last?.at ? last.at - turn.ask.at : null);
-    turn.key = turn.ask?.n ?? turn.body[0]?.n ?? -1;
+    turn.key = turn.ask?.n ?? turn.mark?.n ?? turn.body[0]?.n ?? -1;
   }
   return turns;
 }
@@ -366,12 +405,14 @@ const PHRASE = {
  *  ran 3 commands". Also how many failed and the files it edited (`{ name, path, add, del }`). */
 function summary(work) {
   const counts = new Map(), files = new Map();
-  let failed = 0, steps = 0;
+  let failed = 0, declined = 0, steps = 0;
   for (const item of work) {
     if (item.kind !== "tools") continue;
     for (const x of item.list) {
       steps++;
       if (x.state === "failed") failed++;
+      // Turned down: it did nothing, so it isn't counted as done.
+      if (x.state === "declined") { declined++; continue; }
       if (x.kind === "edit" && x.file) {
         const key = x.path ?? x.file;
         const was = files.get(key) ?? files.set(key, { name: x.file, path: key, add: 0, del: 0 }).get(key);
@@ -386,7 +427,7 @@ function summary(work) {
   }
   if (counts.has("edit")) counts.set("edit", files.size);
   const label = [...counts].map(([k, n]) => PHRASE[k](n)).join(", ");
-  return { label: label ? label[0].toUpperCase() + label.slice(1) : "", failed, steps, files: [...files.values()] };
+  return { label: label ? label[0].toUpperCase() + label.slice(1) : declined ? "Nothing done" : "", failed, declined, steps, files: [...files.values()] };
 }
 
 /** "45s", "2m 10s", "1h 5m". */
@@ -459,6 +500,8 @@ const ASK_LINES = 10;
 const ASK_CHARS = 600;
 /** Rows of the command list above the box. */
 const CMD_ROWS = 7;
+/** A tool call that took this long (ms) says so on its row. */
+const SLOW = 5000;
 
 export default class Chat {
   init(p, cx) {
@@ -620,6 +663,9 @@ export default class Chat {
     this.dock.open = null;
     this.dialog = null;
     this.dialogKey = null;
+    this.away = false;
+    this.unread = false;
+    this.stopAt = 0;
     this.watch?.cancel?.();
   }
 
@@ -716,6 +762,19 @@ export default class Chat {
     cx.notify();
   }
 
+  /** Stops what it is doing: Esc in its terminal, as you would press it there. */
+  async stop(cx) {
+    if (Date.now() - (this.stopAt ?? 0) < 1500) return;
+    this.stopAt = Date.now();
+    this.error = null;
+    cx.notify();
+    try {
+      const r = await hc(["keys", this.terminal, "esc"]);
+      if (r.code !== 0) { this.error = (r.stderr || r.stdout || "").trim().split("\n")[0] || "Couldn't stop it."; this.stopAt = 0; }
+    } catch (e) { this.error = String(e?.message ?? e); this.stopAt = 0; }
+    cx.notify();
+  }
+
   leave() {
     if (this.p.overlay ?? props()?.overlay) return closeOverlay(this.p.overlay ?? props()?.overlay);
     // Chat mode stays on: this tab alone shows its terminal for now.
@@ -758,7 +817,8 @@ export default class Chat {
   /** What you asked: a bubble on the right (four fifths of the column at most), and under it
    *  when, and Copy. */
   ask(t, item, now) {
-    let lines = item.text.split("\n");
+    if (item.kind === "cmd") return this.command(t, item, now);
+    let lines = item.text ? item.text.split("\n") : [];
     const long = lines.length > ASK_LINES + 2 || item.text.length > ASK_CHARS + 200;
     const whole = this.whole.has(item.n);
     if (long && !whole) {
@@ -771,8 +831,13 @@ export default class Chat {
     return v_flex().id(`chat-ask-${item.n}`).w_full().flex_none().items_end().pt(18).gap(3)
       .child(v_flex().min_w(0).max_w_4_5().px(14).py(9).rounded(14).bg(alpha(t.foreground, 0.07)).text_color(t.foreground)
         .when(Boolean(item.pending), (e) => e.opacity(0.75))
+        // Pictures you pasted in: how many (the log keeps them, but not as files to show).
+        .when(item.images > 0, (e) => e.child(h_flex().gap(6).items_center().text_size(sz(11.5)).text_color(t.muted)
+          .when(lines.length > 0, (f) => f.pb(4))
+          .child(icon("file", t.muted, 13))
+          .child(item.images === 1 ? "1 image" : `${item.images} images`)))
         // Your words as you typed them (not read as Markdown), and to select like the answers.
-        .child(TextView.html(`chat-ask-text-${this.path}-${item.n}-${whole ? 1 : 0}`, `<p>${lines.map(plain).join("<br>")}</p>`).selectable(true)))
+        .when(lines.length > 0, (e) => e.child(TextView.html(`chat-ask-text-${this.path}-${item.n}-${whole ? 1 : 0}`, `<p>${lines.map(plain).join("<br>")}</p>`).selectable(true))))
       .child(h_flex().gap(4).items_center()
         .when(Boolean(note), (e) => e.child(div().pr(4).text_size(sz(10.5)).text_color(t.dim).child(note)))
         .when(long, (e) => e.child(this.link(t, `chat-ask-more-${item.n}`, whole ? "Show less" : "Show all", (cx) => {
@@ -782,7 +847,35 @@ export default class Chat {
         .when(!item.pending, (e) => e.child(this.copy(t, `ask-${item.n}`, () => item.text))));
   }
 
+  /** A command you ran (/model, ! and a shell command): a small chip on your side, what it
+   *  printed dim under it. */
+  command(t, item, now) {
+    const out = item.out ? short(item.out, 240) : null;
+    return v_flex().id(`chat-cmd-${item.n}`).w_full().flex_none().items_end().pt(14).gap(3)
+      .child(h_flex().max_w_4_5().min_w(0).h(26).px(10).gap(7).items_center().rounded(8).border_1().border_color(alpha(t.foreground, 0.12))
+        .child(icon("terminal", t.muted, 13))
+        .child(div().min_w(0).truncate().text_size(sz(12)).text_color(t.foreground).child(item.text)))
+      .when(Boolean(out), (e) => e.child(div().max_w_4_5().text_size(sz(11.5)).text_color(t.muted).child(out)))
+      .when(Boolean(item.at), (e) => e.child(div().text_size(sz(10.5)).text_color(t.dim).child(stampOf(item.at, now))));
+  }
+
+  /** A request that failed (a dropped connection, a limit reached): Claude Code's words, red. */
+  failure(t, item) {
+    return h_flex().id(`chat-error-${item.n}`).w_full().flex_none().pl(34).pt(10).gap(8).items_start()
+      .child(div().flex_none().pt(2).child(icon("x", t.blocked, 14)))
+      .child(div().flex_1().min_w(0).text_size(sz(12.5)).text_color(t.blocked).child(item.text))
+  }
+
+  /** A line across the chat where it was compacted: the context summed up, and how big it was. */
+  compacted(t, item) {
+    return h_flex().id(`chat-compact-${item.n}`).w_full().flex_none().pt(18).gap(10).items_center().text_size(sz(11)).text_color(t.dim)
+      .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)))
+      .child(div().flex_none().child(item.tokens ? `Compacted ${formatTokens(item.tokens)} of context` : "Conversation compacted"))
+      .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)));
+  }
+
   say(t, item, face) {
+    if (item.kind === "error") return this.failure(t, item);
     item.md ??= linked(item.text);
     return h_flex().id(`chat-say-${item.n}`).w_full().flex_none().gap(10).items_start().pt(10)
       .child(div().w(24).flex_none().children(face ? [face] : []))
@@ -794,20 +887,27 @@ export default class Chat {
    *  unfolds the whole of it where it stands (dock.js's `callParts`). */
   step(t, x) {
     const open = this.unfolded.has(x.id);
-    const failed = x.state === "failed";
+    const failed = x.state === "failed", declined = x.state === "declined";
+    // Why it failed, in its first line, for the pointer (the row has room for what it did).
+    const why = failed ? String(x.out ?? "").split("\n").find((l) => l.trim() && !/^Exit code \d+$/.test(l.trim())) : null;
     const row = h_flex().id(`chat-step-${x.id}`).h(ROW_H).flex_none().px(6).gap(8).items_center().rounded(6).cursor_pointer()
       .hover((s) => s.bg(t.hover))
+      .when(Boolean(why), (e) => e.tooltip(short(why, 200)))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         if (open) this.unfolded.delete(x.id); else this.unfolded.add(x.id);
         cx.notify();
       })
-      .child(icon(failed ? "x" : x.icon, failed ? t.blocked : t.muted)
+      .child(icon(failed || declined ? "x" : x.icon, failed ? t.blocked : t.muted)
         .when(x.state === "out", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 1200 })))
       .when(Boolean(x.verb), (e) => e.child(div().flex_none().text_color(t.muted).child(x.verb)))
-      .child(div().flex_1().min_w(0).truncate().text_color(failed ? t.blocked : alpha(t.foreground, 0.9)).child(x.arg))
-      .when(x.add > 0, (e) => e.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
-      .when(x.del > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)))
+      .child(div().flex_1().min_w(0).truncate().text_color(failed ? t.blocked : declined ? t.dim : alpha(t.foreground, 0.9)).child(x.arg))
+      .when(!declined && x.add > 0, (e) => e.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
+      .when(!declined && x.del > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)))
+      .when(declined, (e) => e.child(div().flex_none().text_color(t.dim).child("Declined")))
+      .when(failed, (e) => e.child(div().flex_none().text_color(t.blocked).child(x.exit ? `Exit ${x.exit}` : "Failed")))
+      // A call that took a while says how long.
+      .when(x.ms >= SLOW, (e) => e.child(div().flex_none().text_color(t.dim).child(took(x.ms))))
       .child(icon(open ? "down" : "right", t.dim, 13));
     if (!open) return row;
     return v_flex().id(`chat-call-${x.id}`).flex_none()
@@ -842,7 +942,8 @@ export default class Chat {
         .child(icon("wrench", t.muted).when(going, (e) => e.loop("opacity", { from: 0.35, to: 1, period: 1200 })))
         .child(div().min_w(0).truncate().text_color(t.muted).child(sum.label))
         .when(sum.failed > 0, (e) => e.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`)))
-        .when(!going, (e) => e.child(icon("check", t.dim, 13)))
+        .when(sum.declined > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(`${sum.declined} declined`)))
+        .when(!going && !sum.failed && !sum.declined, (e) => e.child(icon("check", t.dim, 13)))
         .child(div().flex_1())
         .child(icon(open ? "down" : "right", t.dim, 13)))
       .when(open, (e) => e.child(v_flex().gap(1).ml(12).pl(8).border_l(1).border_color(alpha(t.foreground, 0.1))
@@ -859,13 +960,15 @@ export default class Chat {
         .tooltip(open ? "Hide the steps" : "Show every step of this turn")
         .on_click((_e, cx) => { cx.stop_propagation(); this.opened.set(turn.key, !open); cx.notify(); })
         .child(h_flex().h(22).gap(6).items_center().text_color(t.muted)
-          .child(div().flex_none().child(turn.ms ? `Worked for ${took(turn.ms)}` : `${sum.steps} ${sum.steps === 1 ? "step" : "steps"}`))
+          .child(div().flex_none().child(turn.stopped ? (turn.ms ? `Stopped by you after ${took(turn.ms)}` : "Stopped by you")
+            : turn.ms ? `Worked for ${took(turn.ms)}` : `${sum.steps} ${sum.steps === 1 ? "step" : "steps"}`))
           .child(icon(open ? "down" : "right", t.dim, 13))
           .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08))))
         .when(!open && Boolean(sum.label), (e) => e.child(h_flex().h(20).gap(8).items_center()
           .child(icon("wrench", t.dim, 13))
           .child(div().min_w(0).truncate().text_color(t.muted).child(sum.label))
-          .when(sum.failed > 0, (f) => f.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`))))))
+          .when(sum.failed > 0, (f) => f.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`)))
+          .when(sum.declined > 0, (f) => f.child(div().flex_none().text_color(t.dim).child(`${sum.declined} declined`))))))
       .when(!open && files.length > 0, (e) => e.child(h_flex().flex_wrap().gap(5).px(6)
         .children(files.map((x, i) => h_flex().id(`chat-file-${turn.key}-${i}`).h(24).flex_none().px(7).gap(6).items_center().rounded(6)
           .border_1().border_color(alpha(t.foreground, 0.12)).cursor_pointer().hover((s) => s.bg(t.hover))
@@ -880,15 +983,22 @@ export default class Chat {
 
   /** A turn's rows. `live`: it is still going, so its work stays in view. */
   turn(t, turn, live, face, now) {
+    if (turn.mark) return [this.compacted(t, turn.mark)];
     const rows = [];
     if (turn.ask) rows.push(this.ask(t, turn.ask, now));
     const fold = !live && turn.work.some((x) => x.kind === "tools");
     const open = fold ? this.opened.get(turn.key) === true : true;
     if (fold) rows.push(this.folded(t, turn, open));
     let said = false;
-    const words = (item) => { const el = this.say(t, item, said ? null : face()); said = true; return el; };
+    const words = (item) => { if (item.kind === "error") return this.failure(t, item); const el = this.say(t, item, said ? null : face()); said = true; return el; };
     if (open) for (const item of turn.work) rows.push(item.kind === "tools" ? this.tools(t, item) : words(item));
     for (const item of turn.final) rows.push(words(item));
+    // Stopped with Esc: said where it stopped, unless the folded line says it already.
+    if (turn.stopped && !fold) {
+      rows.push(h_flex().id(`chat-stopped-${turn.key}`).w_full().flex_none().pl(34).pt(8).gap(7).items_center().text_size(sz(11.5)).text_color(t.dim)
+        .child(icon("x", t.dim, 12))
+        .child(turn.ms ? `Stopped by you after ${took(turn.ms)}` : "Stopped by you"));
+    }
     // Under the answer: Copy, and when it was said.
     if (!live && turn.final.length) {
       const at = turn.final[turn.final.length - 1].at;
@@ -1011,7 +1121,7 @@ export default class Chat {
     // The turn in hand: the last one with anything in it, while the agent works or waits on you.
     let going = -1;
     if (!reader && (status === "working" || status === "blocked")) {
-      for (let k = turns.length - 1; k >= 0 && going < 0; k--) if (!turns[k].ask?.pending) going = k;
+      for (let k = turns.length - 1; k >= 0 && going < 0; k--) if (!turns[k].ask?.pending && !turns[k].mark) going = k;
     }
     // A line where the day changes, so a time alone says enough.
     const nowMs = Date.now();
@@ -1029,9 +1139,19 @@ export default class Chat {
     const rev = c?.rev ?? -1;
     const off = this.scroll.offset(), view = this.scroll.viewport_size(), all = this.scroll.content_size();
     const atEnd = view.height === 0 || off.y + view.height >= all.height - 60;
-    if ((rev !== this.rev && (atEnd || this.rev < 0)) || this.toEnd) this.scroll.scroll_to_item(rows.length + 1);
+    const follow = (rev !== this.rev && (atEnd || this.rev < 0)) || this.toEnd;
+    if (follow) this.scroll.scroll_to_item(rows.length + 1);
+    // Scrolled up to read: a button back down, which says so when more came in meanwhile.
+    if (follow || atEnd) this.unread = false;
+    else if (rev !== this.rev && this.rev >= 0) this.unread = true;
+    this.away = !follow && !atEnd;
     this.rev = rev;
     this.toEnd = false;
+    const since = going >= 0 ? turns[going].ask?.at ?? turns[going].body[0]?.at ?? null : null;
+    const typed = Boolean(this.input?.value().trim());
+    // Stop (Esc in the terminal) takes Send's place while it works and the box is empty.
+    const stoppable = !reader && status === "working" && !typed;
+    const stopping = stoppable && Date.now() - (this.stopAt ?? 0) < 8000;
 
     const now = who ? nowLine(who) : null;
     const blocked = status === "blocked";
@@ -1059,8 +1179,15 @@ export default class Chat {
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => this.leave()).child("Close"))))
-      .child(v_flex().id("chat-list").flex_1().min_h(0).pl(pad).pr(24).items_start().overflow_y_scrollbar().track_scroll(this.scroll)
+      .child(div().id("chat-view").relative().flex_1().min_h(0).w_full()
+      .child(v_flex().id("chat-list").size_full().pl(pad).pr(24).items_start().overflow_y_scrollbar().track_scroll(this.scroll)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        // Whether the end is still in view, once the wheel has moved it (for the button back down).
+        .on_scroll_wheel((_e, cx) => cx.timer.after(80, (cx) => {
+          const o = this.scroll.offset(), v = this.scroll.viewport_size(), a = this.scroll.content_size();
+          const away = v.height > 0 && o.y + v.height < a.height - 60;
+          if (away !== this.away) { this.away = away; if (!away) this.unread = false; cx.notify(); }
+        }))
         .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(sz(11.5)).text_color(t.dim)
           .when(from > 0 || more, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
             .on_click((_e, cx) => {
@@ -1080,7 +1207,17 @@ export default class Chat {
         .children(rows)
         // What it is doing now, as the desk's tooltip says it.
         .child(h_flex().id("chat-now").w_full().max_w(COL).flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(sz(11.5)).text_color(t.dim)
-          .when(status === "working", (e) => e.child(lamp(t, "working", 6)).child(now ?? "Working…"))))
+          .when(status === "working", (e) => e.child(lamp(t, "working", 6))
+            .child(div().min_w(0).truncate().child(stopping ? "Stopping…" : now ?? "Working…"))
+            // How long the turn has gone on (as of the last change in its log).
+            .when(Boolean(since), (f) => f.child(div().flex_none().pl(4).child(took(nowMs - since)))))))
+        .when(Boolean(this.away), (e) => e.child(h_flex().absolute().left(0).right(0).bottom(10).justify_center()
+          .child(h_flex().id("chat-latest").h(28).px(12).gap(6).items_center().rounded(14).border_1().border_color(t.border).bg(t.surface).shadow_md()
+            .text_size(sz(11.5)).text_color(this.unread ? t.accent : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); this.toEnd = true; this.away = false; this.unread = false; cx.notify(); })
+            .child(icon("down", this.unread ? t.accent : t.muted, 13))
+            .child(this.unread ? "New messages" : "Jump to latest")))))
       .when(!reader, (e) => e.child(h_flex().flex_none().pl(pad).pr(24).pb(12).justify_start().child(v_flex().w_full().max_w(COL).gap(6)
         .when(Boolean(todo), (b) => b.child(this.todos(t, todo)))
         .when(Boolean(dialog), (b) => b.child(this.asked(t, dialog, now)))
@@ -1097,6 +1234,8 @@ export default class Chat {
         .child(h_flex().h(38).flex_none().pl(6).pr(12).gap(4).items_center().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
           .on_key_down((e, cx) => {
             if (e.key === "escape" && this.models) { this.models = false; cx.stop_propagation(); return cx.notify(); }
+            // Esc in an empty box stops it, as in the terminal.
+            if (e.key === "escape" && !offered.length && stoppable) { cx.stop_propagation(); return this.stop(cx); }
             if (!offered.length) return;
             if (e.key === "down") this.at = (at + 1) % offered.length;
             else if (e.key === "up") this.at = (at + offered.length - 1) % offered.length;
@@ -1112,9 +1251,16 @@ export default class Chat {
           .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
           .when(Boolean(this.input), (b) => b.child(Input.new(this.input).flex_1().h_full().text_size(sz(13)).text_color(t.foreground)))
           .child(this.key(t, "chat-model", [who?.model ? modelName(who.model) : "Model", this.chosen().effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
-          .child(div().id("chat-send").flex_none().px(8).py(3).rounded(6).text_size(sz(11.5)).font_medium()
-            .text_color(this.sending ? t.dim : t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
-            .on_click((_e, cx) => this.send(cx)).child(this.sending ? "Sending…" : "Send ⏎")))))))
+          .child(stoppable
+            ? h_flex().id("chat-stop").flex_none().px(8).py(3).gap(6).items_center().rounded(6).text_size(sz(11.5)).font_medium()
+              .text_color(stopping ? t.dim : t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
+              .tooltip("Stop it (Esc)")
+              .on_click((_e, cx) => { cx.stop_propagation(); this.stop(cx); })
+              .child(div().size(8).flex_none().rounded(2).bg(stopping ? t.dim : t.foreground))
+              .child(stopping ? "Stopping…" : "Stop")
+            : div().id("chat-send").flex_none().px(8).py(3).rounded(6).text_size(sz(11.5)).font_medium()
+              .text_color(this.sending ? t.dim : t.accent).cursor_pointer().hover((s) => s.bg(t.hover))
+              .on_click((_e, cx) => this.send(cx)).child(this.sending ? "Sending…" : "Send ⏎")))))))
       .children(dock ? [dock] : []);
   }
 }
