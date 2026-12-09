@@ -79,12 +79,15 @@ glance who is busy, who is waiting for you and who is done.
   calls as they come, and its to-do list sits above the box. The box has "+" to add
   files (or drop them on the chat: they go in as "@path"), "/" for Claude Code's commands
   (typing "/" lists them too, your own commands and skills first) and the model's name to
-  switch model or effort (the effort you pick is also kept for that model's new sessions:
-  Claude Code saves it). The chat keeps to a
+  switch model or effort (the panel says what each effort level does, and that Claude Code
+  keeps it as the default for new sessions, except max, which is for the session only; a
+  switch made while it works applies after the turn). The chat keeps to a
   column toward the left of a wide pane, with a line where the day changes and a time and
   "Copy" under each message. Click a tool call to unfold the whole of it where it stands (the command and its
-  output, an edit as a diff, its lines taken out red and put in green) and again to fold it; a changed file or a file the
-  agent names opens in the side panel, where Files is, to read. What only the terminal can answer (typing a free answer, a menu the chat
+  output, an edit as a diff, its lines taken out red and put in green) and again to fold it; a changed file under a folded turn opens
+  in the side panel, where Files is, as what that turn changed in it (it works even when the
+  file is gone since), with "Open file" for the whole file; a file the agent names opens there
+  to read. What only the terminal can answer (typing a free answer, a menu the chat
   can't read) is one click away: the chat says when one waits. It is drawn from Claude Code's own session log,
   so other agents have no chat, and words said in the middle of a long turn can show late.
   The chat also shows what the log notes besides words: a turn you stopped ("Stopped by you

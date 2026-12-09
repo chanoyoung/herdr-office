@@ -379,11 +379,21 @@ status bar names who has waited longest for you and counts today's tokens.
   (360 px, under the chip): "Model" with Fable, Opus, Sonnet, Haiku, Default (`/model <alias>`,
   the session's marked "current") and "More…" (bare `/model`, then the terminal), a rule, then
   "Effort" as one track of five equal segments (low to max, `/effort <level>`, the current one
-  raised) over the note "Kept for this model's new sessions too." (Claude Code saves the level
-  as that model's default). A pick shows at once (`chose`, until the log agrees) and leaves the
-  panel open; the meter then reads that log again (`again`), where "Set effort level to …"
-  in a `<local-command-stdout>` line gives the effort before any reply does. All of it goes
-  through the same `hc send`; a command sent leaves no pending bubble.
+  raised, each segment's tooltip what it does), then what the level in use does (`EFFORT_ABOUT`,
+  after Claude Code's own answers to `/effort`) and how long it lasts: "Also kept as the
+  default for new sessions." (low to xhigh), "For this session only." (max). While the agent
+  works the panel says "After this turn": a switch sent then waits in Claude Code's queue.
+  A pick shows at once on the chip and in the panel ("picked") and leaves the panel open:
+  `chose` keeps each pick with what the meter said when it was made, until the meter says
+  anything else (the switch arrived, or another was made in the terminal), ten minutes at
+  most. The meter then reads that log again (`again`): in a command's own line (not a
+  `tool_result`, which can quote the same words, nor an `api-request-blob`), the last
+  "Set effort level to …" and "Set model to `Opus 5.5`" (as `claude-opus-5-5`) in a
+  `<local-command-stdout>` give the effort and model before any reply does (one line can hold
+  two commands run back to back). All of it goes through the same `hc send`; a command sent
+  leaves no pending bubble. Nothing is sent while the agent waits on a dialog ("It is waiting
+  on you: answer above, or in the terminal, first."): typed into the dialog, Enter would pick
+  its first choice.
   Layout, after Synara: the transcript and the box keep to a 960 px column toward the
   left (each row `max_w(960)`): of the room left over, a third is the left padding and the
   rest stays at the right, never under 24 px (`padOf`, from `on_size_change`). It was
@@ -418,7 +428,15 @@ status bar names who has waited longest for you and counts today's tokens.
   Changes, `showFile` sets the shared `office.file` (`{ path, line, at }`) and runs
   `layout.select { stack: "panel-body", child: "file" }` and `layout.show { id: "panel" }`;
   its ✕ selects `files` again. (Herdr's Files mod takes no command or prop to open a
-  file, and the user didn't want a second place for files.) The tab bar's per-room panel
+  file, and the user didn't want a second place for files.) A folded turn's file chip opens
+  what that turn changed in the file instead (`showFile(path, line, changes, true)`: the
+  changes, each call's edits or what it wrote (`changesOf`), stay in `file.js`'s module, the
+  shared value only says `diff: true`), as the same diff rows one under another ("Change 1
+  of 2", "Written"), the total "+4 −1" in the header and "Open file" to read the whole file;
+  the file view then has "Changes" to go back. A call's "Open file" opens the file with its
+  changes a click away. The file may be gone since (a worktree removed): the diff still
+  shows, and the file view says "This file isn't there any more". After a restart the
+  changes are forgotten and the file shows. The tab bar's per-room panel
   memory accepts `file` too. Where the layout has no such child (a reader window) the
   file opens in the dock (`Dock`), the right half of the pane (760 px at
   most): read-only in an `Editor` as the Files panel shows one (`readTextFile`, so 1 MiB
