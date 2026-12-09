@@ -383,3 +383,22 @@ export function foldAll(fold) {
 const BOSS_SHUT = "office.bossShut";
 export const bossShut = () => Boolean(shared(BOSS_SHUT));
 export const toggleBoss = () => setShared(BOSS_SHUT, !bossShut());
+
+// A switch of model or effort made while an agent rests ends like a turn: Herdr calls it done
+// and notifies. Such a terminal is hushed a while, and toast.js drops its notification.
+const HUSH = "office.hush";
+const HUSH_FOR = 20000;
+
+/** Hushes a terminal's notifications for a while (a switch was just sent or read in its log). */
+export function hush(address) {
+  const now = Date.now();
+  const next = Object.fromEntries(Object.entries(shared(HUSH) ?? {}).filter(([, at]) => now - at < HUSH_FOR));
+  next[address] = now;
+  setShared(HUSH, next);
+}
+
+/** True while a terminal is hushed. */
+export function hushed(address) {
+  const at = (shared(HUSH) ?? {})[address];
+  return at != null && Date.now() - at < HUSH_FOR;
+}

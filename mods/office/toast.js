@@ -6,7 +6,7 @@
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, run, theme } from "herdr";
-import { snapshot } from "./data.js";
+import { snapshot, hushed } from "./data.js";
 import { meter } from "./tokens.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
@@ -38,6 +38,11 @@ export default class Toast {
     const login = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/.exec(p.body ?? "");
     const command = login ? `hc machine login ${login[1]}` : null;
     const who = login ? null : whoseAction(p.action);
+    // "Done" for a switch of model or effort, not for work (data.js `hush`): gone at once.
+    if (who && hushed(who.address) && p.level !== "error" && p.level !== "warning") {
+      if (!this.gone) { this.gone = true; closeOverlay(p.overlay); }
+      return div();
+    }
     // The bar and dot say what the notification is about (done, needs you, an error), not
     // how the agent is doing by now.
     const color = t[LEVEL[p.level] ?? (who ? who.urgent ?? who.status : null) ?? "accent"] ?? t.accent;

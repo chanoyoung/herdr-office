@@ -16,8 +16,8 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
-import { snapshot, stamp, deskName } from "./data.js";
-import { meter, doingOf, nowLine, modelName, formatTokens } from "./tokens.js";
+import { snapshot, stamp, deskName, hush } from "./data.js";
+import { meter, doingOf, nowLine, modelName, formatTokens, keyOf } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts, diffStat, changesOf } from "./dock.js";
 import { readLines } from "./logread.js";
@@ -124,6 +124,8 @@ export function openReader(log, title) {
 }
 
 // Commands that switch model or effort: the model chip shows them, the chat leaves them out.
+// The meter's book (tokens.js), where a switch read in the log is written at once.
+const TOKENS = "office.tokens";
 const SWITCHES = /^\/?(effort|model)(\s|$)/;
 const clip = (s) => (s.length > TEXT_MAX ? `${s.slice(0, TEXT_MAX)}…` : s);
 const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
@@ -248,7 +250,16 @@ function add(c, line) {
         // printed (on a line of its own, after it) goes with it.
         if (name === "command-name" && SWITCHES.test(value)) { c.hush = true; continue; }
         if (c.hush && name !== "command-name" && name !== "bash-input") {
-          if (name === "local-command-stdout" && /^Set (effort level|model) to/.test(value)) c.switched = (c.switched ?? 0) + 1;
+          if (name === "local-command-stdout") {
+            // What it switched to, as the meter has it ("Opus 5.5" → claude-opus-5-5).
+            const effort = value.match(/^Set effort level to ([a-z]+)/)?.[1] ?? null;
+            const model = value.match(/^Set model to [`]?(?:Default \()?([A-Z][a-z]+) (\d+(?:\.\d+)*)/);
+            if (effort || model) {
+              c.switched = (c.switched ?? 0) + 1;
+              if (effort) c.effortSet = { value: effort, n: c.switched };
+              if (model) c.modelSet = { value: `claude-${model[1].toLowerCase()}-${model[2].split(".").join("-")}`, n: c.switched };
+            }
+          }
           continue;
         }
         if (name === "command-name") push({ kind: "cmd", text: `${value.startsWith("/") ? "" : "/"}${value}`, out: null });
@@ -716,9 +727,9 @@ export default class Chat {
       this.loadedAt = Date.now();
       const was = logs.has(this.path) ? logs.get(this.path).switched ?? 0 : undefined;
       const changed = await load(this.path);
-      // A switch of model or effort (from here or typed in the terminal) is in the log now:
-      // have the meter read it, as it otherwise would only once the agent moves on.
-      if (was !== undefined && (logs.get(this.path)?.switched ?? 0) !== was) this.reread(this.terminal, cx);
+      // A switch of model or effort (from here or typed in the terminal) is in the log now.
+      const c = logs.get(this.path);
+      if (was !== undefined && (c?.switched ?? 0) !== was) this.switched(c, was, cx);
       if (changed || this.rev < 0) cx.notify();
     } finally { this.loading = false; }
   }
@@ -1132,13 +1143,35 @@ export default class Chat {
     const shown = this.chosen(who)[k] ?? null;
     const before = [...(shown ? kept[k].before : []), who?.[k] ?? null, ...(shown ? [shown] : [])];
     this.chose = { ...kept, terminal, at: Date.now(), [k]: { value, before } };
+    this.models = false;
     cx.notify();
     this.switching = (this.switching ?? Promise.resolve()).then(async () => {
       if (terminal !== this.terminal) return;
+      // Claude Code answers a switch made while it rests as a finished turn: no "done" for it.
+      if (this.who()?.status !== "working") hush(terminal);
       const ok = await this.post(`/${k} ${value}`, cx, true);
       // Not sent: the chip goes back to what is in use.
       if (!ok && this.chose?.[k]?.value === value) { delete this.chose[k]; cx.notify(); }
     }).catch(() => {});
+  }
+
+  /** A switch read in the log (`was` the count of them before): on the chip and the pane's
+   *  head at once, written into the meter's entry as it will read it, and the meter reads the
+   *  log now (it reads a resting agent only when its status or turn moves). */
+  switched(c, was, cx) {
+    const who = this.who();
+    if (!who) return;
+    if (who.status !== "working") hush(who.address);
+    const book = shared(TOKENS) ?? {};
+    const key = keyOf(who);
+    const e = book[key];
+    if (e) {
+      const next = { ...e };
+      if (c.effortSet && c.effortSet.n > was) next.effort = c.effortSet.value;
+      if (c.modelSet && c.modelSet.n > was) next.model = c.modelSet.value;
+      if (next.effort !== e.effort || next.model !== e.model) setShared(TOKENS, { ...book, [key]: next });
+    }
+    this.reread(who.address, cx);
   }
 
   /** Has the meter read a terminal's log now (a little later if it is busy with another read). */
