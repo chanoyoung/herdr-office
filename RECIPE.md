@@ -347,6 +347,25 @@ status bar names who has waited longest for you and counts today's tokens.
   the log's `{"type":"queue-operation"}` lines (`enqueue` carries `content`, `dequeue` takes
   the first out, anything else empties it), so every waiting message shows, typed here or
   in the terminal.
+  Besides words and calls the parser keeps (as Orca and Synara show them): a
+  `[Request interrupted by user…]` user line as the turn's `stopped` (its folded line reads
+  "Stopped by you after 16s", an unfolded turn ends on a dim "Stopped by you" line); a
+  `tool_result` with `is_error` that starts "The user doesn't want to proceed" as a declined
+  call (an x, dim, "Declined", not counted as done, "1 declined" on its run), any other
+  error as failed with "Exit N" from a leading "Exit code N" and the result's first other
+  line as the row's tooltip; a call's time from its `tool_use` to its result's timestamp,
+  on the row from 5 s; an assistant line with `isApiErrorMessage` as a red error row (it ends
+  a turn like its words); `system` `compact_boundary` as its own line across the chat
+  ("Compacted 407k of context" from `compactMetadata.preTokens`); a user line with
+  `<command-name>` (and `<command-args>`) or `<bash-input>` as a small chip on the right
+  ("/model opus", "! ls") that opens a turn, the next `<local-command-stdout>` or
+  `<bash-stdout>` dim under it; `image` blocks in your message as "1 image" in the bubble.
+  While it works, the "Doing: …" line also says how long the turn has gone on (from its
+  request, as of the last render: no timer), and with the box empty Send becomes "Stop"
+  (`hc keys <terminal> esc`, "Stopping…" for up to 8 s; Esc in the empty box does the
+  same). The list sits in a relative block with a floating "Jump to latest" pill at its foot
+  while the end is out of view (`on_scroll_wheel` checks 80 ms later; "New messages" in
+  accent when the log grew meanwhile).
   The box's row (`commands.js` holds the data): "+" runs `pickFiles({ multiple: true })`
   and writes the files at the cursor as `@path` (relative to the pane's cwd when inside it,
   forward slashes, `@"…"` with a space); `on_drop` on the chat does the same. "/" writes a
@@ -378,14 +397,20 @@ status bar names who has waited longest for you and counts today's tokens.
   Lucide-style strokes in the text color: terminal, pen, file, search, globe, users, ask,
   list, wrench), what it did in `muted` ("Read", "Edited", "Searched the web"; a command
   has none) and to what in the foreground color, an edit's "+12 −3" (counted from the
-  lines of its old and new text) and a chevron; a failed one is an x and red, one still
+  lines a diff of its old and new text takes out and puts in, `diffStat`) and a chevron; a failed one is an x and red, one still
   out pulses. A run of two or more is one head row (wrench, "Ran 2 commands, read 1 file",
   a check once all are back, a chevron), shut until clicked (the user's call: the rows
   were too much to look at); open, it hangs its rows on a hairline to the left (glyphs like
   "$" and "✎" on 11.5 px dim lines read poorly: the user's word); a folded turn lists its changed files as chips with the
   same counts. A click on a call's row unfolds it under the row (› becomes ⌄, the user
   asked for this instead of a side panel; `callParts` in `dock.js`): its path with "Open
-  file", its command, each edit's Before (red) and After (green), what a Write wrote, other
+  file", its command, each edit as a diff (`lineDiff` in `dock.js`: the same lines at the
+  head and tail cut off, the rest matched by a longest-common-lines table up to 600 lines a
+  side, else all out then all in; taken-out lines before put-in ones; three lines of context
+  around each change and "⋯" for the rest; rows on a red or green tint in the settings' mono
+  font, 400 rows at most, Copy gives it as text: a ```diff fence had no colors), an
+  edit's own result left out (it only repeats the file around the change) unless it failed,
+  a declined call's too, what a Write wrote, other
   tools' input as JSON, and the result, each a fenced `TextView.markdown` in a box that
   scrolls past 260 px, with its own Copy (inputs and results are kept to 4000
   characters). A file opens in the layout's side panel (`file.js`): `panel-body` has a third child

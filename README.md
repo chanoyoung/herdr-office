@@ -83,10 +83,18 @@ glance who is busy, who is waiting for you and who is done.
   Claude Code saves it). The chat keeps to a
   column toward the left of a wide pane, with a line where the day changes and a time and
   "Copy" under each message. Click a tool call to unfold the whole of it where it stands (the command and its
-  output, an edit's before and after) and again to fold it; a changed file or a file the
+  output, an edit as a diff, its lines taken out red and put in green) and again to fold it; a changed file or a file the
   agent names opens in the side panel, where Files is, to read. What only the terminal can answer (typing a free answer, a menu the chat
   can't read) is one click away: the chat says when one waits. It is drawn from Claude Code's own session log,
   so other agents have no chat, and words said in the middle of a long turn can show late.
+  The chat also shows what the log notes besides words: a turn you stopped ("Stopped by you
+  after 16s"), a call you turned down ("Declined"), a failed command's exit code and a slow
+  call's time on its row, a request that failed (a dropped connection) in red, where the
+  conversation was compacted, a command you ran (`/model opus`, `! ls`) with what it printed,
+  and how many images you pasted. While it works, the line under the chat says how long the
+  turn has gone on, and with the box empty Send becomes "Stop" (Esc in the terminal; Esc in
+  the empty box does the same). Scrolled up, "Jump to latest" (or "New messages") takes you
+  back down.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
   in that room's folder, newest first, each by the first thing you asked. Enter takes one
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.
