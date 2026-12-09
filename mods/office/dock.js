@@ -86,10 +86,11 @@ function diffLines(before, after) {
 const DIFF_ROWS = 400;
 
 /** A diff's rows, each line on its own tint: red taken out, green put in. */
-function diffBlock(t, key, lines) {
+function diffBlock(t, key, lines, { tall = false } = {}) {
   const mono = settings()?.font_family ?? "JetBrains Mono";
   const shown = lines.slice(0, DIFF_ROWS);
-  return v_flex().id(`call-diff-${key}`).max_h(PART_H).overflow_y_scrollbar().rounded(8).border_1().border_color(t.border)
+  // Under a call it scrolls inside itself; in the dock the dock scrolls.
+  return v_flex().id(`call-diff-${key}`).when(!tall, (e) => e.max_h(PART_H).overflow_y_scrollbar()).rounded(8).border_1().border_color(t.border)
     .bg(alpha(t.foreground, 0.03)).py(6).font_family(mono).text_size(sz(12))
     .children(shown.map((d) => d.op === "⋯"
       ? div().w_full().px(10).text_color(t.dim).child("⋯")
@@ -149,10 +150,11 @@ export function callParts(t, x, ui) {
   return parts;
 }
 
-/** A file beside the chat, read-only, as the Files panel shows one. */
+/** A file beside the chat, read-only, as the Files panel shows one; or what a turn changed in
+ *  it, as a diff (Herdr's Files can't show one), with a switch between the two. */
 export class Dock {
   constructor() {
-    /** null or { path, line }. */
+    /** null or { path, line, changes ([{ old, new }] or [{ content }], or null), view: "file" | "diff" }. */
     this.open = null;
     this.code = null;
     this.error = null;
@@ -162,16 +164,24 @@ export class Dock {
 
   shut(cx) { this.release(); this.open = null; cx.notify(); }
 
-  file(path, cx, line = null) {
+  /** What a turn did to a file, as diffs. */
+  diff(path, changes, cx) {
     this.release();
     this.error = null;
-    this.open = { path, line };
+    this.open = { path, line: null, changes, view: "diff" };
+    cx.notify();
+  }
+
+  file(path, cx, line = null, changes = null) {
+    this.release();
+    this.error = null;
+    this.open = { path, line, changes: changes ?? (this.open?.path === path ? this.open.changes : null), view: "file" };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
         const text = await readTextFile(path);
-        if (this.open?.path !== path) return;
-        if (text === null) this.error = "This file isn't there (or is too large to show).";
+        if (this.open?.path !== path || this.open.view !== "file") return;
+        if (text === null) this.error = "This file isn't there any more (moved, deleted, or in a worktree since removed), or it is too large to show.";
         else if (text.includes("\0")) this.error = "A binary file: nothing to read.";
         else {
           const t = this.theme, ext = path.includes(".") ? path.split(".").pop().toLowerCase() : "txt";
@@ -184,24 +194,58 @@ export class Dock {
     });
   }
 
-  /** The dock, or null when no file is open. */
+  /** The diffs of what was changed, one under another, each titled when there are several. */
+  changes(t, o) {
+    const list = o.changes ?? [];
+    return v_flex().id("dock-diffs").flex_1().min_h(0).overflow_y_scrollbar().p(12).gap(12)
+      .children(list.map((c, i) => {
+        const lines = c.content != null ? String(c.content).split("\n").map((line) => ({ op: "+", line })) : diffLines(c.old, c.new);
+        return v_flex().flex_none().gap(4)
+          .when(list.length > 1, (e) => e.child(div().text_size(sz(10.5)).text_color(t.dim).child(c.content != null ? `Written (${i + 1} of ${list.length})` : `Change ${i + 1} of ${list.length}`)))
+          .child(diffBlock(t, `dock-${i}`, lines, { tall: true }));
+      }));
+  }
+
+  /** The dock, or null when nothing is open. */
   render(t, { fill = false, shut = null } = {}) {
     this.theme = t;
     const o = this.open;
     if (!o) return null;
     const font = settings();
+    const diff = o.view === "diff";
+    const stat = (o.changes ?? []).reduce((s, c) => {
+      const d = c.content != null ? { add: String(c.content).split("\n").length, del: 0 } : diffStat(c.old, c.new);
+      return { add: s.add + d.add, del: s.del + d.del };
+    }, { add: 0, del: 0 });
+    const button = (id, label, tip, on) => div().id(id).flex_none().h(24).px(8).flex().items_center().rounded(6).text_size(sz(11.5)).text_color(t.muted).cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+      .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
     return v_flex().id("chat-dock").flex_1().min_w(0).h_full().bg(t.background)
       // Beside a chat it is half the pane at most; in the side panel it is the panel.
       .when(!fill, (e) => e.max_w(760).border_l(1).border_color(t.border))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(h_flex().h(36).flex_none().pl(12).pr(6).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().flex_none().max_w_4_5().truncate().font_medium().text_color(t.foreground).child(o.path.split("/").pop()))
+        .when(diff && stat.add > 0, (e) => e.child(div().flex_none().text_size(sz(11.5)).text_color(t.ansi2).child(`+${stat.add}`)))
+        .when(diff && stat.del > 0, (e) => e.child(div().flex_none().text_size(sz(11.5)).text_color(t.ansi1).child(`−${stat.del}`)))
         .child(div().flex_1().min_w(0).truncate().text_size(sz(11)).text_color(t.dim).child(o.path))
+        // The changes and the file as it is now, either way.
+        .when(diff, (e) => e.child(button("dock-file", "Open file", "Show the whole file as it is now", (cx) => this.file(o.path, cx))))
+        .when(!diff && Boolean(o.changes?.length), (e) => e.child(button("dock-diff", "Changes", "Show what was changed", (cx) => this.diff(o.path, o.changes, cx))))
         .child(div().id("dock-close").flex_none().size(24).flex().items_center().justify_center().rounded(6).text_color(t.muted).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip("Close")
           .on_click((_e, cx) => { cx.stop_propagation(); if (shut) shut(); else this.shut(cx); }).child("✕")))
-      .child(this.code
-        ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
-        : div().p(12).text_size(sz(12)).text_color(t.dim).child(this.error ?? "Reading…"));
+      .child(diff ? this.changes(t, o)
+        : this.code
+          ? Editor.new(this.code).font_family(font.font_family).text_size(font.font_size).flex_1().min_h(0)
+          : div().p(12).text_size(sz(12)).text_color(t.dim).child(this.error ?? "Reading…"));
   }
+}
+
+/** What a tool call changed in its file, as `Dock.diff` takes it: its edits, or what it wrote. */
+export function changesOf(x) {
+  const d = x?.detail ?? {};
+  if (d.edits?.length) return d.edits.map((e) => ({ old: e.old ?? "", new: e.new ?? "" }));
+  if (d.content != null) return [{ content: d.content }];
+  return [];
 }

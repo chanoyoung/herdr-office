@@ -19,7 +19,7 @@ import * as fs from "fs/promises";
 import { snapshot, stamp, deskName } from "./data.js";
 import { meter, doingOf, nowLine, modelName, formatTokens } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
-import { Dock, resolve, callParts, diffStat } from "./dock.js";
+import { Dock, resolve, callParts, diffStat, changesOf } from "./dock.js";
 import { readLines } from "./logread.js";
 import { dialogOf } from "./dialog.js";
 import { sz } from "./options.js";
@@ -237,17 +237,17 @@ function add(c, line) {
     // Stopped (Esc), as Claude Code notes it in your words' place.
     if (/^\[Request interrupted by user/.test(text)) { push({ kind: "stop" }); return; }
     // A command you ran (/model, or ! and a shell command), and what it printed.
-    const tag = (name) => text.match(new RegExp(`<${name}>([\\s\\S]*?)</${name}>`))?.[1]?.trim() ?? null;
-    const command = tag("command-name"), shell = tag("bash-input");
-    if (command || shell) {
-      const args = command ? tag("command-args") : null;
-      push({ kind: "cmd", text: command ? `${command.startsWith("/") ? "" : "/"}${command}${args ? ` ${args}` : ""}` : `! ${shell}`, out: null });
-      return;
-    }
-    const printed = tag("local-command-stdout") ?? tag("bash-stdout") ?? tag("bash-stderr");
-    if (printed != null) {
-      const cmd = c.items[c.items.length - 1];
-      if (cmd?.kind === "cmd" && printed) cmd.out = clip([cmd.out, printed.replace(/\x1b\[[0-9;]*m/g, "")].filter(Boolean).join("\n"));
+    // One message can hold several (run back to back), each with what it printed after it.
+    if (/^<(command-name|command-message|bash-input|local-command-stdout|bash-stdout|bash-stderr|local-command-caveat)>/.test(text)) {
+      for (const [, name, body] of text.matchAll(/<(command-name|command-args|bash-input|local-command-stdout|bash-stdout|bash-stderr)>([\s\S]*?)<\/\1>/g)) {
+        const value = body.trim();
+        const cmd = c.items[c.items.length - 1];
+        if (name === "command-name") push({ kind: "cmd", text: `${value.startsWith("/") ? "" : "/"}${value}`, out: null });
+        else if (name === "bash-input") push({ kind: "cmd", text: `! ${value}`, out: null });
+        else if (cmd?.kind !== "cmd" || !value) continue;
+        else if (name === "command-args") cmd.text += ` ${value}`;
+        else cmd.out = clip([cmd.out, value.replace(/\x1b\[[0-9;]*m/g, "")].filter(Boolean).join("\n"));
+      }
       return;
     }
     if ((!text && !images) || text.startsWith("<")) return;
@@ -415,9 +415,10 @@ function summary(work) {
       if (x.state === "declined") { declined++; continue; }
       if (x.kind === "edit" && x.file) {
         const key = x.path ?? x.file;
-        const was = files.get(key) ?? files.set(key, { name: x.file, path: key, add: 0, del: 0 }).get(key);
+        const was = files.get(key) ?? files.set(key, { name: x.file, path: key, add: 0, del: 0, changes: [] }).get(key);
         was.add += x.add;
         was.del += x.del;
+        if (x.state === "ok") was.changes.push(...changesOf(x));
         if (!counts.has("edit")) counts.set("edit", 0);
         continue;
       }
@@ -502,6 +503,15 @@ const ASK_CHARS = 600;
 const CMD_ROWS = 7;
 /** A tool call that took this long (ms) says so on its row. */
 const SLOW = 5000;
+/** What each effort level does, in Claude Code's own words ("/effort"'s answers), and whether
+ *  it lasts only for the session (max) or is also saved as the default for new ones. */
+const EFFORT_ABOUT = {
+  low: { text: "Quick, straightforward work with little overhead." },
+  medium: { text: "Balanced approach with standard implementation and testing." },
+  high: { text: "Comprehensive implementation with extensive testing and documentation." },
+  xhigh: { text: "Deeper reasoning than high, just below maximum (on supported models)." },
+  max: { text: "Deepest reasoning. Uses many tokens and can overthink: for the hardest tasks.", session: true },
+};
 
 export default class Chat {
   init(p, cx) {
@@ -738,6 +748,8 @@ export default class Chat {
 
   async post(text, cx, stay = false) {
     if (!text || this.sending) return;
+    // Waiting on a dialog, what is typed goes into it (Enter would pick its first choice).
+    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; cx.notify(); return; }
     if (!stay) this.models = false;
     // What a command answers with a dialog (or with words its log doesn't keep) is in the terminal.
     const word = text.match(/^\/(\S+)\s*$/)?.[1];
@@ -799,12 +811,15 @@ export default class Chat {
   }
 
   /** Shows a file beside the chat (a path as the agent wrote it). */
-  openFile(path, cx, line = null) {
+  openFile(path, cx, line = null, changes = null, diff = false) {
     // In the Office layout a file opens in the side panel, where Files is; a reader window
-    // (or another layout) has no panel and shows it beside the chat.
+    // (or another layout) has no panel and shows it beside the chat. With `diff`, what was
+    // changed in it shows first (the file may be gone since); else the file, with the
+    // changes a click away.
     const full = resolve(path, this.cwd);
-    if (hasFilePanel()) showFile(full, line);
-    else this.dock.file(full, cx, line);
+    if (hasFilePanel()) showFile(full, line, changes, diff);
+    else if (diff && changes?.length) this.dock.diff(full, changes, cx);
+    else this.dock.file(full, cx, line, changes);
   }
 
   /** A link in its words: a file it named opens beside the chat, anything else as links do. */
@@ -917,7 +932,7 @@ export default class Chat {
         .children(callParts(t, x, {
           copied: this.copied,
           copy: (key, text, cx) => { cx.write_to_clipboard(text); this.copied = key; cx.notify(); },
-          openFile: (path, cx) => this.openFile(path, cx),
+          openFile: (path, cx) => this.openFile(path, cx, null, changesOf(x)),
         })));
   }
 
@@ -972,8 +987,8 @@ export default class Chat {
       .when(!open && files.length > 0, (e) => e.child(h_flex().flex_wrap().gap(5).px(6)
         .children(files.map((x, i) => h_flex().id(`chat-file-${turn.key}-${i}`).h(24).flex_none().px(7).gap(6).items_center().rounded(6)
           .border_1().border_color(alpha(t.foreground, 0.12)).cursor_pointer().hover((s) => s.bg(t.hover))
-          .tooltip(`Show ${x.path}`)
-          .on_click((_e, cx) => { cx.stop_propagation(); this.openFile(x.path, cx); })
+          .tooltip(`Show what was changed in ${x.path}`)
+          .on_click((_e, cx) => { cx.stop_propagation(); this.openFile(x.path, cx, null, x.changes, true); })
           .child(icon("pen", t.dim, 12))
           .child(div().max_w(220).truncate().text_color(alpha(t.foreground, 0.9)).child(x.name))
           .when(x.add > 0, (c) => c.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
@@ -1046,37 +1061,52 @@ export default class Chat {
 
   /** The model chip's panel: the models, then how hard it thinks as one track of five. */
   switcher(t, who) {
-    const chose = this.chosen();
+    const chose = this.chosen(who);
     const model = chose.model ?? modelName(who?.model).toLowerCase();
     const effort = chose.effort ?? who?.effort ?? null;
-    const label = (text) => div().flex_none().mx(4).px(8).pt(4).pb(2).text_size(sz(10.5)).text_color(t.dim).child(text);
+    // Sent while it works, a switch waits in Claude Code's queue for the turn to end.
+    const later = who?.status === "working";
+    const label = (text, note = null) => h_flex().flex_none().mx(4).px(8).pt(4).pb(2).gap(8).text_size(sz(10.5)).text_color(t.dim)
+      .child(div().flex_1().child(text)).when(Boolean(note), (e) => e.child(div().flex_none().text_color(t.working).child(note)));
+    const about = EFFORT_ABOUT[effort] ?? null;
     return this.panel(t, "chat-models", [
-      ...MODELS.map((m) => ({ name: m.name, text: m.text ?? "", lit: model.startsWith(m.id), mark: model.startsWith(m.id) ? "current" : null, on: (cx) => this.choose({ model: m.id }, cx) })),
+      ...MODELS.map((m) => ({ name: m.name, text: m.text ?? "", lit: model.startsWith(m.id), mark: model.startsWith(m.id) ? (chose.model === m.id ? "picked" : "current") : null, on: (cx) => this.choose({ model: m.id }, who, cx) })),
       { name: "More…", text: "Claude Code's own list", mark: "in terminal", on: (cx) => this.post("/model", cx) },
-    ], label("Model")).w_full().max_w(360).self_end()
+    ], label("Model", later ? "After this turn" : null)).w_full().max_w(360).self_end()
       .child(div().h(1).flex_none().mx(12).my(4).bg(t.border))
       .child(label("Effort"))
       .child(h_flex().flex_none().mx(12).mt(2).p(2).gap(2).rounded(8).bg(alpha(t.foreground, 0.06))
         .children(EFFORTS.map((x) => div().id(`chat-effort-${x}`).flex_1().min_w(0).h(24).flex().items_center().justify_center().rounded(6).cursor_pointer()
           .text_color(effort === x ? t.foreground : t.muted)
+          .tooltip(EFFORT_ABOUT[x].text)
           .when(effort === x, (e) => e.bg(t.background).font_medium())
           .when(effort !== x, (e) => e.hover((s) => s.bg(t.hover).text_color(t.foreground)))
-          .on_click((_e, cx) => { cx.stop_propagation(); this.choose({ effort: x }, cx); }).child(x))))
-      .child(div().flex_none().mx(12).pt(5).pb(4).text_size(sz(10.5)).text_color(t.dim).child("Kept for this model's new sessions too."));
+          .on_click((_e, cx) => { cx.stop_propagation(); if (effort !== x) this.choose({ effort: x }, who, cx); }).child(x))))
+      // What the level in use does, and how long Claude Code keeps it.
+      .child(v_flex().flex_none().mx(12).pt(6).pb(4).gap(1).text_size(sz(10.5))
+        .child(div().text_color(t.muted).child(about ? about.text : "Not known yet: it shows once the model has replied."))
+        .when(Boolean(about), (e) => e.child(div().text_color(t.dim).child(about.session ? "For this session only." : "Also kept as the default for new sessions."))));
   }
 
-  /** What was picked here and the log doesn't say yet (it tells the model with the next reply). */
-  chosen() {
+  /** What was picked here and the log doesn't say yet: each until the log tells anything new
+   *  of it (the switch, or another made in the terminal), ten minutes at most. */
+  chosen(who) {
     const c = this.chose;
-    return c && c.terminal === this.terminal && Date.now() - c.at < 600000 ? c : {};
+    if (!c || c.terminal !== this.terminal || Date.now() - c.at > 600000) return {};
+    const out = {};
+    if (c.model && (who?.model ?? null) === c.wasModel) out.model = c.model;
+    if (c.effort && (who?.effort ?? null) === c.wasEffort) out.effort = c.effort;
+    return out;
   }
 
   /** Sends the switch, shows it at once, and has the meter read the log again for the rest. */
-  async choose(what, cx) {
+  async choose(what, who, cx) {
     const terminal = this.terminal;
     await this.post(what.model ? `/model ${what.model}` : `/effort ${what.effort}`, cx, true);
     if (this.error || terminal !== this.terminal) return;
-    this.chose = { ...this.chosen(), ...what, terminal, at: Date.now() };
+    const kept = this.chose?.terminal === terminal ? this.chose : {};
+    this.chose = { ...kept, terminal, at: Date.now(),
+      ...(what.model ? { model: what.model, wasModel: who?.model ?? null } : { effort: what.effort, wasEffort: who?.effort ?? null }) };
     cx.notify();
     cx.timer.after(1500, async () => {
       meter().again(terminal);
@@ -1148,6 +1178,9 @@ export default class Chat {
     this.rev = rev;
     this.toEnd = false;
     const since = going >= 0 ? turns[going].ask?.at ?? turns[going].body[0]?.at ?? null : null;
+    // A switch picked here and not in the log yet shows at once on the chip.
+    const picked = this.chosen(who);
+    const pickedModel = picked.model ? MODELS.find((m) => m.id === picked.model)?.name ?? picked.model : null;
     const typed = Boolean(this.input?.value().trim());
     // Stop (Esc in the terminal) takes Send's place while it works and the box is empty.
     const stoppable = !reader && status === "working" && !typed;
@@ -1250,7 +1283,7 @@ export default class Chat {
           }))
           .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
           .when(Boolean(this.input), (b) => b.child(Input.new(this.input).flex_1().h_full().text_size(sz(13)).text_color(t.foreground)))
-          .child(this.key(t, "chat-model", [who?.model ? modelName(who.model) : "Model", this.chosen().effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
+          .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
           .child(stoppable
             ? h_flex().id("chat-stop").flex_none().px(8).py(3).gap(6).items_center().rounded(6).text_size(sz(11.5)).font_medium()
               .text_color(stopping ? t.dim : t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
