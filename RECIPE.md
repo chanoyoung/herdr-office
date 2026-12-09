@@ -384,15 +384,19 @@ status bar names who has waited longest for you and counts today's tokens.
   after Claude Code's own answers to `/effort`) and how long it lasts: "Also kept as the
   default for new sessions." (low to xhigh), "For this session only." (max). While the agent
   works the panel says "After this turn": a switch sent then waits in Claude Code's queue.
-  A pick shows at once on the chip and in the panel ("picked") and leaves the panel open:
+  A pick shows at once on the chip and in the panel ("picked") and closes the panel:
   `chose` keeps each pick with what the meter said before it (and the picks still on their
   way before it): it shows while the meter says one of those, and goes once the meter says
   the pick or anything else (a switch made in the terminal), ten minutes at most. Picks go
   out one after another (a click while one is being sent waits for it; one not sent is
   taken back), and leave what is typed in the box. When the chat reads a new switch in the
-  log (`switched`, from here or typed in the terminal) it has the meter read that log at
+  log (`switched`, from here or typed in the terminal) it writes it into the meter's entry in
+  `office.tokens` at once (so the pane head shows it too) and has the meter read that log at
   once (`again`, then `refresh`, waiting out a read in progress): the meter otherwise reads
-  an idle agent only when its status or turn moves. The meter reads it in a command's own line (not a
+  an idle agent only when its status or turn moves. A switch made while the agent rests
+  ends like a turn and Herdr notifies "done": the chat hushes that terminal for 20 s
+  (`hush` in `data.js`, shared `office.hush`, also when sending one) and `toast.js` closes a
+  notification for a hushed agent at once (not an error or warning). The meter reads it in a command's own line (not a
   `tool_result`, which can quote the same words, nor an `api-request-blob`), the last
   "Set effort level to …" and "Set model to `Opus 5.5`" (as `claude-opus-5-5`) in a
   `<local-command-stdout>` give the effort and model before any reply does (one line can hold
