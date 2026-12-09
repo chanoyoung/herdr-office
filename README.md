@@ -81,7 +81,7 @@ glance who is busy, who is waiting for you and who is done.
   (typing "/" lists them too, your own commands and skills first) and the model's name to
   switch model or effort (the panel says what each effort level does, and that Claude Code
   keeps it as the default for new sessions, except max, which is for the session only; a
-  switch made while it works applies after the turn; the chip shows a pick at once and the panel closes, no "done" notification comes for it, and a
+  switch made while it works applies after the turn; the chip shows a pick at once and the panel closes, it brings no "done" (no notification, no place in the boss's line or the counts), and a
   switch, from here or typed in the terminal, is not a line of the chat). The chat keeps to a
   column toward the left of a wide pane, with a line where the day changes and a time and
   "Copy" under each message. Click a tool call to unfold the whole of it where it stands (the command and its

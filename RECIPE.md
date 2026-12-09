@@ -396,7 +396,7 @@ status bar names who has waited longest for you and counts today's tokens.
   an idle agent only when its status or turn moves. A switch made while the agent rests
   ends like a turn and Herdr notifies "done": the chat hushes that terminal for 20 s
   (`hush` in `data.js`, shared `office.hush`, also when sending one) and `toast.js` closes a
-  notification for a hushed agent at once (not an error or warning). The meter reads it in a command's own line (not a
+  notification for a hushed agent at once (not an error or warning). A "done" it takes on in those 20 s is no work to see: `snapshot` (`unhush`) reports it as the status it had before the switch (`was`, out of the boss's line, the chips and the status bar) until it leaves done (`held` keeps that past the 20 s). The meter reads it in a command's own line (not a
   `tool_result`, which can quote the same words, nor an `api-request-blob`), the last
   "Set effort level to …" and "Set model to `Opus 5.5`" (as `claude-opus-5-5`) in a
   `<local-command-stdout>` give the effort and model before any reply does (one line can hold
