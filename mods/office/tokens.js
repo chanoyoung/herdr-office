@@ -389,9 +389,17 @@ export class TokenMeter {
       const at = line.indexOf('"usage":{');
       if (at < 0) {
         if (line.includes('"role":"user"')) {
-          // "/effort high" answers in the log at once; a reply would only tell it later.
-          const set = line.match(/<local-command-stdout>Set effort level to ([a-z]+)/)?.[1];
-          if (set) c.effort = set;
+          // "/effort high" and "/model opus" answer in the log at once; a reply would only tell
+          // it later. Only in a command's own line (a tool's output can quote the same words),
+          // and the last of them (one line can hold two commands run back to back).
+          if (!line.includes('"tool_result"') && !line.startsWith('{"type":"api-request-blob"')) {
+            const efforts = [...line.matchAll(/<local-command-stdout>Set effort level to ([a-z]+)/g)];
+            if (efforts.length) c.effort = efforts[efforts.length - 1][1];
+            const models = [...line.matchAll(/<local-command-stdout>Set model to [`]?(?:Default \()?([A-Z][a-z]+) (\d+(?:\.\d+)*)/g)];
+            const m = models[models.length - 1];
+            // As the API names it ("Opus 5.5" → claude-opus-5-5), for modelName and windowOf.
+            if (m) c.model = `claude-${m[1].toLowerCase()}-${m[2].split(".").join("-")}`;
+          }
           const asked = askedIn(line);
           // A new ask starts afresh: the last turn's tool and words are not what it does or says now.
           if (asked) { c.asked = asked; c.replied = c.doing = c.doingKind = c.useId = null; c.useDone = false; use = said = null; }
