@@ -358,7 +358,8 @@ status bar names who has waited longest for you and counts today's tokens.
   a turn like its words); `system` `compact_boundary` as its own line across the chat
   ("Compacted 407k of context" from `compactMetadata.preTokens`); a user line with
   `<command-name>` (and `<command-args>`) or `<bash-input>` as a small chip on the right
-  ("/model opus", "! ls") that opens a turn, the next `<local-command-stdout>` or
+  ("/compact", "! ls") that opens a turn (not `/effort` and `/model`, nor what they print
+  on the line after: the model chip shows a switch; nor a queued `/effort` or `/model`), the next `<local-command-stdout>` or
   `<bash-stdout>` dim under it; `image` blocks in your message as "1 image" in the bubble.
   While it works, the "Doing: …" line also says how long the turn has gone on (from its
   request, as of the last render: no timer), and with the box empty Send becomes "Stop"
@@ -384,9 +385,14 @@ status bar names who has waited longest for you and counts today's tokens.
   default for new sessions." (low to xhigh), "For this session only." (max). While the agent
   works the panel says "After this turn": a switch sent then waits in Claude Code's queue.
   A pick shows at once on the chip and in the panel ("picked") and leaves the panel open:
-  `chose` keeps each pick with what the meter said when it was made, until the meter says
-  anything else (the switch arrived, or another was made in the terminal), ten minutes at
-  most. The meter then reads that log again (`again`): in a command's own line (not a
+  `chose` keeps each pick with what the meter said before it (and the picks still on their
+  way before it): it shows while the meter says one of those, and goes once the meter says
+  the pick or anything else (a switch made in the terminal), ten minutes at most. Picks go
+  out one after another (a click while one is being sent waits for it; one not sent is
+  taken back), and leave what is typed in the box. When the chat reads a new switch in the
+  log (`switched`, from here or typed in the terminal) it has the meter read that log at
+  once (`again`, then `refresh`, waiting out a read in progress): the meter otherwise reads
+  an idle agent only when its status or turn moves. The meter reads it in a command's own line (not a
   `tool_result`, which can quote the same words, nor an `api-request-blob`), the last
   "Set effort level to …" and "Set model to `Opus 5.5`" (as `claude-opus-5-5`) in a
   `<local-command-stdout>` give the effort and model before any reply does (one line can hold
