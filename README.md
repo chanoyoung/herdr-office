@@ -101,7 +101,8 @@ glance who is busy, who is waiting for you and who is done.
   the empty box does the same). Scrolled up, "Jump to latest" (or "New messages") takes you
   back down. A picture the agent made or named (a screenshot, a chart, an SVG) shows small
   where it speaks of it, and large at a click. "Edit" under your message puts it back in the
-  box, and Up in the empty box brings back what you said before.
+  box, and Up in the empty box brings back what you said before. The box takes several
+  lines: Enter sends, Shift+Enter starts a new one.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
   in that room's folder, newest first, each by the first thing you asked. Enter takes one
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.

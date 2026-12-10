@@ -393,8 +393,11 @@ status bar names who has waited longest for you and counts today's tokens.
   column's width at most, another back (`big`). Its file name sits dim under it, the path
   in its tooltip. A missing file leaves no gap and is asked for three times, 20 s apart; a
   later mention of the same path copies it anew if it was written since. Not for another
-  machine's agents. The box stays one line (`InputState`): a `TextareaState` would take
-  several, but what Enter, Tab and the arrows then do could not be tried from a command line.
+  machine's agents. The box takes several lines (`TextareaState` with `rows: 1` and
+  `set_auto_grow(1, 8)`; its row is `min_h(38)` with the buttons at its foot): Enter sends
+  and Shift+Enter starts a new line (the `submit` event's `shift`; `enter` first takes out
+  a line break the key left before the cursor), and the command list reads the box without
+  trailing line breaks.
   The box's row (`commands.js` holds the data): "+" runs `pickFiles({ multiple: true })`
   and writes the files at the cursor as `@path` (relative to the pane's cwd when inside it,
   forward slashes, `@"…"` with a space); `on_drop` on the chat does the same. "/" writes a
