@@ -99,7 +99,9 @@ glance who is busy, who is waiting for you and who is done.
   and how many images you pasted. While it works, the line under the chat says how long the
   turn has gone on, and with the box empty Send becomes "Stop" (Esc in the terminal; Esc in
   the empty box does the same). Scrolled up, "Jump to latest" (or "New messages") takes you
-  back down.
+  back down. A picture the agent made or named (a screenshot, a chart, an SVG) shows small
+  where it speaks of it, and large at a click. "Edit" under your message puts it back in the
+  box, and Up in the empty box brings back what you said before.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
   in that room's folder, newest first, each by the first thing you asked. Enter takes one
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.

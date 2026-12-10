@@ -367,6 +367,34 @@ status bar names who has waited longest for you and counts today's tokens.
   same). The list sits in a relative block with a floating "Jump to latest" pill at its foot
   while the end is out of view (`on_scroll_wheel` checks 80 ms later; "New messages" in
   accent when the log grew meanwhile).
+  Read with Orca's and Synara's parsers beside it: a user line is the harness's, not yours,
+  when it opens with a tag of its own (`/^<[a-z]+[-_][a-z_-]*[\s>]/`: `<system-reminder>`,
+  `<task-notification>`; "<div> …" is yours) or with "Caveat: the messages below", "This
+  session is being continued from a previous conversation", "No response requested." or
+  "[Image: source:"; `isSynthetic` and `origin.kind === "task-notification"` lines are
+  dropped like `isMeta`; `<system-reminder>…</system-reminder>` blocks are cut out of your
+  words and `<pasted_content …>` envelopes unwrapped; an assistant line of model
+  `<synthetic>` saying only "No response requested." is dropped. Calls still out when a
+  stop or a new request comes are marked "stopped" (an x, "Stopped", no pulse). The
+  compaction line adds `compactMetadata.postTokens` ("Compacted 320k of context to 42k").
+  A run of calls all of one kind wears that kind's icon, not the wrench. Under your bubble
+  "Edit" writes its text back into the box; Up in an empty box (or one still showing a
+  recalled message) walks back through your requests of the parsed log, newest first, Down
+  forward to the empty box (`recall`).
+  Pictures (`pics.js`): each `say` keeps the image paths its text names (`picsIn`: in
+  backticks, a Markdown link target, or a bare path with a drive or `./`, `/`, `~/`; png,
+  jpg, gif, webp, bmp, svg; six at most), and a turn adds image files its own edit calls
+  wrote and its words didn't name. `image()` draws only files under the app's folder and a
+  mod's `fs` can't read a project folder, so `pic(path, fresh)` copies the file with `exec`
+  (PowerShell: `Copy-Item` into `~/.config/herdr-app/office-cache/<md5 of path, write time
+  and size, 20 hex>.<ext>`, printing "name w h", the size from `System.Drawing`, or an
+  SVG's viewBox; `sh` elsewhere, without a size) and the chat draws `image("office-cache/…")`
+  in the picture's own shape: 150 high and 280 wide at most, a click to 620 high and the
+  column's width at most, another back (`big`). Its file name sits dim under it, the path
+  in its tooltip. A missing file leaves no gap and is asked for three times, 20 s apart; a
+  later mention of the same path copies it anew if it was written since. Not for another
+  machine's agents. The box stays one line (`InputState`): a `TextareaState` would take
+  several, but what Enter, Tab and the arrows then do could not be tried from a command line.
   The box's row (`commands.js` holds the data): "+" runs `pickFiles({ multiple: true })`
   and writes the files at the cursor as `@path` (relative to the pane's cwd when inside it,
   forward slashes, `@"…"` with a space); `on_drop` on the chat does the same. "/" writes a
