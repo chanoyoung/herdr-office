@@ -397,7 +397,13 @@ status bar names who has waited longest for you and counts today's tokens.
   `set_auto_grow(1, 8)`; its row is `min_h(38)` with the buttons at its foot): Enter sends
   and Shift+Enter starts a new line (the `submit` event's `shift`; `enter` first takes out
   a line break the key left before the cursor), and the command list reads the box without
-  trailing line breaks.
+  trailing line breaks. A textarea's own bindings take Up, Down and Tab before `on_key_down`
+  hears them, so `bindKeys` binds them again (`cx.bind_keys`, once, from `init` or the box's
+  first `change`/`focus`) to the actions `office-chat-up`, `-down`, `-tab` under the contexts
+  `OfficeChatKeys` and `OfficeChatKeys > Input`; the box's row declares
+  `key_context("OfficeChatKeys")` only while those keys are the chat's (the command list is
+  up, or the box is empty or still shows a recalled message) and handles the actions with
+  `on_action` (`steer`). Otherwise the keys move the cursor in the box.
   The box's row (`commands.js` holds the data): "+" runs `pickFiles({ multiple: true })`
   and writes the files at the cursor as `@path` (relative to the pane's cwd when inside it,
   forward slashes, `@"…"` with a space); `on_drop` on the chat does the same. "/" writes a
