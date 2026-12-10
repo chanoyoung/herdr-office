@@ -717,6 +717,24 @@ export default class Chat {
           .hover((s) => s.bg(t.hover)).on_click((_e, cx) => { cx.stop_propagation(); this.press("right", cx); }).child("Next"))));
   }
 
+  /** Shows a page of earlier turns: of what is parsed, or read in from the log's stretch
+   *  before that (`earlier` above). Called by "Show earlier" and by scrolling to the top. */
+  earlier(cx) {
+    if (this.reading || !this.path) return;
+    const c = logs.get(this.path);
+    if (!c) return;
+    const hidden = turnsOf(c.items).length > this.show;
+    this.anchor = true;
+    if (hidden) { this.show += PAGE; return cx.notify(); }
+    if (!c.cut || !c.start) { this.anchor = false; return; }
+    this.reading = true;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try { if (await earlier(this.path)) { this.show += PAGE; this.rev = logs.get(this.path)?.rev ?? this.rev; } else this.anchor = false; }
+      finally { this.reading = false; cx.notify(); }
+    });
+  }
+
   close() {
     this.watch?.cancel?.();
     this.input?.release();
@@ -1358,6 +1376,10 @@ export default class Chat {
     const atEnd = view.height === 0 || off.y + view.height >= all.height - 60;
     const follow = (rev !== this.rev && (atEnd || this.rev < 0)) || this.toEnd;
     if (follow) this.scroll.scroll_to_item(rows.length + 1);
+    // Earlier turns just came in above: what was the first row stays in view (at the foot,
+    // the new ones above it to read on upward), not the top of what was added.
+    if (this.anchor && rows.length > (this.rowsWas ?? 0)) { this.scroll.scroll_to_item(1 + rows.length - this.rowsWas); this.anchor = false; }
+    this.rowsWas = rows.length;
     // Scrolled up to read: a button back down, which says so when more came in meanwhile.
     if (follow || atEnd) this.unread = false;
     else if (rev !== this.rev && this.rev >= 0) this.unread = true;
@@ -1437,20 +1459,13 @@ export default class Chat {
           const o = this.scroll.offset(), v = this.scroll.viewport_size(), a = this.scroll.content_size();
           const away = v.height > 0 && o.y + v.height < a.height - 60;
           if (away !== this.away) { this.away = away; if (!away) this.unread = false; cx.notify(); }
+          // At the top with more behind it: a page of earlier turns comes in by itself.
+          if (v.height > 0 && Math.abs(o.y) <= 120 && (from > 0 || more)) this.earlier(cx);
         }))
         .child(div().id("chat-top").w_full().max_w(COL).flex_none().pt(10).text_size(sz(11.5)).text_color(t.dim)
           .when(from > 0 || more, (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground))
-            .on_click((_e, cx) => {
-              if (from > 0) { this.show += PAGE; return cx.notify(); }
-              if (this.reading) return;
-              // The log's stretch before this one: read in, and a page of it shown.
-              this.reading = true;
-              cx.notify();
-              cx.spawn(async (cx) => {
-                try { if (await earlier(this.path)) { this.show += PAGE; this.rev = logs.get(this.path)?.rev ?? this.rev; } }
-                finally { this.reading = false; cx.notify(); }
-              });
-            }).child(this.reading ? "Reading…" : "Show earlier"))
+            .on_click((_e, cx) => this.earlier(cx))
+            .child(this.reading ? "Reading…" : "Show earlier"))
           .when(from === 0 && Boolean(c?.cut) && !more, (e) => e.child(reader ? "Earlier messages aren't shown." : "Earlier messages are in the terminal."))
           .when(!c, (e) => e.child(this.path ? "Reading…" : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
           .when(Boolean(c) && !items.length, (e) => e.child("Nothing said yet.")))
