@@ -1445,7 +1445,9 @@ export default class Chat {
         .when(offered.length > 0, (b) => b.child(this.panel(t, "chat-cmds", offered.slice(first, first + CMD_ROWS).map((c, k) => ({
           name: `/${c.name}`, text: c.text, mine: c.mine, lit: first + k === at, mark: c.tui ? "in terminal" : null, on: (cx) => this.pick(c, cx),
         })))))
-        .when(this.models && !offered.length, (b) => b.child(this.switcher(t, who)))
+        // The switch floats over the chat above the chip: in the flow it took a whole band of the chat away.
+        .when(this.models && !offered.length, (b) => b.child(div().relative().h(0).w_full().flex_none()
+          .child(div().absolute().right(0).bottom(0).w(360).max_w_full().child(this.switcher(t, who).shadow_md()))))
 
         .child(h_flex().min_h(38).flex_none().pl(6).pr(12).py(6).gap(4).items_end().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
           .on_key_down((e, cx) => {
