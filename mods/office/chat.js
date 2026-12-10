@@ -13,7 +13,7 @@
 // folder changes (watchFolder), at most every 1.5 s, and only while the window shows.
 
 import { div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea, ScrollHandle, TextView } from "gpui-base";
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName, hush } from "./data.js";
@@ -610,8 +610,10 @@ export default class Chat {
       this.head = new Pane();
       this.head.init({}, cx);
       this.head.chat = true;
-      this.input = InputState.new({ placeholder: "Message the agent, / for commands" });
-      this.input.on("submit", (_e, cx) => this.send(cx));
+      // Several lines: Enter sends, Shift+Enter starts a new one; the box grows to eight rows.
+      this.input = TextareaState.new({ placeholder: "Message the agent, / for commands", rows: 1 });
+      this.input.set_auto_grow(1, 8);
+      this.input.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx); });
       // A "/" typed first opens the command list: what is typed picks from it.
       this.input.on("change", (_e, cx) => { this.at = 0; this.models = false; cx.notify(); });
     }
@@ -803,6 +805,17 @@ export default class Chat {
     const typed = this.input.value();
     this.type(`${typed && !/\s$/.test(typed) ? " " : ""}${mention(paths, this.cwd)} `);
     cx.notify();
+  }
+
+  /** Enter in the box: sends, without the line break the key may have left at the cursor. */
+  enter(cx) {
+    const v = this.input.value();
+    const at = this.input.selected_range()?.start ?? v.length;
+    if (at > 0 && v[at - 1] === "\n") {
+      this.input.set_value(v.slice(0, at - 1) + v.slice(at));
+      this.input.set_selected_range({ start: at - 1, end: at - 1 });
+    }
+    return this.send(cx);
   }
 
   send(cx) {
@@ -1434,7 +1447,7 @@ export default class Chat {
         })))))
         .when(this.models && !offered.length, (b) => b.child(this.switcher(t, who)))
 
-        .child(h_flex().h(38).flex_none().pl(6).pr(12).gap(4).items_center().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
+        .child(h_flex().min_h(38).flex_none().pl(6).pr(12).py(6).gap(4).items_end().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
           .on_key_down((e, cx) => {
             if (e.key === "escape" && this.models) { this.models = false; cx.stop_propagation(); return cx.notify(); }
             // Esc in an empty box stops it, as in the terminal.
@@ -1465,7 +1478,7 @@ export default class Chat {
             pickFiles({ prompt: "Add", multiple: true }).then((paths) => this.attach(paths, cx)).catch((e) => { this.error = String(e?.message ?? e); cx.notify(); });
           }))
           .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
-          .when(Boolean(this.input), (b) => b.child(Input.new(this.input).flex_1().h_full().text_size(sz(13)).text_color(t.foreground)))
+          .when(Boolean(this.input), (b) => b.child(Textarea.new(this.input).flex_1().min_w(0).text_size(sz(13)).text_color(t.foreground)))
           .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
           .child(stoppable
             ? h_flex().id("chat-stop").flex_none().px(8).py(3).gap(6).items_center().rounded(6).text_size(sz(11.5)).font_medium()
