@@ -124,6 +124,18 @@ export function openReader(log, title) {
   return openOverlay({ mod: "office", kind: "window", key: "office-reader", width: 720, height: 620, props: { role: "chat", log, title } });
 }
 
+// The message box is a textarea, and a textarea's own bindings take Up, Down and Tab before
+// any key handler hears them. So they are bound again, to the chat's actions, under a context
+// the box's row declares only while they are the chat's (`steering` in render): inside the
+// field ("… > Input": as deep as the field's own bindings, and bound later, so they win).
+const KEYS = "OfficeChatKeys";
+let bound = false;
+function bindKeys(cx) {
+  if (bound || typeof cx?.bind_keys !== "function") return;
+  const keys = (contexts) => ["up", "down", "tab"].flatMap((k) => contexts.map((context) => ({ keystroke: k, action: `office-chat-${k}`, context })));
+  try { cx.bind_keys(keys([KEYS, `${KEYS} > Input`])); bound = true; }
+  catch { try { cx.bind_keys(keys([KEYS])); bound = true; } catch { bound = false; } }
+}
 // The meter's book (tokens.js), where a switch read in the log is written at once.
 const TOKENS = "office.tokens";
 // Commands that switch model or effort: the model chip shows them, the chat leaves them out.
@@ -615,7 +627,9 @@ export default class Chat {
       this.input.set_auto_grow(1, 8);
       this.input.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx); });
       // A "/" typed first opens the command list: what is typed picks from it.
-      this.input.on("change", (_e, cx) => { this.at = 0; this.models = false; cx.notify(); });
+      this.input.on("change", (_e, cx) => { bindKeys(cx); this.at = 0; this.models = false; cx.notify(); });
+      this.input.on("focus", (_e, cx) => bindKeys(cx));
+      bindKeys(cx);
     }
     const pause = (ms) => new Promise((r) => cx.timer.after(ms, r));
     // While the agent waits on a dialog, its screen is read for what it asks (dialog.js).
@@ -1372,6 +1386,27 @@ export default class Chat {
     const first = Math.max(0, Math.min(at - CMD_ROWS + 2, offered.length - CMD_ROWS));
     // What you said before, newest first, for Up in an empty box.
     const asks = reader ? [] : [...new Set(items.filter((x) => x.kind === "ask" && !x.pending && x.text).map((x) => x.text).reverse())].slice(0, 50);
+    // Up, Down and Tab are the chat's while the command list is up (pick, complete) or the
+    // box is empty or still shows a message brought back (Up through what you said before,
+    // newest first; Down back toward the empty box). Otherwise they are the box's own.
+    const boxed = this.input?.value() ?? "";
+    const shown = this.recall >= 0 ? asks[this.recall] ?? null : null;
+    const steering = !reader && (offered.length > 0 || (asks.length > 0 && (boxed === "" || boxed === shown)));
+    const steer = (key, cx) => {
+      if (offered.length) {
+        if (key === "down") this.at = (at + 1) % offered.length;
+        else if (key === "up") this.at = (at + offered.length - 1) % offered.length;
+        else this.type(`/${offered[at].name} `, true);
+      } else {
+        const typed = this.input.value();
+        if (key === "tab" || !asks.length || (typed !== "" && typed !== shown)) return;
+        if (key === "down" && this.recall < 0) return;
+        this.recall = key === "up" ? Math.min(this.recall + 1, asks.length - 1) : this.recall - 1;
+        this.type(this.recall >= 0 ? asks[this.recall] : "", true);
+      }
+      cx.stop_propagation();
+      cx.notify();
+    };
     // Pictures being copied in (pics.js): drawn once they are there.
     const coming = [...this.waiting].filter((p) => !this.awaited.has(p));
     this.waiting.clear();
@@ -1450,31 +1485,20 @@ export default class Chat {
           .child(div().absolute().right(0).bottom(0).w(360).max_w_full().child(this.switcher(t, who).shadow_md()))))
 
         .child(h_flex().min_h(38).flex_none().pl(6).pr(12).py(6).gap(4).items_end().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
+          // Up, Down and Tab belong to the box (it moves its cursor with them) unless the
+          // command list is up or the box is empty (or shows a message brought back): then
+          // they are the chat's, bound under this context (`bindKeys`).
+          .when(steering, (e) => e.key_context(KEYS))
+          .on_action("office-chat-up", (_e, cx) => steer("up", cx))
+          .on_action("office-chat-down", (_e, cx) => steer("down", cx))
+          .on_action("office-chat-tab", (_e, cx) => steer("tab", cx))
           .on_key_down((e, cx) => {
             if (e.key === "escape" && this.models) { this.models = false; cx.stop_propagation(); return cx.notify(); }
             // Esc in an empty box stops it, as in the terminal.
             if (e.key === "escape" && !offered.length && stoppable) { cx.stop_propagation(); return this.stop(cx); }
-            // Up in an empty box brings back what you said before, as in the terminal; on
-            // through earlier ones, and Down back toward the empty box.
-            if (!offered.length && (e.key === "up" || e.key === "down") && asks.length) {
-              const typed = this.input.value();
-              const shown = this.recall >= 0 ? asks[this.recall] : null;
-              if (typed !== "" && typed !== shown) return;
-              const next = e.key === "up" ? Math.min(this.recall + 1, asks.length - 1) : this.recall - 1;
-              if (e.key === "down" && this.recall < 0) return;
-              this.recall = next;
-              this.type(next >= 0 ? asks[next] : "", true);
-              cx.stop_propagation();
-              return cx.notify();
-            }
-            if (!offered.length) return;
-            if (e.key === "down") this.at = (at + 1) % offered.length;
-            else if (e.key === "up") this.at = (at + offered.length - 1) % offered.length;
-            else if (e.key === "tab") this.type(`/${offered[at].name} `, true);
-            else if (e.key === "escape") this.input.set_value("");
-            else return;
-            cx.stop_propagation();
-            cx.notify();
+            if (e.key === "escape" && offered.length) { this.input.set_value(""); cx.stop_propagation(); return cx.notify(); }
+            // Where the box lets these keys through (a one-line field did): the same as bound.
+            if (e.key === "up" || e.key === "down" || e.key === "tab") steer(e.key, cx);
           })
           .child(this.key(t, "chat-attach", "+", "Add files to the message", (cx) => {
             pickFiles({ prompt: "Add", multiple: true }).then((paths) => this.attach(paths, cx)).catch((e) => { this.error = String(e?.message ?? e); cx.notify(); });
