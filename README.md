@@ -80,7 +80,7 @@ glance who is busy, who is waiting for you and who is done.
   calls as they come, and its to-do list sits above the box. The box has "+" to add
   files (or drop them on the chat: they go in as "@path"), "/" for Claude Code's commands
   (typing "/" lists them too, your own commands and skills first) and the model's name to
-  switch model or effort (the panel says what each effort level does, and that Claude Code
+  switch model or effort (the panel floats over the chat above it, and says what each effort level does, and that Claude Code
   keeps it as the default for new sessions, except max, which is for the session only; a
   switch made while it works applies after the turn; the chip shows a pick at once and the panel closes, it brings no "done" (no notification, no place in the boss's line or the counts), and a
   switch, from here or typed in the terminal, is not a line of the chat). The chat keeps to a

@@ -407,7 +407,7 @@ status bar names who has waited longest for you and counts today's tokens.
   Claude Code's own; ↑↓ move, Tab completes, Enter or a click picks: one that wants words
   (`/model`, `/effort`, `/btw`, `/loop`) is only written with a space, the others are
   sent. One that answers in the terminal (`/context`, `/resume`, `/config`…, marked "in
-  terminal") shows the terminals once sent. The model chip ("Fable 5.2 medium ⌄") opens a panel
+  terminal") shows the terminals once sent. The model chip ("Fable 5.2 medium ⌄") opens a panel (floating over the chat above the chip: absolute, right and bottom 0, in a relative block of height 0 before the box, so the chat keeps its place)
   (360 px, under the chip): "Model" with Fable, Opus, Sonnet, Haiku, Default (`/model <alias>`,
   the session's marked "current") and "More…" (bare `/model`, then the terminal), a rule, then
   "Effort" as one track of five equal segments (low to max, `/effort <level>`, the current one
