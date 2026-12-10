@@ -528,6 +528,9 @@ status bar names who has waited longest for you and counts today's tokens.
   A chat that stepped aside itself ("Answer in terminal", a command that answers in the
   terminal) holds its tab as a terminal until the agent works again or Chat is pressed.
   "Show earlier" at the top first shows more of the parsed turns, then reads the log's
+  Scrolling to the top does the same by itself (the wheel check, 80 ms later, within 120 px of
+  the top; the row that was first is then revealed with `scroll_to_item`, so it sits at the
+  foot with the new turns above it: a `ScrollHandle` can't be set to an offset).
   stretch before the parsed one (as long again, `earlier`) and puts it in front: its items
   are numbered downward from −1 so ids stay unique, and a call there whose result lies in
   the part already read counts as done. Only when live growth passed 6000 items and the
