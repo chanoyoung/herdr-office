@@ -12,7 +12,7 @@
 // reads a file whole, which a long session's log is too big for); it is read again when its
 // folder changes (watchFolder), at most every 1.5 s, and only while the window shows.
 
-import { div, svg } from "gpui-kit";
+import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-base";
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
@@ -20,6 +20,7 @@ import { snapshot, stamp, deskName, hush } from "./data.js";
 import { meter, doingOf, nowLine, modelName, formatTokens, keyOf } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts, diffStat, changesOf } from "./dock.js";
+import { pic, isPic } from "./pics.js";
 import { readLines } from "./logread.js";
 import { dialogOf } from "./dialog.js";
 import { sz } from "./options.js";
@@ -123,10 +124,31 @@ export function openReader(log, title) {
   return openOverlay({ mod: "office", kind: "window", key: "office-reader", width: 720, height: 620, props: { role: "chat", log, title } });
 }
 
-// Commands that switch model or effort: the model chip shows them, the chat leaves them out.
 // The meter's book (tokens.js), where a switch read in the log is written at once.
 const TOKENS = "office.tokens";
+// Commands that switch model or effort: the model chip shows them, the chat leaves them out.
 const SWITCHES = /^\/?(effort|model)(\s|$)/;
+// What the harness writes in your name, as Orca tells it apart: a tag of its own (they all
+// have a hyphen or an underscore: <system-reminder>, <task-notification>; "<div>" is yours),
+// or one of its opening lines.
+const INJECTED = /^(<[a-z]+[-_][a-z_-]*[\s>]|Caveat: the messages below|This session is being continued from a previous conversation|No response requested\.|\[Image: source:)/;
+// Reminders it puts after your words, and the envelope around a long paste.
+const REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/g;
+const PASTED = /<pasted_content[^>]*>([\s\S]*?)<\/pasted_content>/g;
+// Picture files it names in its words (`shots/a.png`, C:\out\chart.svg, a Markdown image).
+const PIC_NAMED = /(?:`([^`\n]+?\.(?:png|jpe?g|gif|webp|bmp|svg))`|\]\(([^)\s]+?\.(?:png|jpe?g|gif|webp|bmp|svg))\)|((?:[A-Za-z]:[\\/]|\.{0,2}[\\/]|~[\\/])[^\s`"'<>|*?()]+?\.(?:png|jpe?g|gif|webp|bmp|svg))(?=[\s.,;:)]|$))/gi;
+const PICS_MAX = 6;
+/** The picture files a text names, in order, each once. */
+function picsIn(text) {
+  const out = [];
+  for (const m of String(text ?? "").matchAll(PIC_NAMED)) {
+    const path = (m[1] ?? m[2] ?? m[3]).trim().split("\\").join("/");
+    if (/^https?:/i.test(path) || path.startsWith(FILE_LINK) || out.includes(path)) continue;
+    out.push(path);
+    if (out.length >= PICS_MAX) break;
+  }
+  return out;
+}
 const clip = (s) => (s.length > TEXT_MAX ? `${s.slice(0, TEXT_MAX)}…` : s);
 const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 
@@ -213,11 +235,19 @@ function add(c, line) {
   try { o = JSON.parse(line); } catch { return; }
   if (!o || o.isSidechain) return;
   const at = Date.parse(o.timestamp) || null;
-  const push = (item) => { c.hush = false; c.items.push({ ...item, at, n: c.seq++ }); };
+  const push = (item) => {
+    c.hush = false;
+    // Calls still out when you stop it or say something new never came back: stopped with it.
+    if (item.kind === "ask" || item.kind === "stop") {
+      for (const x of c.tools.values()) if (x.state === "out") x.state = "stopped";
+      c.tools.clear();
+    }
+    c.items.push({ ...item, at, n: c.seq++ });
+  };
   if (o.type === "system") {
     if (o.subtype === "turn_duration" && o.durationMs > 0) push({ kind: "done", ms: o.durationMs });
     // The conversation summed up to free context: a line across the chat.
-    else if (o.subtype === "compact_boundary") push({ kind: "compact", tokens: o.compactMetadata?.preTokens ?? null });
+    else if (o.subtype === "compact_boundary") push({ kind: "compact", tokens: o.compactMetadata?.preTokens ?? null, after: o.compactMetadata?.postTokens ?? null });
     return;
   }
   const m = o.message;
@@ -235,8 +265,10 @@ function add(c, line) {
       if (at && tool.at) tool.ms = at - tool.at;
       c.tools.delete(b.tool_use_id);
     }
-    if (o.isMeta || o.isCompactSummary) return;
-    const text = (typeof m.content === "string" ? m.content : blocks.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n")).trim();
+    if (o.isMeta || o.isCompactSummary || o.isSynthetic || o.origin?.kind === "task-notification") return;
+    const raw = (typeof m.content === "string" ? m.content : blocks.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n")).trim();
+    // Your words without what the harness wraps around them: reminders after them, a paste's envelope.
+    const text = raw.replace(REMINDER, "").replace(PASTED, "$1").trim();
     const images = blocks.filter((b) => b?.type === "image").length;
     // Stopped (Esc), as Claude Code notes it in your words' place.
     if (/^\[Request interrupted by user/.test(text)) { push({ kind: "stop" }); return; }
@@ -270,7 +302,8 @@ function add(c, line) {
       }
       return;
     }
-    if ((!text && !images) || text.startsWith("<")) return;
+    // What the harness says in your name (reminders, notices, a resumed session's summary) is not yours.
+    if ((!text && !images) || INJECTED.test(text)) return;
     push({ kind: "ask", text: clip(text), images });
     return;
   }
@@ -281,8 +314,10 @@ function add(c, line) {
     if (text) push({ kind: "error", text: clip(text) });
     return;
   }
+  // Claude Code's own filler where no answer was due.
+  if (m.model === "<synthetic>" && m.content.every((b) => b?.type !== "text" || /^No response requested\.?$/.test((b.text ?? "").trim()))) return;
   for (const b of m.content) {
-    if (b?.type === "text" && b.text?.trim()) push({ kind: "say", text: clip(b.text.trim()) });
+    if (b?.type === "text" && b.text?.trim()) push({ kind: "say", text: clip(b.text.trim()), pics: picsIn(b.text) });
     else if (b?.type === "tool_use") {
       const d = doingOf(b.name, b.input);
       const path = b.input?.file_path ?? b.input?.notebook_path ?? null;
@@ -555,6 +590,12 @@ export default class Chat {
     /** What is unfolded where it stands: tool calls (their ids) and runs of them ("run-" and the item's number). */
     this.unfolded = new Set();
     this.copied = null;
+    /** Pictures being copied in (their promises: drawn again once they are there), and the one shown large. */
+    this.waiting = new Set();
+    this.awaited = new WeakSet();
+    this.big = null;
+    /** Which of your earlier messages Up brought back into the box (0: the last; -1: none). */
+    this.recall = -1;
     /** The message box's lists: the commands to offer, which row is picked, the model list open. */
     this.cmds = BUILTIN;
     this.at = 0;
@@ -569,7 +610,7 @@ export default class Chat {
       this.head = new Pane();
       this.head.init({}, cx);
       this.head.chat = true;
-      this.input = InputState.new({ placeholder: "Message the agent…" });
+      this.input = InputState.new({ placeholder: "Message the agent, / for commands" });
       this.input.on("submit", (_e, cx) => this.send(cx));
       // A "/" typed first opens the command list: what is typed picks from it.
       this.input.on("change", (_e, cx) => { this.at = 0; this.models = false; cx.notify(); });
@@ -736,7 +777,7 @@ export default class Chat {
 
   /** The commands the box's text picks from: it is "/" and a command's first letters, no more. */
   offered() {
-    const typed = this.input?.value() ?? "";
+    const typed = (this.input?.value() ?? "").replace(/[\r\n]+$/, "");
     if (!/^\/[^\s]*$/.test(typed)) return [];
     const f = typed.slice(1).toLowerCase();
     return [...this.cmds.filter((c) => c.name.toLowerCase().startsWith(f)), ...this.cmds.filter((c) => !c.name.toLowerCase().startsWith(f) && c.name.toLowerCase().includes(f))];
@@ -765,6 +806,7 @@ export default class Chat {
   }
 
   send(cx) {
+    this.recall = -1;
     const list = this.offered();
     if (list.length) return this.pick(list[Math.min(this.at, list.length - 1)], cx);
     return this.post(this.input?.value().trim(), cx);
@@ -887,6 +929,8 @@ export default class Chat {
           if (whole) this.whole.delete(item.n); else this.whole.add(item.n);
           cx.notify();
         })))
+        // Your words back in the box, to change and send again.
+        .when(!item.pending && Boolean(this.input) && Boolean(item.text), (e) => e.child(this.link(t, `chat-ask-edit-${item.n}`, "Edit", (cx) => { this.type(item.text, true); cx.notify(); })))
         .when(!item.pending, (e) => e.child(this.copy(t, `ask-${item.n}`, () => item.text))));
   }
 
@@ -913,24 +957,59 @@ export default class Chat {
   compacted(t, item) {
     return h_flex().id(`chat-compact-${item.n}`).w_full().flex_none().pt(18).gap(10).items_center().text_size(sz(11)).text_color(t.dim)
       .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)))
-      .child(div().flex_none().child(item.tokens ? `Compacted ${formatTokens(item.tokens)} of context` : "Conversation compacted"))
+      .child(div().flex_none().child(item.tokens ? `Compacted ${formatTokens(item.tokens)} of context${item.after ? ` to ${formatTokens(item.after)}` : ""}` : "Conversation compacted"))
       .child(div().flex_1().h(1).bg(alpha(t.foreground, 0.08)));
+  }
+
+  /** Picture files (as the agent wrote their paths), drawn small in a row; a click makes one
+   *  large, another small again. Ones that aren't there (yet, or any more) leave no gap.
+   *  `fresh` is when they were spoken of. Null when there is nothing to draw. */
+  shots(t, key, paths, fresh) {
+    // Another machine's files aren't here to copy.
+    if (!paths?.length || String(this.terminal ?? "").includes("/")) return null;
+    const cells = [];
+    for (const [k, path] of paths.entries()) {
+      const full = resolve(path, this.cwd);
+      const p = pic(full, fresh ?? 0);
+      if (p.ready) this.waiting.add(p.ready);
+      if (p.state !== "ok" || !p.rel) continue;
+      const id = `${key}-${k}`;
+      const big = this.big === id;
+      // Its own shape, in a box: small, or as wide as the column lets it be.
+      const ratio = p.w > 0 && p.h > 0 ? p.w / p.h : 4 / 3;
+      const maxW = big ? Math.min(COL - 80, Math.max(320, (this.wide ?? COL) - 160)) : 280;
+      const maxH = big ? 620 : 150;
+      const natural = p.w > 0 ? p.w / 2 : maxW;
+      const w = Math.round(Math.min(maxW, maxH * ratio, big ? Math.max(natural, 280) : maxW));
+      const h = Math.round(w / ratio);
+      cells.push(v_flex().id(`chat-pic-${id}`).flex_none().gap(3).cursor_pointer()
+        .tooltip(big ? `${full}\nClick to make it small again` : `${full}\nClick to see it large`)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.big = big ? null : id; cx.notify(); })
+        .child(div().w(w).h(h).rounded(8).overflow_hidden().border_1().border_color(alpha(t.foreground, 0.12)).bg(alpha(t.foreground, 0.04))
+          .child(image(p.rel).w(w).h(h)))
+        .child(div().max_w(w).truncate().text_size(sz(10.5)).text_color(t.dim).child(baseName(full))));
+    }
+    return cells.length ? h_flex().flex_wrap().gap(10).pt(8).items_end().children(cells) : null;
   }
 
   say(t, item, face) {
     if (item.kind === "error") return this.failure(t, item);
     item.md ??= linked(item.text);
+    const shots = this.shots(t, `say-${item.n}`, item.pics, item.at);
     return h_flex().id(`chat-say-${item.n}`).w_full().flex_none().gap(10).items_start().pt(10)
       .child(div().w(24).flex_none().children(face ? [face] : []))
-      .child(div().flex_1().min_w(0).text_color(t.foreground)
-        .child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md).selectable(true).on_link_click((url, cx) => this.follow(url, cx))));
+      .child(v_flex().flex_1().min_w(0).text_color(t.foreground)
+        .child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md).selectable(true).on_link_click((url, cx) => this.follow(url, cx)))
+        // The pictures it names, where it names them.
+        .children(shots ? [shots] : []));
   }
 
   /** One tool call: its icon, what it did (dim) and to what (brighter), and a chevron. A click
    *  unfolds the whole of it where it stands (dock.js's `callParts`). */
   step(t, x) {
     const open = this.unfolded.has(x.id);
-    const failed = x.state === "failed", declined = x.state === "declined";
+    const failed = x.state === "failed", declined = x.state === "declined", stopped = x.state === "stopped";
     // Why it failed, in its first line, for the pointer (the row has room for what it did).
     const why = failed ? String(x.out ?? "").split("\n").find((l) => l.trim() && !/^Exit code \d+$/.test(l.trim())) : null;
     const row = h_flex().id(`chat-step-${x.id}`).h(ROW_H).flex_none().px(6).gap(8).items_center().rounded(6).cursor_pointer()
@@ -941,13 +1020,15 @@ export default class Chat {
         if (open) this.unfolded.delete(x.id); else this.unfolded.add(x.id);
         cx.notify();
       })
-      .child(icon(failed || declined ? "x" : x.icon, failed ? t.blocked : t.muted)
+      .child(icon(failed || declined || stopped ? "x" : x.icon, failed ? t.blocked : stopped ? t.dim : t.muted)
         .when(x.state === "out", (e) => e.loop("opacity", { from: 0.35, to: 1, period: 1200 })))
       .when(Boolean(x.verb), (e) => e.child(div().flex_none().text_color(t.muted).child(x.verb)))
       .child(div().flex_1().min_w(0).truncate().text_color(failed ? t.blocked : declined ? t.dim : alpha(t.foreground, 0.9)).child(x.arg))
       .when(!declined && x.add > 0, (e) => e.child(div().flex_none().text_color(t.ansi2).child(`+${x.add}`)))
       .when(!declined && x.del > 0, (e) => e.child(div().flex_none().text_color(t.ansi1).child(`−${x.del}`)))
       .when(declined, (e) => e.child(div().flex_none().text_color(t.dim).child("Declined")))
+      // Still out when you stopped it (or said something new): it never came back.
+      .when(stopped, (e) => e.child(div().flex_none().text_color(t.dim).child("Stopped")))
       .when(failed, (e) => e.child(div().flex_none().text_color(t.blocked).child(x.exit ? `Exit ${x.exit}` : "Failed")))
       // A call that took a while says how long.
       .when(x.ms >= SLOW, (e) => e.child(div().flex_none().text_color(t.dim).child(took(x.ms))))
@@ -982,7 +1063,7 @@ export default class Chat {
           if (open) this.unfolded.delete(key); else this.unfolded.add(key);
           cx.notify();
         })
-        .child(icon("wrench", t.muted).when(going, (e) => e.loop("opacity", { from: 0.35, to: 1, period: 1200 })))
+        .child(icon(item.list.every((x) => x.icon === item.list[0].icon) ? item.list[0].icon : "wrench", t.muted).when(going, (e) => e.loop("opacity", { from: 0.35, to: 1, period: 1200 })))
         .child(div().min_w(0).truncate().text_color(t.muted).child(sum.label))
         .when(sum.failed > 0, (e) => e.child(div().flex_none().text_color(t.blocked).child(`${sum.failed} failed`)))
         .when(sum.declined > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(`${sum.declined} declined`)))
@@ -1036,6 +1117,12 @@ export default class Chat {
     const words = (item) => { if (item.kind === "error") return this.failure(t, item); const el = this.say(t, item, said ? null : face()); said = true; return el; };
     if (open) for (const item of turn.work) rows.push(item.kind === "tools" ? this.tools(t, item) : words(item));
     for (const item of turn.final) rows.push(words(item));
+    // Pictures it wrote itself (an SVG, say) and didn't name in its words: under what it said.
+    const named = new Set(turn.body.flatMap((x) => x.pics ?? []).map((p) => baseName(p)));
+    const made = [...new Set(turn.body.flatMap((x) => (x.kind === "tools" ? x.list : []))
+      .filter((x) => x.kind === "edit" && x.state === "ok" && isPic(x.path) && !named.has(baseName(x.path))).map((x) => x.path))].slice(0, PICS_MAX);
+    const drawn = this.shots(t, `made-${turn.key}`, made, turn.body[turn.body.length - 1]?.at);
+    if (drawn) rows.push(div().id(`chat-made-${turn.key}`).w_full().flex_none().pl(34).child(drawn));
     // Stopped with Esc: said where it stopped, unless the folded line says it already.
     if (turn.stopped && !fold) {
       rows.push(h_flex().id(`chat-stopped-${turn.key}`).w_full().flex_none().pl(34).pt(8).gap(7).items_center().text_size(sz(11.5)).text_color(t.dim)
@@ -1270,6 +1357,15 @@ export default class Chat {
     const offered = reader ? [] : this.offered();
     const at = Math.min(this.at, Math.max(0, offered.length - 1));
     const first = Math.max(0, Math.min(at - CMD_ROWS + 2, offered.length - CMD_ROWS));
+    // What you said before, newest first, for Up in an empty box.
+    const asks = reader ? [] : [...new Set(items.filter((x) => x.kind === "ask" && !x.pending && x.text).map((x) => x.text).reverse())].slice(0, 50);
+    // Pictures being copied in (pics.js): drawn once they are there.
+    const coming = [...this.waiting].filter((p) => !this.awaited.has(p));
+    this.waiting.clear();
+    if (coming.length) {
+      for (const p of coming) this.awaited.add(p);
+      cx.spawn(async (cx) => { await Promise.all(coming).catch(() => {}); cx.notify(); });
+    }
 
     const pad = padOf(this.wide ?? 0);
     return h_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(sz(13))
@@ -1337,11 +1433,25 @@ export default class Chat {
           name: `/${c.name}`, text: c.text, mine: c.mine, lit: first + k === at, mark: c.tui ? "in terminal" : null, on: (cx) => this.pick(c, cx),
         })))))
         .when(this.models && !offered.length, (b) => b.child(this.switcher(t, who)))
+
         .child(h_flex().h(38).flex_none().pl(6).pr(12).gap(4).items_center().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
           .on_key_down((e, cx) => {
             if (e.key === "escape" && this.models) { this.models = false; cx.stop_propagation(); return cx.notify(); }
             // Esc in an empty box stops it, as in the terminal.
             if (e.key === "escape" && !offered.length && stoppable) { cx.stop_propagation(); return this.stop(cx); }
+            // Up in an empty box brings back what you said before, as in the terminal; on
+            // through earlier ones, and Down back toward the empty box.
+            if (!offered.length && (e.key === "up" || e.key === "down") && asks.length) {
+              const typed = this.input.value();
+              const shown = this.recall >= 0 ? asks[this.recall] : null;
+              if (typed !== "" && typed !== shown) return;
+              const next = e.key === "up" ? Math.min(this.recall + 1, asks.length - 1) : this.recall - 1;
+              if (e.key === "down" && this.recall < 0) return;
+              this.recall = next;
+              this.type(next >= 0 ? asks[next] : "", true);
+              cx.stop_propagation();
+              return cx.notify();
+            }
             if (!offered.length) return;
             if (e.key === "down") this.at = (at + 1) % offered.length;
             else if (e.key === "up") this.at = (at + offered.length - 1) % offered.length;
