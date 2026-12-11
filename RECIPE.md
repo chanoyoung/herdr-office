@@ -26,7 +26,7 @@ status bar names who has waited longest for you and counts today's tokens.
   who waits on you only (needs you, done: the status bar counts the rest), then
   26 px buttons with `workspace-chrome`'s icons: search ("Go to a desk", see below), "+" (new room),
   "⋯" (the Cast menu, plus Open as a window and Add machine…), settings (`app.settings`, an
-  `accent` dot when an update is ready) and fold (the sidebar toggle, sharing
+  `accent` dot when an update waits: staged for a restart, or there to download) and fold (the sidebar toggle, sharing
   `sidebar.width`/`sidebar.collapsed` with Herdr's). Narrow, the name goes first, then the
   chips. Below 160 px the sidebar is a rail of doors (the bar keeps only fold, none on
   macOS): one 30 × 40 wooden door per room (the shut door's picture, an
@@ -147,7 +147,7 @@ status bar names who has waited longest for you and counts today's tokens.
   divider only when it is a remote one (its branch is on the tab bar's plate); while someone needs you, a `blocked` pill "Needs you:
   review PR 42 in Lab · 3m +1" (the longest waiting, its room when not the shown one, how
   many more; between the name and the time, in `blocked` at 80 %, what it waits for your OK
-  on or asks, when its log says: "Install the image tools"; the tooltip adds each one's line); "2 done · 3 working · 1 idle" with 6 px lamps; at the right "4.8M tokens
+  on or asks, when its log says: "Install the image tools"; the tooltip adds each one's line); a chip each for "2 done", "3 working", "1 idle" with 6 px lamps; at the right "4.8M tokens
   today" and the command palette's key.
 - Rooms (and doors) are the scroll area's direct children, and the shown space's room is
   scrolled into view (`ScrollHandle.scroll_to_item`) when it, its place or the view changes.
@@ -266,7 +266,7 @@ status bar names who has waited longest for you and counts today's tokens.
   as blocked, its done as idle): that sets the room's lamp, border and whiteboard and the
   status chips.
 - **Clocks:** the mod notes once for all its copies when an agent takes on a status (done
-  and idle count as one); an agent never seen before starts from its tab's `working_since` or `changed_at`
+  and idle count as one); an agent never seen before starts from `agents()[i].since` (Herdr's clock of its reported state), or without one from its tab's `working_since` or `changed_at`
   when it's alone in the tab, else stays unknown. The desk tooltip says "Working for 12m",
   "Needs you for 5m", "Done 3m ago", "Idle for 2h".
 - **Growth:** Claude Code agents grow with tokens used (input + cache writes + output;
@@ -760,7 +760,14 @@ status bar names who has waited longest for you and counts today's tokens.
   `~/.claude/projects/<cwd with non-alphanumerics as ->/<sessionId>.jsonl` and
   `<sessionId>/subagents/*.jsonl`; sum `usage` input + cache writes + output once per message
   id across all of the session's logs (forks and resumed sub-agents copy earlier replies), scanning
-  only what was appended since the last read. Entries carry `v: 2`; an entry without it was
+  only what was appended since the last read. Only a reply's own usage counts: the user line
+  that brings a helper's result back quotes the helper's last usage (no `msg_` id), which the
+  helper's log has counted. A terminal's entry is `{ session, total, carry, first, banked }`:
+  `carry` is what its earlier sessions used in this terminal, `first` what the session had
+  used before it came here (`claude --resume` in a new tab; 0 for one born here, told by the
+  log's first timestamp against the terminal's start), `banked` what each earlier session
+  put into `carry` (going back to one takes its part out again). The character grows by
+  `carry + total`; today's tokens count `carry + total - first`. Entries carry `v: 2`; an entry without it was
   counted with cache reads and is dropped (carry and all), and `office.today` is noted anew. The newest
   reply whose `model` isn't `<synthetic>` gives the model, its effort (`perTurnEffort`, else
   the line's last `effort`) and the context (its input + cache writes + cache reads); the
@@ -786,6 +793,11 @@ status bar names who has waited longest for you and counts today's tokens.
 - `readTextFile` returns null for big files; the session logs are 10 MB and more, so read
   them with `fs.readFile(path, "utf8")`.
 - A reply is several log lines with the same message id and the same usage: count it once.
+- A `cx` handed to `render` or to an event handler is good for that call only: used after an
+  `await` it throws ("cx is no longer valid"). Whatever waits (an `hc send`, a file picker, a
+  key press and the read after it) runs in `cx.spawn(async (cx) => …)`, whose `cx` lasts.
+- PowerShell ends a single-quoted string at the curly quotes (U+2018, U+2019, U+201A, U+201B)
+  too: double those as well as `'` when a path goes into a script.
 - Claude Code doesn't always write a reply's text to the log while the turn runs (its tool
   calls do appear at once): the chat can show words late. Don't scrape the terminal for them.
 - A mod can't import another mod's files ("resolves outside the application directory"),
