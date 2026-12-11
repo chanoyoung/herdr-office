@@ -813,6 +813,9 @@ export default class Chat {
         const path = this.path;
         await this.reload(cx);
         if (this.path !== path) continue;
+        // Not read at all yet (the program failed or timed out): again soon, not at the
+        // folder's next change, which an agent at rest may never make.
+        if (!logs.has(path)) { await pause(this.failed > 3 ? 10000 : 2000); continue; }
         // The folder holds other sessions' logs and this one's helpers' (written all the
         // time while they work): only this log's own changes are worth a read. An empty
         // batch is a watch let go (`aim`, the window shown again), the folder itself "all of it".
@@ -1095,6 +1098,7 @@ export default class Chat {
     this.terminal = who.address;
     this.tab = who.tab;
     this.path = null;
+    this.failed = 0;
     this.session = null;
     this.show = PAGE;
     this.rev = -1;
@@ -1131,6 +1135,7 @@ export default class Chat {
     const path = await findLog(session, cwd);
     if (!path) return;
     this.session = session;
+    if (path !== this.path) this.failed = 0;
     this.path = path;
     this.show = PAGE;
     this.rev = -1;
@@ -1149,11 +1154,17 @@ export default class Chat {
       this.loadedAt = Date.now();
       const was = logs.has(path) ? logs.get(path).switched ?? 0 : undefined;
       let changed = false;
-      try { changed = await load(path); } catch (e) { console.log(`office: chat read failed: ${e?.message ?? e}`); return; }
+      try { changed = await load(path); } catch (e) { console.log(`office: chat read failed: ${e?.message ?? e}`); }
       // The chat turned to another agent while this was read: that log is not the one shown
       // now (its switches told of the other agent, and with no log yet this threw and ended
       // the loop that reads, leaving every chat at "Reading…").
       if (path !== this.path) return;
+      // Read or not: past a few failed tries the chat says so rather than "Reading…".
+      const failed = logs.has(path) ? 0 : (this.failed ?? 0) + 1;
+      const tries = this.failed ?? 0;
+      this.failed = failed;
+      if ((tries >= 3) !== (failed >= 3)) cx.notify();
+      if (!logs.has(path)) return;
       // A switch of model or effort (from here or typed in the terminal) is in the log now.
       const c = logs.get(path);
       if (c && was !== undefined && (c.switched ?? 0) !== was) this.switched(c, was, cx);
@@ -2148,7 +2159,7 @@ export default class Chat {
             .on_click((_e, cx) => this.earlier(cx))
             .child(this.reading ? "Reading…" : "Show earlier"))
           .when(from === 0 && Boolean(c?.cut) && !more, (e) => e.child(reader ? "Earlier messages aren't shown." : "Earlier messages are in the terminal."))
-          .when(!c, (e) => e.child(cleared ? "A new conversation: nothing said yet." : this.path ? "Reading…" : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
+          .when(!c, (e) => e.child(cleared ? "A new conversation: nothing said yet." : this.path ? (this.failed >= 3 ? "Couldn't read this session's log yet. Trying again…" : "Reading…") : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
           .when(Boolean(c) && !items.length, (e) => e.child("Nothing said yet.")))
         .children(rows)
         // What it is doing now, as the desk's tooltip says it.

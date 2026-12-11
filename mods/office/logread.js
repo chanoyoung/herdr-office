@@ -1,8 +1,7 @@
 // Reads a stretch of a session's log without the whole file (chat.js). The app's fs reads a
 // file whole, refuses one past 64 MiB and takes long well before that, and a log with
 // screenshots in it grows by megabytes a turn. So a small program of the system's reads the
-// bytes asked for and hands back whole lines only: PowerShell on Windows (elsewhere the file
-// is still read whole, see `whole`).
+// bytes asked for and hands back whole lines only: PowerShell on Windows, sh and awk elsewhere.
 //
 // A line longer than BIG (a tool result that carries a picture) is not handed back: in its
 // place comes {"officeBig":[ids]} with the tool_use ids found in it, so the calls it answers
@@ -11,6 +10,13 @@
 
 import { exec } from "herdr";
 import * as fs from "fs/promises";
+
+const windows = () => process.platform === "win32" || process.platform === "windows";
+
+/** A program's { code, stdout, stderr }, or null if it couldn't start or timed out. */
+async function run(cmd, args, timeout = 20000) {
+  try { return await exec(cmd, args, { timeout }); } catch { return null; }
+}
 
 /** Lines longer than this are left out (see above). */
 export const BIG = 200000;
@@ -75,9 +81,73 @@ function powershell(path, a, b, align, keep) {
   ].join("\n");
 }
 
-/** Elsewhere (macOS, Linux: not tried with a program of the system's yet) the file is read
- *  whole as before, and the same is worked out here; offsets are then characters, which is
- *  all the same to the caller as long as it only hands back what it was given. */
+/** sh (macOS, Linux): the same bytes, by `tail -c` and `head -c`. awk hands back each line
+ *  as its length in bytes, a tab and the line (a big one or a request's copy already
+ *  replaced), so the offsets are worked out here. First line: the file's size and `a`. */
+const SH = [
+  'f=$1; a=$2; b=$3; al=$4; keep=$5',
+  '[ -f "$f" ] || exit 2',
+  'size=$(($(wc -c < "$f")))',
+  'if [ "$a" -lt 0 ]; then a=$((size + a)); [ "$a" -lt 0 ] && a=0; [ "$a" -gt 0 ] && al=1; fi',
+  'if [ "$b" -le 0 ] || [ "$b" -gt "$size" ]; then b=$size; fi',
+  `if [ $((b - a)) -gt ${RAW} ]; then if [ "$keep" -gt 0 ]; then a=$((b - ${RAW})); al=1; else b=$((a + ${RAW})); fi; fi`,
+  'n=$((b - a)); [ "$n" -lt 0 ] && n=0',
+  'printf "%s %s %s %s\\n" "$size" "$a" "$n" "$al"',
+  'tail -c +$((a + 1)) "$f" | head -c "$n" | LC_ALL=C awk -v al="$al" -v a="$a" \'',
+  '  NR == 1 && al == 1 && a > 0 { print length($0) "\\t"; next }',
+  '  { s = $0; len = length(s)',
+  '    if (substr(s, 1, 26) == "{\\"type\\":\\"api-request-blob\\"") s = ""',
+  `    else if (len >= ${BIG}) { ids = ""; t = s`,
+  '      while (match(t, /"tool_use_id":"[^"]+"/)) { ids = ids (ids == "" ? "" : ",") substr(t, RSTART + 14, RLENGTH - 14); t = substr(t, RSTART + RLENGTH) }',
+  '      s = ids == "" ? "" : "{\\"officeBig\\":[" ids "]}" }',
+  '    print len "\\t" s }\'',
+].join("\n");
+
+/** UTF-8 bytes of a string. */
+function bytes(s) {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c < 0xdc00) { n += 4; i++; }
+    else n += 3;
+  }
+  return n;
+}
+
+async function shell(path, a, b, align, keep) {
+  const r = await run("sh", ["-c", SH, "sh", path, String(a), String(b), align ? "1" : "0", String(keep)]);
+  if (!r || r.code !== 0) return null;
+  const rows = r.stdout.split("\n");
+  const [size, from, n, al] = (rows.shift() ?? "").trim().split(" ").map(Number);
+  if (![size, from, n].every(Number.isFinite)) return null;
+  align = al === 1;
+  // The last row is what followed the last newline (nothing), or a line cut off at `n`.
+  rows.pop();
+  const lines = [], at = [];
+  let i = 0, chars = 0, first = true;
+  for (const row of rows) {
+    const tab = row.indexOf("\t");
+    if (tab < 0) break;
+    const s = row.slice(tab + 1);
+    // Its length: awk's for a line it replaced (or a partial first one), else counted here.
+    const len = s && !s.startsWith('{"officeBig"') ? bytes(s) : Number(row.slice(0, tab)) || 0;
+    if (i + len + 1 > n) break;
+    if (s && !(first && align && from > 0)) { lines.push(s); at.push(from + i); chars += s.length; }
+    first = false;
+    i += len + 1;
+    if (keep <= 0 && chars > OUT) break;
+  }
+  const end = from + i;
+  let k = 0;
+  if (keep > 0) { let sum = 0; k = lines.length; while (k > 0 && sum < keep) { k--; sum += lines[k].length; } }
+  const start = keep > 0 ? (k < lines.length ? at[k] : end) : (align && lines.length ? at[0] : from);
+  return { size, start, end, text: lines.slice(k).map((l) => `${l}\n`).join("") };
+}
+
+/** The file read whole, and the same worked out here: for small files. Offsets are then
+ *  characters, which is all the same to the caller as long as it only hands back what it was given. */
 async function whole(path, a, b, align, keep) {
   let text;
   try { text = await fs.readFile(path, "utf8"); } catch { return null; }
@@ -114,12 +184,9 @@ async function whole(path, a, b, align, keep) {
  *  Resolves with { size, start, end (the bytes the lines span), text } or null. A last line
  *  the program is still writing is left for the next read. */
 export async function readLines(path, from, to = 0, { align = false, keep = 0 } = {}) {
-  const windows = process.platform === "win32" || process.platform === "windows";
-  if (!windows) return whole(path, from, to, align, keep);
-  let r;
-  try { r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", powershell(path, from, to, align, keep)], { timeout: 20000 }); }
-  catch { return null; }
-  if (r.code !== 0) return null;
+  if (!windows()) return shell(path, from, to, align, keep);
+  const r = await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", powershell(path, from, to, align, keep)]);
+  if (!r || r.code !== 0) return null;
   const cut = r.stdout.indexOf("\n");
   if (cut < 0) return null;
   const [size, start, end] = r.stdout.slice(0, cut).trim().split(" ").map(Number);
@@ -133,21 +200,17 @@ export async function readLines(path, from, to = 0, { align = false, keep = 0 } 
 export const readWhole = (path, from, to = 0, { align = false, keep = 0 } = {}) => whole(path, from, to, align, keep);
 
 /** Whether `sizes` can tell here: where it can, null from it is a failed try, not "unknown". */
-export const sizable = () => process.platform === "win32" || process.platform === "windows";
+export const sizable = () => true;
 
-/** The sizes of a folder's .jsonl files (name → bytes), or null where they can't be told
- *  (not Windows yet, no such folder). */
+/** The sizes of a folder's .jsonl files (name → bytes), or null (no such folder, the program failed). */
 export async function sizes(dir) {
-  const windows = process.platform === "win32" || process.platform === "windows";
-  if (!windows) return null;
-  const script = [
-    "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
-    `Get-ChildItem -LiteralPath ${quote(dir)} -Filter *.jsonl -File -ErrorAction Stop | ForEach-Object { [Console]::Out.Write([string]$_.Length + ' ' + $_.Name + "\`n") }`,
-  ].join("\n");
-  let r;
-  try { r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 20000 }); }
-  catch { return null; }
-  if (r.code !== 0) return null;
+  const r = windows()
+    ? await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", [
+      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
+      `Get-ChildItem -LiteralPath ${quote(dir)} -Filter *.jsonl -File -ErrorAction Stop | ForEach-Object { [Console]::Out.Write([string]$_.Length + ' ' + $_.Name + "\`n") }`,
+    ].join("\n")])
+    : await run("sh", ["-c", '[ -d "$1" ] || exit 2; for f in "$1"/*.jsonl; do [ -f "$f" ] && printf "%s %s\\n" "$(($(wc -c < "$f")))" "${f##*/}"; done; exit 0', "sh", dir]);
+  if (!r || r.code !== 0) return null;
   const out = new Map();
   for (const line of r.stdout.split("\n")) {
     const cut = line.indexOf(" ");
@@ -158,15 +221,12 @@ export async function sizes(dir) {
 
 /** The name of the .jsonl last written in a folder, or null (none, no such folder). */
 export async function newest(dir) {
-  let r;
-  try {
-    r = sizable()
-      ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", [
-        "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
-        `Get-ChildItem -LiteralPath ${quote(dir)} -Filter *.jsonl -File -ErrorAction Stop | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { [Console]::Out.Write($_.Name) }`,
-      ].join("\n")], { timeout: 20000 })
-      : await exec("sh", ["-c", 'ls -t -- "$1"/*.jsonl 2>/dev/null | head -n 1', "sh", dir], { timeout: 10000 });
-  } catch { return null; }
-  if (r.code !== 0) return null;
+  const r = windows()
+    ? await run("powershell", ["-NoProfile", "-NonInteractive", "-Command", [
+      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
+      `Get-ChildItem -LiteralPath ${quote(dir)} -Filter *.jsonl -File -ErrorAction Stop | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { [Console]::Out.Write($_.Name) }`,
+    ].join("\n")])
+    : await run("sh", ["-c", 'ls -t -- "$1"/*.jsonl 2>/dev/null | head -n 1', "sh", dir], 10000);
+  if (!r || r.code !== 0) return null;
   return r.stdout.trim().split(/\r?\n/)[0]?.split(/[\\/]/).pop() || null;
 }

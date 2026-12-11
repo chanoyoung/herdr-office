@@ -581,10 +581,15 @@ status bar names who has waited longest for you and counts today's tokens.
   characters of those lines, with the byte offset they start at. First open: the last
   24 MB with `keep`; after that from the byte the last read ended at (about 0.4 s a read,
   so reloads are 1.5 s apart at least); "Show earlier": the 24 MB before `start`, with
-  `keep`. Elsewhere than Windows the file is still read whole and the same is worked out
-  in JS (a system-program reader for macOS and Linux is not written yet).
+  `keep`. Elsewhere `exec("sh", ["-c", script, "sh", path, from, to, align, keep])` does the
+  same with `wc -c`, `tail -c +N | head -c M` and `LC_ALL=C awk`, which prints each line as
+  its length in bytes, a tab and the line (big and blob lines already replaced); the byte
+  offsets are added up in JS (UTF-8 length of the lines kept, awk's for the replaced ones).
+  A first read that fails is tried again every 2 s (10 s after three), not at the folder's
+  next change, which a resting agent may never make; after three the chat says "Couldn't
+  read this session's log yet. Trying again…" instead of "Reading…".
   The token meter reads the same way: one `sizes(dir)` listing (PowerShell
-  `Get-ChildItem`, name → bytes) for the log's folder and one for `subagents/`; a log of
+  `Get-ChildItem`, elsewhere `wc -c` in a loop; name → bytes) for the log's folder and one for `subagents/`; a log of
   8 MB or more goes through `readLines`, a shorter one is read whole (`readWhole`: a
   session can have hundreds of helpers' logs, and a program each is slow), and one whose
   size is as at the last read is not read at all. Each agent's entry is written as soon
@@ -799,7 +804,10 @@ status bar names who has waited longest for you and counts today's tokens.
   log's first timestamp against the terminal's start), `banked` what each earlier session
   put into `carry` (going back to one takes its part out again). The character grows by
   `carry + total`; today's tokens count `carry + total - first`. Entries carry `v: 2`; an entry without it was
-  counted with cache reads and is dropped (carry and all), and `office.today` is noted anew. The newest
+  counted with cache reads and is dropped (carry and all), and `office.today` is noted anew.
+  An entry speaks for a terminal only while the program it was counted for runs there
+  (`entry`: a Codex one for Codex, any other for Claude Code), so another agent started in a
+  terminal that once ran Claude Code shows no old model, tokens or chat. The newest
   reply whose `model` isn't `<synthetic>` gives the model, its effort (`perTurnEffort`, else
   the line's last `effort`) and the context (its input + cache writes + cache reads); the
   limit is `autoCompactWindow` from `~/.claude/settings.json`, then the session folder's
