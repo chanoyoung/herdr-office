@@ -116,7 +116,8 @@ glance who is busy, who is waiting for you and who is done.
   Sending from the chat first clears the terminal's own message box, so a half-typed
   message there neither holds the send back nor goes out glued to it (Ctrl+Y in the
   terminal brings it back). A request you cancelled with Esc before it was answered leaves
-  the chat, as it leaves the terminal.
+  the chat, as it leaves the terminal. What you were typing stays with the agent it was
+  for when you go to another, and is back in the box when you return.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
   in that room's folder, newest first, each by the first thing you asked. Enter takes one
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.
