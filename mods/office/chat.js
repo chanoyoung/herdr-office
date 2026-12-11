@@ -1746,10 +1746,11 @@ export default class Chat {
     this.slide.set_value(i);
   }
 
-  /** The model panel was opened: the models' names
+  /** The model panel was opened (not `opened`: that is the map of unfolded turns, and a field
+   *  of a method's name hides it; the chip's click threw and the panel never opened): the models' names
    *  are read from Claude Code's picker if they never were (opened and shut again, once a
    *  run, only while the agent rests: the picker is drawn in its terminal). */
-  opened(who, cx) {
+  learn(who, cx) {
     this.sliding = null;
     if (learned || modelRows().length || this.picking || this.sending || !who || who.status === "working" || who.status === "blocked") return;
     learned = true;
@@ -2221,7 +2222,7 @@ export default class Chat {
             .tooltip(`${MODES[this.mode].text}\nClick for the next mode (Shift+Tab in the terminal)`)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.cycle(cx); }).child(MODES[this.mode].name)))
-          .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { if (Date.now() - (this.shutAt ?? 0) > 400) { this.models = !this.models; if (this.models) this.opened(who, cx); } cx.notify(); }))
+          .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { if (Date.now() - (this.shutAt ?? 0) > 400) { this.models = !this.models; if (this.models) this.learn(who, cx); } cx.notify(); }))
           .child(stoppable
             ? h_flex().id("chat-stop").flex_none().px(8).py(3).gap(6).items_center().rounded(6).text_size(sz(11.5)).font_medium()
               .text_color(stopping ? t.dim : t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
