@@ -13,7 +13,7 @@
 // folder changes (watchFolder), at most every 1.5 s, and only while the window shows.
 
 import { div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, ScrollHandle, TextView } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, ScrollHandle, TextView, Slider, SliderState, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName, hush } from "./data.js";
@@ -22,12 +22,12 @@ import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts, diffStat, changesOf } from "./dock.js";
 import { pic, isPic } from "./pics.js";
 import { readLines } from "./logread.js";
-import { dialogOf } from "./dialog.js";
+import { dialogOf, pickerOf } from "./dialog.js";
 import { sz, chatBody, stepChatText, CHAT_SIZES } from "./options.js";
 import { hasFilePanel, showFile } from "./file.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
-import { alpha } from "./art.js";
+import { alpha, mix } from "./art.js";
 import { lamp } from "./tabs.js";
 import Pane from "./pane.js";
 
@@ -714,6 +714,26 @@ const EFFORT_ABOUT = {
   max: { text: "Deepest reasoning. Uses many tokens and can overthink: for the hardest tasks.", session: true },
 };
 
+/** How far apart the effort track's stops are, edge to edge (the widest word fits). */
+const STOP_W = 52;
+
+// What Claude Code's picker called each model when it was last read ("Opus 5.5", and what it
+// is for), kept across runs: the aliases move to new versions with Claude Code.
+let pickerRows = null;
+function remember(p) {
+  const rows = p.rows.filter((r) => r.id).map((r) => ({ id: r.id, label: r.label, about: r.about, runs: r.runs }));
+  if (!rows.length) return;
+  pickerRows = rows;
+  try { localStorage.setItem("models", JSON.stringify({ at: Date.now(), rows })); } catch { /* known for this run all the same */ }
+}
+function modelRows() {
+  if (pickerRows) return pickerRows;
+  try { pickerRows = JSON.parse(localStorage.getItem("models") ?? "null")?.rows ?? []; } catch { pickerRows = []; }
+  return pickerRows;
+}
+/** Whether the picker was opened only to read its names in this run (once is enough). */
+let learned = false;
+
 export default class Chat {
   init(p, cx) {
     this.p = props() ?? p ?? {};
@@ -767,6 +787,23 @@ export default class Chat {
       // Several lines: Enter sends, Shift+Enter starts a new one; the box grows to eight rows.
       this.input = TextareaState.new({ placeholder: "Message the agent, / for commands", rows: 1 });
       this.input.set_auto_grow(1, 8);
+      // The effort track's thumb (`effortTrack`): a drag writes here; what is under it shows
+      // as it moves, and the level is switched when it is let go.
+      this.slide = SliderState.new({ min: 0, max: EFFORTS.length - 1, step: 1, value: 1 });
+      // (`put` moves it too, to the level in use: that is not a drag.)
+      this.slide.on("change", (v, cx) => {
+        const i = Math.round(Number(v));
+        const put = this.slideSet === i;
+        this.slideSet = null;
+        if (!put && i !== this.sliding) { this.sliding = i; cx.notify(); }
+      });
+      this.slide.on("release", (v, cx) => {
+        const x = EFFORTS[Math.round(Number(v))];
+        this.sliding = null;
+        const who = this.who();
+        if (x && x !== (this.chosen(who).effort ?? who?.effort ?? null)) this.choose({ effort: x }, who, cx);
+        else cx.notify();
+      });
       this.input.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx); });
       // A "/" typed first opens the command list: what is typed picks from it.
       // (Emptied by hand, the box forgets which earlier message it had brought back.)
@@ -1222,6 +1259,8 @@ export default class Chat {
       // minute while a person's half-typed words are in it ("Sending…" and nothing sent).
       // Sending from here says this is what you mean. Ctrl+Y in the terminal brings back what
       // was cleared.
+      // (Not into Claude Code's picker, while a switch is being made in it.)
+      if (this.picking) { try { await this.picking; } catch { /* sent all the same */ } }
       try { await hc(["keys", terminal, ...EMPTY_BOX]); } catch { /* the send says what went wrong */ }
       try {
         // "--": words that start with a dash are not one of hc's options.
@@ -1629,33 +1668,171 @@ export default class Chat {
         .when(Boolean(r.mark), (e) => e.child(div().flex_none().text_color(t.dim).child(r.mark)))));
   }
 
-  /** The model chip's panel: the models, then how hard it thinks as one track of five. */
-  switcher(t, who) {
+  /** The model chip's panel: the models by what Claude Code calls them now, then how hard it
+   *  thinks as a track to drag along. */
+  switcher(t, who, cx) {
     const chose = this.chosen(who);
     const model = chose.model ?? modelName(who?.model).toLowerCase();
     const effort = chose.effort ?? who?.effort ?? null;
     // Sent while it works, a switch waits in Claude Code's queue for the turn to end.
     const later = who?.status === "working";
-    const label = (text, note = null) => h_flex().flex_none().mx(4).px(8).pt(4).pb(2).gap(8).text_size(sz(10.5)).text_color(t.dim)
-      .child(div().flex_1().child(text)).when(Boolean(note), (e) => e.child(div().flex_none().text_color(t.working).child(note)));
-    const about = EFFORT_ABOUT[effort] ?? null;
+    const label = (text, note = null, plain = false) => h_flex().flex_none().mx(4).px(8).pt(4).pb(2).gap(8).text_size(sz(10.5)).text_color(t.dim)
+      .child(div().flex_1().child(text)).when(Boolean(note), (e) => e.child(div().flex_none().text_color(plain ? t.muted : t.working).child(note)));
+    // The level under the thumb while it is dragged, else the one in use.
+    const shown = this.sliding != null ? EFFORTS[this.sliding] : effort;
+    const about = EFFORT_ABOUT[shown] ?? null;
+    // The aliases move with Claude Code: its picker's names when it was last read, else the
+    // newest of each family that a session here has used.
+    const rows = modelRows();
+    const seen = Object.values(shared(TOKENS) ?? {}).map((e) => modelName(e?.model)).filter(Boolean);
+    const named = (m) => {
+      const row = rows.find((r) => r.id === m.id);
+      if (m.id === "default") return { name: m.name, text: row?.runs ? `Now ${row.runs}` : m.text ?? "" };
+      const used = seen.filter((n) => n.toLowerCase().startsWith(`${m.id} `)).sort().pop();
+      return { name: row?.label ?? used ?? m.name, text: row?.about ?? m.text ?? "" };
+    };
     return this.panel(t, "chat-models", [
-      ...MODELS.map((m) => ({ name: m.name, text: m.text ?? "", lit: model.startsWith(m.id), mark: model.startsWith(m.id) ? (chose.model === m.id ? "picked" : "current") : null, on: (cx) => this.choose({ model: m.id }, who, cx) })),
+      ...MODELS.map((m) => ({ ...named(m), lit: model.startsWith(m.id), mark: model.startsWith(m.id) ? (chose.model === m.id ? "picked" : "current") : null, on: (cx) => this.choose({ model: m.id }, who, cx) })),
       { name: "More…", text: "Claude Code's own list", mark: "in terminal", on: (cx) => this.post("/model", cx) },
     ], label("Model", later ? "After this turn" : null)).w_full().max_w(360).self_end()
       .child(div().h(1).flex_none().mx(12).my(4).bg(t.border))
-      .child(label("Effort"))
-      .child(h_flex().flex_none().mx(12).mt(2).p(2).gap(2).rounded(8).bg(alpha(t.foreground, 0.06))
-        .children(EFFORTS.map((x) => div().id(`chat-effort-${x}`).flex_1().min_w(0).h(24).flex().items_center().justify_center().rounded(6).cursor_pointer()
-          .text_color(effort === x ? t.foreground : t.muted)
-          .tooltip(EFFORT_ABOUT[x].text)
-          .when(effort === x, (e) => e.bg(t.background).font_medium())
-          .when(effort !== x, (e) => e.hover((s) => s.bg(t.hover).text_color(t.foreground)))
-          .on_click((_e, cx) => { cx.stop_propagation(); if (effort !== x) this.choose({ effort: x }, who, cx); }).child(x))))
-      // What the level in use does, and how long Claude Code keeps it.
+      .child(label("Effort", shown ? `${shown[0].toUpperCase()}${shown.slice(1)}` : null, true))
+      .child(this.effortTrack(t, effort, cx))
+      // What the level does, and how long it is kept: the picker sets it for this session;
+      // sent as a command (while it works), Claude Code also keeps it for new ones, but max.
       .child(v_flex().flex_none().mx(12).pt(6).pb(4).gap(1).text_size(sz(10.5))
         .child(div().text_color(t.muted).child(about ? about.text : "Not known yet: it shows once the model has replied."))
-        .when(Boolean(about), (e) => e.child(div().text_color(t.dim).child(about.session ? "For this session only." : "Also kept as the default for new sessions."))));
+        .when(Boolean(about), (e) => e.child(div().text_color(t.dim).child(later && !about.session ? "Also kept as the default for new sessions." : "For this session."))));
+  }
+
+  /** How hard it thinks, as a track to drag along (or click): five stops, the level in words
+   *  under them. The thumb is the slider's own state, which a drag writes; `sliding` is the
+   *  stop under it while it is held, so the words follow before anything is sent. */
+  effortTrack(t, effort, cx) {
+    const at = this.sliding ?? EFFORTS.indexOf(effort);
+    // Let go of, the thumb stands at the level in use (after a switch made elsewhere, or
+    // one that didn't go through). From a timer: moving it asks for a redraw.
+    const stands = this.slide ? Math.round(Number(this.slide.value())) : -1;
+    if (this.slide && this.sliding == null && at >= 0 && stands !== at && this.slideTo !== at) {
+      this.slideTo = at;
+      cx.timer.after(1, (cx) => { this.slideTo = null; if (this.sliding == null) { this.put(at); cx.notify(); } });
+    }
+    const dot = (i) => div().size(6).flex_none().rounded_full().bg(at >= 0 && i <= at ? t.accent : mix(t.background, t.foreground, 0.28));
+    const track = this.slide
+      ? Slider.new(this.slide).child(SliderTrack.new(this.slide).flex().items_center().h(22).w_full().cursor_pointer().child(
+        SliderIndicator.new(this.slide).relative().w_full().h(4).rounded(2).bg(alpha(t.foreground, 0.12))
+          .range_style((fill) => fill.rounded(2).bg(t.accent))
+          .child(SliderThumb.new(this.slide).id("chat-effort-thumb").size(16).rounded(8).ml(-8).bg(t.foreground).border(2).border_color(t.accent).shadow_sm())))
+      : div().h(22);
+    return v_flex().id("chat-effort").flex_none().mx(12).mt(2)
+      // The stops are STOP_W apart from edge to edge, as the words under them are, so the
+      // track runs between the middles of the first and the last.
+      .child(div().relative().h(22).mx(STOP_W / 2)
+        .child(h_flex().absolute().left(-3).right(-3).top(8).h(6).justify_between().children(EFFORTS.map((_x, i) => dot(i))))
+        .child(div().absolute().left(0).right(0).top(0).h(22).child(track)))
+      .child(h_flex().justify_between().children(EFFORTS.map((x, i) => div().id(`chat-effort-${x}`).w(STOP_W).flex_none().h(18).flex().items_center().justify_center()
+        .text_size(sz(10.5)).text_color(i === at ? t.foreground : t.dim).cursor_pointer()
+        .when(i === at, (e) => e.font_medium())
+        .when(i !== at, (e) => e.hover((s) => s.text_color(t.foreground)))
+        .tooltip(EFFORT_ABOUT[x].text)
+        .on_click((_e, cx) => { cx.stop_propagation(); this.put(i); if (effort !== x) this.choose({ effort: x }, this.who(), cx); })
+        .child(x))));
+  }
+
+  /** Moves the effort track's thumb to a stop (not a drag: `slideSet` tells its change apart). */
+  put(i) {
+    if (!this.slide || Math.round(Number(this.slide.value())) === i) return;
+    this.slideSet = i;
+    this.slide.set_value(i);
+  }
+
+  /** The model panel was opened: the models' names
+   *  are read from Claude Code's picker if they never were (opened and shut again, once a
+   *  run, only while the agent rests: the picker is drawn in its terminal). */
+  opened(who, cx) {
+    this.sliding = null;
+    if (learned || modelRows().length || this.picking || this.sending || !who || who.status === "working" || who.status === "blocked") return;
+    learned = true;
+    const terminal = who.address;
+    const picking = this.picking = new Promise((done) => cx.spawn(async (cx) => {
+      let open = false;
+      try {
+        if ((await hc(["keys", terminal, "alt+p"])).code === 0) {
+          open = true;
+          for (let i = 0; i < 6; i++) {
+            await new Promise((r) => cx.timer.after(i ? 180 : 120, r));
+            const r = await hc(["read", terminal]);
+            const p = r.code === 0 ? pickerOf(r.stdout) : null;
+            if (p) { remember(p); break; }
+          }
+        }
+      } catch { /* the names stay as the logs tell them */ } finally {
+        if (open) { try { await hc(["keys", terminal, "esc"]); } catch { /* shut by hand, if it is still up */ } }
+        if (this.picking === picking) this.picking = null;
+        done(false);
+        cx.notify();
+      }
+    }));
+  }
+
+  /** Switches model or effort through Claude Code's own picker (Alt+P), for this session:
+   *  no prompt is sent, so no turn ends and Herdr announces nothing ("/effort high" ends as a
+   *  turn: a "done" sound and notification for a switch). Resolves to whether it was done;
+   *  false leaves the terminal as it was (the picker shut again), for the command to be sent
+   *  instead. The picker is read before every step: its rows and keys are Claude Code's. */
+  async quiet(terminal, k, value, cx) {
+    const pause = (ms) => new Promise((r) => cx.timer.after(ms, r));
+    const keys = (...list) => hc(["keys", terminal, ...list]);
+    const read = async () => { const r = await hc(["read", terminal]); return r.code === 0 ? pickerOf(r.stdout) : null; };
+    // Read until the picker says what is wanted of it (it draws a moment after the keys).
+    const until = async (fits, tries = 6) => {
+      let p = null;
+      for (let i = 0; i < tries; i++) {
+        await pause(i ? 180 : 120);
+        p = await read();
+        if (p && fits(p)) return p;
+      }
+      return fits(p) ? p : null;
+    };
+    let open = false;
+    try {
+      if ((await keys("alt+p")).code !== 0) return false;
+      open = true;
+      let p = await until((x) => x.cursor >= 0);
+      if (!p?.session) return false;
+      remember(p);
+      if (k === "model") {
+        const to = p.rows.findIndex((r) => r.id === value);
+        if (to < 0) return false;
+        if (to !== p.cursor) {
+          await keys(...Array(Math.abs(to - p.cursor)).fill(to > p.cursor ? "down" : "up"));
+          p = await until((x) => x.cursor === to);
+          if (!p) return false;
+        }
+      } else {
+        const from = EFFORTS.indexOf(p.effort), to = EFFORTS.indexOf(value);
+        if (from < 0 || to < 0) return false;
+        if (from !== to) {
+          await keys(...Array(Math.abs(to - from)).fill(to > from ? "right" : "left"));
+          // A model without that level stops short of it: not switched.
+          p = await until((x) => x.effort === value);
+          if (!p) return false;
+        }
+      }
+      const row = p.rows[p.cursor];
+      if ((await keys("s")).code !== 0) return false;
+      // Shut again: switched. Still up, something else happened: put away, and not counted.
+      for (let i = 0; i < 6 && open; i++) { await pause(150); open = Boolean(await read()); }
+      if (open) return false;
+      // The picker writes nothing to the log: the meter is told, so the pane's head and the
+      // chip say it now and the next count doesn't put the old value back.
+      const who = snapshot(meter()).people.find((x) => x.address === terminal);
+      const what = k === "model" ? (row?.model ? { model: row.model, ...(p.effort ? { effort: p.effort } : {}) } : null) : { effort: value };
+      if (who && what) meter().set(who, what);
+      return true;
+    } catch { return false; } finally {
+      if (open) { try { await keys("esc"); } catch { /* nothing more to do from here */ } }
+    }
   }
 
   /** What was picked here and the log doesn't say yet. A pick holds while the meter still says
@@ -1685,7 +1862,8 @@ export default class Chat {
     const shown = this.chosen(who)[k] ?? null;
     const before = [...(shown ? kept[k].before : []), who?.[k] ?? null, ...(shown ? [shown] : [])];
     this.chose = { ...kept, terminal, at: Date.now(), [k]: { value, before } };
-    this.models = false;
+    // (A model picked puts the panel away; the effort's track stays to be moved again.)
+    if (k === "model") this.models = false;
     cx.notify();
     const first = this.switching ?? Promise.resolve();
     // In a task: the click's `cx` is no good once the switch before this one has been waited for.
@@ -1693,13 +1871,30 @@ export default class Chat {
       try {
         await first;
         if (terminal !== this.terminal) return;
-        // Claude Code answers a switch made while it rests as a finished turn: no "done" for it
-        // (waiting on a dialog, nothing is sent, so there is nothing to hush).
+        // Resting, the switch is made in Claude Code's own picker (`quiet`): no prompt, so no
+        // turn ends and Herdr has nothing to announce.
+        let ok = false;
         const status = this.who()?.status ?? null;
-        if (status !== "working" && status !== "blocked") hush(terminal, status, this.who()?.turn ?? null);
-        const ok = await this.post(`/${k} ${value}`, cx, true);
-        // Not sent: the chip goes back to what is in use.
-        if (!ok && this.chose?.[k]?.value === value) { delete this.chose[k]; cx.notify(); }
+        if (status !== "working" && status !== "blocked") {
+          const picking = this.picking = this.quiet(terminal, k, value, cx);
+          ok = await picking;
+          if (this.picking === picking) this.picking = null;
+          if (ok) cx.notify();
+        }
+        // Working (the command waits in its queue for the turn's end), or the picker was not
+        // as expected: the command. Claude Code ends that as a turn when it rests: its "done"
+        // is hushed (waiting on a dialog, nothing is sent, so there is nothing to hush).
+        if (!ok) {
+          const now = this.who()?.status ?? null;
+          if (now !== "working" && now !== "blocked") hush(terminal, now, this.who()?.turn ?? null);
+          ok = await this.post(`/${k} ${value}`, cx, true);
+        }
+        // Not switched: the chip and the thumb go back to what is in use.
+        if (!ok && this.chose?.[k]?.value === value) {
+          delete this.chose[k];
+          this.sliding = null;
+          cx.notify();
+        }
       } catch { /* the next switch goes all the same */ } finally { done(); }
     }));
   }
@@ -1993,7 +2188,7 @@ export default class Chat {
         // The switch floats over the chat above the chip: in the flow it took a whole band of the chat away.
         .when(this.models && !offered.length, (b) => b.child(div().relative().h(0).w_full().flex_none()
           // A press anywhere else puts it away (on the chip too, whose click would open it again: `shutAt`).
-          .child(div().absolute().right(0).bottom(0).w(360).max_w_full().child(this.switcher(t, who).shadow_md()
+          .child(div().absolute().right(0).bottom(0).w(360).max_w_full().child(this.switcher(t, who, cx).shadow_md()
             .on_mouse_down_out((_e, cx) => { this.models = false; this.shutAt = Date.now(); cx.notify(); })))))
 
         .child(h_flex().min_h(38).flex_none().pl(6).pr(12).py(6).gap(4).items_end().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
@@ -2026,7 +2221,7 @@ export default class Chat {
             .tooltip(`${MODES[this.mode].text}\nClick for the next mode (Shift+Tab in the terminal)`)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.cycle(cx); }).child(MODES[this.mode].name)))
-          .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { if (Date.now() - (this.shutAt ?? 0) > 400) this.models = !this.models; cx.notify(); }))
+          .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { if (Date.now() - (this.shutAt ?? 0) > 400) { this.models = !this.models; if (this.models) this.opened(who, cx); } cx.notify(); }))
           .child(stoppable
             ? h_flex().id("chat-stop").flex_none().px(8).py(3).gap(6).items_center().rounded(6).text_size(sz(11.5)).font_medium()
               .text_color(stopping ? t.dim : t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))
