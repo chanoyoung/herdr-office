@@ -113,7 +113,7 @@ status bar names who has waited longest for you and counts today's tokens.
     its name tag in `#fff3c4`. A red border breathes around the room while someone needs you.
   - Their desks stay in their rooms, empty: the chair holds a yellow "BRB" note, the
     laptop is left open, the plaque and gauge stay, no bubble; the tooltip adds
-    "Waiting in the boss's office". A click still goes to the agent.
+    "Waiting in the boss's office". A click still goes to the agent. Under the Waiting filter they sit at their desks as well (rooms of nothing but "BRB" chairs said nothing).
 - Under the header, a line per remote machine whose rooms can't show: "gpu-box needs a
   login: hc machine login gpu-box" (`blocked`, with a Copy button; from `hc machine ls
   --json`, asked by the 30 s timer: one module-level list with the time it was read, so
@@ -303,7 +303,7 @@ status bar names who has waited longest for you and counts today's tokens.
   worktree's work up in this room (`takeUp(space, folder)` in `sessions.js`; the user asked
   for the worktree's session, not one more room): `pane.focus` on a pane of the room
   already in that folder, else `tab.new { space, folder, argv: ["claude", "--resume",
-  <the folder's newest past session>] }` (or `pane.focus` if that session sits at a desk),
+  <the folder's newest past session>] }` (or `pane.focus` if that session sits at a desk; a worktree's sessions go into Claude Code's history under the main checkout's `project`, so they are told by their log lying in the folder's own place under `projects/`, and with none in the history the log last written there is taken),
   else `argv: ["claude"]`; on another machine a plain `tab.new { space, folder }`. With a chest in the room the props skip the cabinet.
   (It began as a strip of door chips under the floor; the user asked for furniture.)
 - Chat (`chat.js`): the layout's work area is a stack `main-body` of the tab block
@@ -324,7 +324,7 @@ status bar names who has waited longest for you and counts today's tokens.
   the last length; it reads again when `watchFolder` on the log's folder fires, at most
   once a second and only while the window shows. User lines (not meta, not a compaction
   summary, not starting with `<`) are bubbles on the right with their time (past 10 lines
-  or 600 characters cut, with "Show all"), assistant text blocks are `TextView.markdown`
+  or 600 characters cut, with "Show all"), assistant text blocks are `TextView.markdown` (drawn up to 6000 characters, the rest behind "Show all (N more characters)"; texts are kept whole up to 200k, so "Copy" and "Edit" give all of it)
   beside the agent's face (first of a turn only), tool calls one dim line each by
   `doingOf` (✕ in `blocked` for a failed result). The items are drawn as turns (a request
   and all until the next; the layout follows Synara's transcript): a turn's `work` is
@@ -482,7 +482,7 @@ status bar names who has waited longest for you and counts today's tokens.
   an idle agent only when its status or turn moves. A switch made while the agent rests
   ends like a turn and Herdr notifies "done": the chat hushes that terminal for 20 s
   (`hush` in `data.js`, shared `office.hush`, also when sending one) and `toast.js` closes a
-  notification for a hushed agent at once (not an error or warning). A "done" it takes on in those 20 s is no work to see: `snapshot` (`unhush`) reports it as the status it had before the switch (`was`, out of the boss's line, the chips and the status bar) until it leaves done (`held` keeps that past the 20 s). The meter reads it in a command's own line (not a
+  notification for a hushed agent at once (not an error or warning). A "done" it takes on in those 20 s is no work to see: `snapshot` (`unhush`) reports it as the status it had before the switch (`was`, out of the boss's line, the chips and the status bar) until it leaves done (`held` keeps that past the 20 s). A hush carries `upto`, the turn count its switches account for (Claude Code ends each switch as a turn: the terminal's `turn` goes up by one), so a "done" with a higher count is a turn you asked for and is news. The meter reads it in a command's own line (not a
   `tool_result`, which can quote the same words, nor an `api-request-blob`), the last
   "Set effort level to …" and "Set model to `Opus 5.5`" (as `claude-opus-5-5`) in a
   `<local-command-stdout>` give the effort and model before any reply does (one line can hold
