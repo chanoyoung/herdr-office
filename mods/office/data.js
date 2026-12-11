@@ -58,9 +58,11 @@ export function snapshot(meter = null) {
       ...a,
       turn: term.get(a.address)?.turn ?? 0,
       created: term.get(a.address)?.created_ms ?? 0,
-      // A tab's clocks are a fair guess for its only agent; with several they would mislead.
-      since: a.status === "working" && alone ? tab?.working_since ?? null : null,
-      changed: alone ? tab?.changed_at ?? null : null,
+      // Herdr's own clock of the agent's reported state (looking at a done agent leaves it
+      // alone; an older core gives none for a remote agent). Without it a tab's clocks are a
+      // fair guess for its only agent; with several they would mislead.
+      since: a.status === "working" ? a.since ?? (alone ? tab?.working_since ?? null : null) : null,
+      changed: a.since ?? (alone ? tab?.changed_at ?? null : null),
       interns: [],
     };
   });
