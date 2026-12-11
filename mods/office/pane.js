@@ -253,17 +253,16 @@ export default class Pane {
       .child(h_flex().flex_1().min_w(0).h_full().gap(8).items_center().overflow_hidden()
         .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
         .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where)))
+      // The buttons are always there, over the chat too (the same pane, seen as a chat), and
+      // come before "Chat", which stays at the right end: shown on hover after it, they pushed
+      // it left just as the pointer went for it. The terminal's address only on hover, and not
+      // over the chat (no redraw of it on hover): hc's and the session's ids are rarely wanted.
+      .when(this.hovered && !chat, (el) => el.children([this.ident(t, p, who)].filter(Boolean)))
+      .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
+      .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
+      .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
+      .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane }))
       .when(flips, (el) => el.child(this.flip(t, pane, "Chat", "Read this agent as a chat\nStays on for every agent you go to", () => openChat(who))))
-      .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal\nAgents show as terminals again", () => closeChat())))
-      // The terminal's address only with the buttons: hc's and the session's ids are rarely wanted.
-      // Their room is kept while they are hidden: shown on hover, they pushed "Chat" left just
-      // as the pointer went for it.
-      .when(!chat, (el) => el.child(h_flex().flex_none().gap(8).items_center()
-        .when(!this.hovered, (e) => e.invisible())
-        .children([this.ident(t, p, who)].filter(Boolean))
-        .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
-        .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
-        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
-        .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane }))));
+      .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal\nAgents show as terminals again", () => closeChat())));
   }
 }

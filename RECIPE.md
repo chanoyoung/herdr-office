@@ -321,7 +321,7 @@ status bar names who has waited longest for you and counts today's tokens.
   focus (`subject`: `focused().pane`, or its `terminal`; when neither is set, the agent it
   showed last in that tab) if it is a Claude Code session on this computer, and draws
   that agent's pane header itself as its first 30 px row (a `Pane` from `pane.js` given
-  `{ pane }`, with a "Terminal" chip in place of "Chat" and no hover buttons): the real
+  `{ pane }`, with a "Terminal" chip in place of "Chat", the same buttons and no address): the real
   header is hidden with the terminals. Turning to another agent drops what was open and
   cancels the folder watch. While the terminals show, the chat copy reads nothing. The
   pane header of such an agent shows a "Chat" chip when the layout has the stack. The chat
@@ -688,8 +688,8 @@ status bar names who has waited longest for you and counts today's tokens.
   between). The name plate's tooltip, like a room's: the name, "A worktree", "Commits: 2 to
   push, 1 to pull", "Click for the room's menu" (a room's: "Drag to move the room"); a plate
   leaves out a branch named as the room.
-- **Pane header:** click focuses the pane; hover shows split right, split down, zoom and
-  close (their room is kept while hidden, so "Chat" left of them never moves); the session's tooltip gives the model id and effort, the exact context with its share of
+- **Pane header:** click focuses the pane; split right, split down, zoom and
+  close always show (over the chat too), before "Chat", which stays at the right end (shown on hover after it, they pushed it left); the address shows on hover; the session's tooltip gives the model id and effort, the exact context with its share of
   the limit, the exact tokens, the finished turns and the
   last ask; clicking the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
   The address's tooltip adds the Claude Code session id (the `session` the token meter keeps);
