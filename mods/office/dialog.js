@@ -55,3 +55,55 @@ export function dialogOf(screen) {
   for (let i = first - 1; i >= 0 && ask.length < 6 && !RULE.test(lines[i]); i--) if (lines[i].trim()) ask.unshift(lines[i].trim());
   return { ask, options, next };
 }
+
+// Claude Code's model picker (Alt+P), read off the screen. It switches model and effort
+// without a prompt, so without a turn (a "/effort high" ends as one, and Herdr announces it):
+//
+//     Select model
+//       1.  Default (recommended)  Opus 5.5 · Best for everyday, complex tasks
+//       2.  Opus 5.5               For complex work and everyday tasks
+//     ❯ 5.  Haiku 5.5 ✔            Fastest for quick answers
+//
+//     ● High effort ←/→ to adjust
+//     ↑/↓ to navigate · s to use this session only · enter to save · esc to cancel
+const PICK_ROW = /^\s*(❯)?\s*(\d+)\.\s+(.+?)(?:\s{2,}(.*))?$/;
+const PICK_EFFORT = /^\s*\S\s+([A-Za-z]+) effort\b.*to adjust/;
+
+/** The picker at the end of a screen, or null: { rows: [{ id ("opus", "default"), label
+ *  ("Opus 5.5"), about, model (what it runs, as "claude-opus-5-5", when the row says),
+ *  current }], cursor (index into rows, -1 when on none of them), effort ("xhigh", or null
+ *  where the row has none), session (it offers "s" for this session only) }. */
+export function pickerOf(screen) {
+  const lines = String(screen ?? "").split(/\r?\n/).map((l) => l.trimEnd());
+  let head = -1;
+  for (let i = lines.length - 1; i >= 0 && head < 0; i--) if (/^\s*Select model\s*$/.test(lines[i])) head = i;
+  if (head < 0) return null;
+  const foot = lines.slice(head).findIndex((l) => /to navigate/.test(l));
+  if (foot < 0) return null;
+  const body = lines.slice(head + 1, head + foot + 1);
+  const idOf = (label) => (/^default\b/i.test(label) ? "default" : label.match(/^[A-Za-z]+/)?.[0].toLowerCase() ?? null);
+  const modelOf = (text) => {
+    const m = String(text ?? "").match(/^([A-Za-z]+) (\d+(?:\.\d+)*)/);
+    return m ? `claude-${m[1].toLowerCase()}-${m[2].split(".").join("-")}` : null;
+  };
+  const rows = [];
+  let cursor = -1, effort = null;
+  for (const line of body) {
+    const r = line.match(PICK_ROW);
+    if (r) {
+      const current = /\s✔$/.test(r[3]);
+      const label = r[3].replace(/\s✔$/, "").replace(/\s*\(recommended\)/i, "").trim();
+      const id = idOf(label);
+      if (r[1]) cursor = rows.length;
+      // "Default" says what it runs first in its note ("Opus 5.5 · Best for …").
+      const [first, ...rest] = String(r[4] ?? "").split(" · ");
+      const named = id === "default" ? modelOf(first) : modelOf(label);
+      rows.push({ id, label, about: id === "default" && named ? rest.join(" · ") : r[4] ?? "", runs: id === "default" && named ? first : null, model: named, current });
+      continue;
+    }
+    const e = line.match(PICK_EFFORT);
+    if (e) effort = e[1].toLowerCase();
+  }
+  if (!rows.length) return null;
+  return { rows, cursor, effort, session: /\bs to use this session only\b/.test(body[body.length - 1] ?? "") };
+}

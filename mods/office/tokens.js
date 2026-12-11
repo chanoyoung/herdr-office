@@ -226,6 +226,18 @@ export class TokenMeter {
   /** Has the next refresh read a terminal's log whatever its status says (a command changed its session). */
   again(address) { delete this.seen[address]; }
 
+  /** A switch the log doesn't tell of (made in Claude Code's picker, which writes none): what
+   *  the session uses now, in the person's entry and in what was read of its log, so the next
+   *  count keeps it. The next reply says it again. */
+  set(p, what) {
+    const book = this.book();
+    const key = keyOf(p);
+    const e = book[key];
+    if (!current(e)) return;
+    if (e.session) for (const path of Object.keys(this.logs)) if (path.includes(e.session)) Object.assign(this.logs[path], what);
+    setShared(KEY, { ...book, [key]: { ...e, ...what } });
+  }
+
   /** Reads what may have changed; true if any count moved. */
   async refresh(people, terminals) {
     if (this.busy && Date.now() - this.busy < BUSY_FOR) return false;
