@@ -14,7 +14,8 @@ const BIG = 24000000;
 /** How long an answer about a file is believed (a file missing now may be written soon). */
 const AGAIN = 20000;
 
-const quote = (s) => `'${String(s).split("'").join("''")}'`;
+// PowerShell also ends a quoted string at the curly quotes: each is doubled like the plain one.
+const quote = (s) => `'${String(s).replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
 const shell = (s) => `'${String(s).split("'").join("'\\''")}'`;
 
 /** True for a path that names a picture `image()` can draw. */
