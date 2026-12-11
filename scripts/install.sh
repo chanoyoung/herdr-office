@@ -56,8 +56,14 @@ for dir in "$root"/mods/*/; do
     if [ ! -e "$dir$rel" ] && ! keep "$rel"; then rm -f "$dest/$rel"; fi
   done
   find "$dest" -mindepth 1 -type d -empty -delete
-  # The app's own gpui-kit.d.ts / jsconfig.json are the current ones: don't copy over them.
-  tar -C "$dir" --exclude=./gpui-kit.d.ts --exclude=./jsconfig.json -cf - . | tar -C "$dest" -xf -
+  # Only what differs is written: Herdr reloads a mod whose files are touched, and a reload
+  # starts the token count over. The app's own gpui-kit.d.ts / jsconfig.json are the
+  # current ones: they are not copied over.
+  (cd "$dir" && find . -type f | sed 's|^\./||') | while IFS= read -r rel; do
+    if keep "$rel" || cmp -s "$dir$rel" "$dest/$rel"; then continue; fi
+    mkdir -p "$(dirname "$dest/$rel")"
+    cp "$dir$rel" "$dest/$rel"
+  done
   # The repo always ships DEMO = false; make sure a stray local edit can't install fake rooms.
   if [ -f "$dest/demo.js" ] && grep -q 'DEMO = true' "$dest/demo.js"; then
     sed -i.bak 's/DEMO = true/DEMO = false/' "$dest/demo.js" && rm -f "$dest/demo.js.bak"
@@ -67,7 +73,8 @@ done
 
 mkdir -p "$home/layouts"
 for f in "$root"/layouts/*.json "$root"/layouts/*.svg; do
-  [ -e "$f" ] && cp "$f" "$home/layouts/"
+  [ -e "$f" ] || continue
+  cmp -s "$f" "$home/layouts/$(basename "$f")" || cp "$f" "$home/layouts/"
 done
 
 if ! have_app; then

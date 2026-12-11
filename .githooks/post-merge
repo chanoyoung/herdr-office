@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # After `git pull` (merge): reinstall into Herdr, which reloads the mod on its own.
+# Only from the main checkout: the hooks are shared with every linked worktree, where a
+# branch's work in progress would go over what Herdr runs (install from one by hand).
+case "$(git rev-parse --git-dir 2>/dev/null)" in */worktrees/*) exit 0 ;; esac
 root="$(git rev-parse --show-toplevel)"
 bash "$root/scripts/install.sh" --quiet || echo "herdr-office: install failed; run bash scripts/install.sh" >&2
 exit 0

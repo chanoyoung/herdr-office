@@ -142,8 +142,9 @@ Herdr must be installed and started once first (that creates `~/.config/herdr-ap
 and, on macOS, the `herdr-app` command). On Windows run the script in Git Bash.
 The first install also sets this clone's `core.hooksPath` to `.githooks/`, so from
 then on a plain `git pull` (or branch switch) installs again by itself and Herdr
-reloads it. The script mirrors the mod folder, so files the repo dropped are removed
-too. `bash scripts/install.sh --remove` takes it out again, hooks included. Nothing
+reloads it (in the main checkout only: a linked worktree installs when you run the
+script there). The script mirrors the mod folder, writing only files that differ, so
+files the repo dropped are removed too and an install that changes nothing reloads nothing. `bash scripts/install.sh --remove` takes it out again, hooks included. Nothing
 else on the machine needs setting up: token counting reads Claude Code's files under
 `~/.claude` wherever they are.
 
