@@ -27,6 +27,8 @@ case "$mode" in
     for dir in "$root"/mods/*/; do rm -rf "$home/mods/$(basename "$dir")"; done
     for f in "$root"/layouts/*; do rm -f "$home/layouts/$(basename "$f")"; done
     rm -f "$home/layouts/.state/office.json"
+    # The pictures the chat copied in to draw them (pics.js).
+    rm -rf "$home/office-cache"
     if [ "$(git -C "$root" config core.hooksPath 2>/dev/null)" = ".githooks" ]; then
       git -C "$root" config --unset core.hooksPath
     fi
