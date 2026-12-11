@@ -1,6 +1,7 @@
 // The office's popups, opened with props { role: "menu", menu, ... }:
 //   seat    an agent's desk: peek, pin, rename, hire a colleague (and send it back from the
 //           boss's office, seen there). Going to it is the desk's own click
+//   boss    the boss's name plate: send everyone seen back to their desks
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
 //   room    a space: hire, new tab, past sessions (sessions.js), worktrees (git rooms), rename, close (going there and
 //           folding are the plate's and the door's clicks)
@@ -74,6 +75,11 @@ export default class Menu {
           // Seen in the boss's office and waiting for a new task: back to its desk without one.
           ...(p.line ? [["Back to desk", () => sendBack(p.line), { rule: true }]] : []),
         ];
+      case "boss":
+        // Everyone seen, waiting for a new task: back to their desks at once.
+        return [p.seen?.length
+          ? [`Send ${p.seen.length} seen back to their desks`, () => sendBack(p.seen)]
+          : ["Nobody seen is waiting", null, { dim: true }]];
       case "intern":
         return [
           ["Peek", () => run("terminal.peek", { terminal: p.terminal })],
@@ -161,7 +167,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: (p) => 4 + (p.line ? 1 : 0), intern: 2, room: (p) => 4 + (p.machine ? 0 : 1) + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 8, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
+const ROWS = { seat: (p) => 4 + (p.line ? 1 : 0), boss: 1, intern: 2, room: (p) => 4 + (p.machine ? 0 : 1) + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 8, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */

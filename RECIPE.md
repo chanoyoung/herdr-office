@@ -114,7 +114,9 @@ status bar names who has waited longest for you and counts today's tokens.
     4m"; a helper's: its name and room, that line, "Helping drowsy faces". Someone seen stands calmly (the peek body whole, open
     eyes and a smile, blinking; a Doodle with its arms down), with no bubble.
     Click: `pane.focus` (`terminal.peek` for a helper); right-click: the desk's menu (a
-    helper's intern menu), with "Back to desk" under a line for someone seen. The one in
+    helper's intern menu), with "Back to desk" under a line for someone seen; hovering someone
+    seen shows a round ↩ button by its head that does the same. Right-click on the plate:
+    "Send N seen back to their desks". The one in
     focus (the focused agent, or a helper being shown: `focused()`'s terminal, shown or
     agent) is lit as its desk is: `accent` at 16 % behind it, a 1 px `accent` border at 55 %,
     its name tag in `#fff3c4`. A red border breathes around the room while someone needs you.

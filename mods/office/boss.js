@@ -3,13 +3,13 @@
 // (`queue` in data.js). Their own desks stand empty meanwhile (room.js `away`). The boss is
 // you: the desk's plaque says so, and you sit in the big chair behind it, all grown up.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused } from "herdr";
 import { painter, pic, mix, alpha, isLight, shape, gradient, pattern, box, WOOD, windowArt, daylight, clock, bubble, doorLamp } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
 import { WALL_H, WORD, seatMenu, nameOf, agentTip, few } from "./room.js";
-import { topOf, duration, sinceOf, visit, seenFor, toggleBoss } from "./data.js";
+import { topOf, duration, sinceOf, visit, seenFor, toggleBoss, sendBack } from "./data.js";
 import { openMenu } from "./menu.js";
 import { keyOf } from "./tokens.js";
 
@@ -52,6 +52,10 @@ function plateTip(need, done, seen) {
   ].join("\n");
 }
 
+/** Who the pointer is over in line (an address), so someone seen shows its "back to desk"
+ *  button only then: GPUI has no group hover, so the visitor's `on_hover` notes it. */
+let hovered = null;
+
 /** One visitor in line (a queue entry: `person`, maybe `helper`, and the `status` it waits in). */
 function visitor(t, s, cast, x, left, { live, now, spaceOf, on, pitch = SLOT }) {
   const P = painter(s);
@@ -87,7 +91,23 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on, pitch = SLOT }) 
       if (x.helper) openMenu({ menu: "intern", terminal: x.helper.address });
       else openMenu({ ...seatMenu(x.person, spaceOf(x.person.space)), line: x.seen ? keyOf(x.person) : null });
     })
-    .on_click(() => { if (live) visit(x); });
+    .on_hover((on, cx) => {
+      const next = on ? who.address : hovered === who.address ? null : hovered;
+      if (next !== hovered) { hovered = next; cx.notify(); }
+    })
+    .on_click(() => { if (live) visit(x); })
+    // Seen and hovered: a small button by its head sends it back to its desk (the right-click
+    // menu's "Back to desk", one click away). Inside the hit box, so reaching it keeps the hover.
+    .when(live && x.seen && !x.helper && hovered === who.address, (e) => e.child(
+      P(Math.min(wide - 24, SLOT / 2 + 6 - from), Math.max(2, top - 20), 22, 22).id(`back-${who.address}`)
+        .rounded_full().flex().items_center().justify_center()
+        .bg(t.popover).border(1).border_color(t.border).shadow_sm()
+        .hover((d) => d.bg(t.hover).border_color(t.accent))
+        .cursor_pointer()
+        .tooltip("Back to desk")
+        .child(svg("mods/office/art/icons/back.svg").size(Math.max(10, 13 * s)).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); hovered = null; sendBack(keyOf(x.person)); })));
   const label = Math.max(20, wide - 4);
   return div().absolute().left(left * s).top(0).w(SLOT * s).h(FLOOR_H * s)
     .child(hit)
@@ -101,7 +121,7 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on, pitch = SLOT }) 
 
 /** The back wall, laid out as a room's: the name plate at the left, then a clock, the window
  *  and the door at the right (a door on the left pushed the plate in: the user's note). */
-function wall(t, s, W, list, now, folded) {
+function wall(t, s, W, list, now, folded, live) {
   const P = painter(s);
   const light = isLight(t.surface);
   const wallC = mix(mix(t.surface, t.foreground, 0.04), "#3d5a80", light ? 0.2 : 0.16);
@@ -116,6 +136,11 @@ function wall(t, s, W, list, now, folded) {
     .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
     .bg(mix(t.raised, "#d3a748", 0.12)).border(1).border_color(alpha("#d3a748", 0.55))
     .tooltip(plateTip(need, done, seen))
+    // Right-click: send everyone seen back to their desks at once.
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      if (live) openMenu({ menu: "boss", seen: list.filter((x) => x.seen && !x.helper).map((x) => keyOf(x.person)) });
+    })
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp)
       .when(top === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))
     .child(div().flex_none().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child("Boss"))
@@ -155,7 +180,7 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
   const el = div().id("boss-room").relative().w(roomPx).flex_none().flex().flex_col()
     .rounded(14 * s).overflow_hidden().border(1).border_color(t.border).shadow_md()
     .bg(mix(t.surface, WOOD, 0.16))
-    .child(wall(t, s, W, list, now, folded));
+    .child(wall(t, s, W, list, now, folded, live));
   const urgent = list.some((x) => x.status === "blocked");
   const alarm = (e) => e.when(urgent, (d) => d.child(div().absolute().top(0).left(0).size_full().rounded(14 * s).border(2).border_color(t.blocked)
     .loop("opacity", { from: 0.15, to: 0.9, period: 1400 })));

@@ -42,7 +42,8 @@ glance who is busy, who is waiting for you and who is done.
   yours, waving if they need you, cheering if done: who needs you stands nearest, the
   longest waiting first. Click one to go there (it lights up, as its desk does). Once seen,
   they wait calmly at the back of the line for ten minutes in case you have a new task, then
-  go back to their desks; send one back sooner from its right-click menu. With nobody
+  go back to their desks; send one back sooner with the ↩ button that shows when you hover it, or all of them
+  from the Boss plate's right-click menu. With nobody
   waiting you read your papers. Shut its door to fold it to its wall: everyone then waits
   at their own desk.
 - **Shut a room's door** to fold it down to its wall, or fold them all from "⋯". In the

@@ -290,10 +290,10 @@ export function lineup(people, now = Date.now()) {
   return new Map(Object.entries(next).map(([k, v]) => [k, typeof v === "number" ? v : null]));
 }
 
-/** Sends someone in the line back to their desk without a new task. */
-export function sendBack(key) {
+/** Sends someone in the line (a key, or a list of them) back to their desk without a new task. */
+export function sendBack(keys) {
   const next = { ...(shared(LINE) ?? {}) };
-  delete next[key];
+  for (const k of [keys].flat()) delete next[k];
   setShared(LINE, next);
 }
 
