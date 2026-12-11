@@ -201,9 +201,14 @@ export class TokenMeter {
       return p.status === "working" && now - last.at >= WORKING_EVERY;
     });
     if (!due.length) return false;
-    // Who is at work first: an idle one's count can wait behind theirs.
+    // One never counted goes first: a session just started is small, and until it is found
+    // nothing is known of it (no chat, no model), while after a restart the others still show
+    // what was last read and may take minutes each. Then who is at work: an idle one's count
+    // can wait behind theirs.
     const rank = { working: 0, blocked: 1, done: 2 };
-    due.sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
+    const book = shared(KEY) ?? {};
+    const known = (p) => (current(book[keyOf(p)]) ? 1 : 0);
+    due.sort((a, b) => known(a) - known(b) || (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
     this.busy = Date.now();
     try {
       const root = `${home()}/.claude`;
