@@ -23,7 +23,7 @@ import { Dock, resolve, callParts, diffStat, changesOf } from "./dock.js";
 import { pic, isPic } from "./pics.js";
 import { readLines } from "./logread.js";
 import { dialogOf } from "./dialog.js";
-import { sz } from "./options.js";
+import { sz, chatBody, stepChatText, CHAT_SIZES } from "./options.js";
 import { hasFilePanel, showFile } from "./file.js";
 import { portrait } from "./buddies.js";
 import { castOf } from "./menu.js";
@@ -935,11 +935,25 @@ export default class Chat {
       .text_size(sz(11.5)).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
     if (!this.find || !this.finder) {
-      return div().id("chat-find-open").absolute().top(8).right(22).size(26).flex().items_center().justify_center().rounded(6).cursor_pointer()
-        .opacity(0.55).hover((s) => s.bg(t.hover).opacity(1)).tooltip("Find in the chat (Ctrl+F)")
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { cx.stop_propagation(); this.seek(cx); })
-        .child(icon("search", t.muted, 14));
+      // Closed: the corner holds the text size ("A−", "A+": one step of CHAT_SIZES each, kept
+      // for every chat) and the glass.
+      const body = chatBody();
+      const size = (id, label, px, d, tip) => {
+        const can = CHAT_SIZES.some((s) => (d < 0 ? s < body : s > body));
+        return div().id(id).h(26).min_w(26).px(4).flex().items_center().justify_center().rounded(6).text_size(px).text_color(t.muted)
+          .opacity(can ? 0.55 : 0.2).when(can, (e) => e.cursor_pointer().hover((s) => s.bg(t.hover).opacity(1)))
+          .tooltip(can ? tip : `${tip}\nThis is the ${d < 0 ? "smallest" : "largest"}`)
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); if (stepChatText(d)) cx.notify(); }).child(label);
+      };
+      return h_flex().id("chat-corner").absolute().top(6).right(20).p(2).gap(2).items_center().rounded(8).bg(alpha(t.background, 0.85))
+        .child(size("chat-text-less", "A−", 11, -1, "Smaller text"))
+        .child(size("chat-text-more", "A+", 14, 1, "Larger text"))
+        .child(div().id("chat-find-open").size(26).flex().items_center().justify_center().rounded(6).cursor_pointer()
+          .opacity(0.55).hover((s) => s.bg(t.hover).opacity(1)).tooltip("Find in the chat (Ctrl+F)")
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); this.seek(cx); })
+          .child(icon("search", t.muted, 14)));
     }
     const typed = this.find.q.trim().length >= 1;
     return h_flex().id("chat-find").absolute().top(8).right(22).h(34).pl(8).pr(4).gap(2).items_center().rounded(8).border_1().border_color(t.border).bg(t.surface).shadow_md()

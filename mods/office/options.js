@@ -2,7 +2,7 @@
 // are read only while that layout shows; elsewhere (the Office window over another layout)
 // `layoutOptions()` has none of them, so each falls back to its default.
 
-import { layoutOptions } from "herdr";
+import { layoutOptions, shared, setShared } from "herdr";
 
 const opt = (key) => (layoutOptions() ?? {})[key];
 const on = (key) => opt(key) !== false;
@@ -45,6 +45,27 @@ export const growthSparkle = () => on("growth_sparkle");
 /** Each room finished its own way: wall color and paper, floor, door (decor.js). Off: all alike. */
 export const roomsDiffer = () => on("rooms_differ");
 
-const CHAT_TEXT = { small: 12 / 13, large: 14.5 / 13, larger: 16 / 13 };
-/** A text size of the chat (written for its default 13 px body), at the size chosen in Settings. */
-export const sz = (n) => Math.round(n * (CHAT_TEXT[opt("chat_text")] ?? 1) * 2) / 2;
+const CHAT_TEXT = { small: 12, default: 13, large: 14.5, larger: 16 };
+/** The body sizes (px) the chat's own "A−" and "A+" step through. */
+export const CHAT_SIZES = [11, 12, 13, 14.5, 16, 18, 20];
+const CHAT_KEY = "office.chatText";
+/** The chat's body size: what its "A−" / "A+" last chose (shared `office.chatText`:
+ *  `{ size, over }`), until Settings' "Chat text" is changed after that (`over` is what the
+ *  setting said then); else the setting's. */
+export const chatBody = () => {
+  const set = opt("chat_text") ?? "default";
+  const picked = shared(CHAT_KEY);
+  if (picked && picked.over === set && CHAT_SIZES.includes(picked.size)) return picked.size;
+  return CHAT_TEXT[set] ?? 13;
+};
+/** One size smaller (-1) or larger (1); false at the end of the scale. */
+export function stepChatText(d) {
+  const now = chatBody();
+  const at = CHAT_SIZES.reduce((best, s, i) => (Math.abs(s - now) < Math.abs(CHAT_SIZES[best] - now) ? i : best), 0);
+  const size = CHAT_SIZES[at + d];
+  if (size == null) return false;
+  setShared(CHAT_KEY, { size, over: opt("chat_text") ?? "default" });
+  return true;
+}
+/** A text size of the chat (written for its default 13 px body), at the size chosen. */
+export const sz = (n) => Math.round((n * chatBody() / 13) * 2) / 2;
