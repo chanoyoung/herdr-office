@@ -241,7 +241,8 @@ export default class Pane {
       .border_color(t.border)
       .text_size(12)
       .on_size_change((size, cx) => this.measure(size, cx))
-      .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.copied = null; cx.notify(); })
+      // Over the chat nothing shows on hover: no redraw of the whole chat for it.
+      .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.copied = null; if (!chat) cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
       .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))

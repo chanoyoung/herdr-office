@@ -140,14 +140,22 @@ export default class Tabs {
       .when(Boolean(space.branch) && space.branch !== space.name, (e) => e.child(div().max_w(110).truncate().text_size(11).text_color(t.dim).child(space.branch)));
   }
 
-  render() {
+  render(cx) {
     const t = theme();
     const cast = castOf();
     const faces = tabFaces(); // Settings: "Faces on tabs" (else the program's icon)
     const now = Date.now();
     const snap = snapshot(meter());
     // Terminals or the chat in the layout's stack, as chat mode and the focus have it.
-    if (!checking()) keepChat(snap.people);
+    if (!checking()) {
+      const wait = keepChat(snap.people);
+      // Held back (the stack turned a moment ago): looked at again then, or a quick walk
+      // across tabs could end on a shell's tab with the last agent's chat still up.
+      if (wait > 0 && !this.rechecking) {
+        this.rechecking = true;
+        cx.timer.after(wait + 20, (cx) => { this.rechecking = false; cx.notify(); });
+      }
+    }
     stamp(snap.people, now);
     // Pretend rooms show here too (clicks on their tabs do nothing).
     const space = (DEMO ? demoSpaces() : spaces()).find((p) => p.active);
@@ -171,6 +179,7 @@ export default class Tabs {
       .when(Boolean(tip), (e) => e.tooltip(tip))
       .on_mouse_down("left", stop).on_click(action).child(label);
 
+    const all = panes();
     const item = (c, i) => {
       const people = roomPeople.filter((p) => p.tab === c.id);
       // Who the tab shows: its most urgent agent (helpers counted), then the one in that state
@@ -178,7 +187,7 @@ export default class Tabs {
       const rank = { blocked: 4, done: 3, working: 2, idle: 1 };
       const lead = [...people].sort((a, b) => (rank[b.urgent] ?? 0) - (rank[a.urgent] ?? 0)
         || (rank[b.status] ?? 0) - (rank[a.status] ?? 0) || Number(b.focused) - Number(a.focused))[0];
-      const pane = panes().find((p) => p.tab === c.id && p.program?.agent) ?? panes().find((p) => p.tab === c.id);
+      const pane = all.find((p) => p.tab === c.id && p.program?.agent) ?? all.find((p) => p.tab === c.id);
       const status = lead ? lead.urgent : c.status;
       // A tab named after its program (as "+" names the agents it starts) goes by its desk.
       const named = c.named && !(lead && c.name === lead.program?.name);

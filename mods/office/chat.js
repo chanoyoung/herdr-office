@@ -41,6 +41,8 @@ const KEEP = 6000;
 const PAGE = 12;
 const TEXT_MAX = 6000;
 const RELOAD_EVERY = 1500;
+/** A change in the log's folder that isn't the log's own still has it read this long after the last read. */
+const RELOAD_ANYWAY = 15000;
 
 /** The Office layout's stack of the shown tab's terminals ("main") and the chat ("chat"). */
 const STACK = "main-body";
@@ -90,7 +92,7 @@ export function subject(people) {
  *  From the tab bar's render: it only acts when the side is wrong. */
 export function keepChat(people) {
   const node = stackNode();
-  if (!node) return;
+  if (!node) return 0;
   const on = node.active === "chat";
   const who = chatMode() ? subject(people) : null;
   let want = false;
@@ -98,11 +100,13 @@ export function keepChat(people) {
     if (held.has(who.tab) && who.status === "working") held.delete(who.tab);
     want = !held.has(who.tab);
   }
-  if (want === on) return;
+  if (want === on) return 0;
   const now = Date.now();
-  if (now - selected < 400) return;
+  // Just turned: not again yet. How long until it may is handed back, for a second look then.
+  if (now - selected < 400) return 400 - (now - selected);
   selected = now;
   show(want ? "chat" : "main");
+  return 0;
 }
 
 /** Chat mode on, and this agent's chat shown. */
@@ -208,6 +212,7 @@ function picsIn(text) {
 }
 const clip = (s) => (s.length > TEXT_MAX ? `${s.slice(0, TEXT_MAX)}…` : s);
 const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
+const slashed = (p) => String(p ?? "").split("\\").join("/").toLowerCase();
 
 /** One parsed log: { length (read so far), items, tools (id → its item, awaiting a result),
  *  todos (the last to-do list it wrote), seq }.
@@ -298,9 +303,8 @@ function add(c, line) {
     c.queued = (c.queued ?? 0) + 1;
     return;
   }
-  const note = line.includes('"subtype":"turn_duration"') || line.includes('"subtype":"compact_boundary"') || line.includes('"type":"queued_command"');
-  if (!note && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
   // A result that carried a picture (a screenshot it read) comes as its ids only (logread.js).
+  // Before the next test, which such a line would not pass: its call would never finish.
   if (line.startsWith('{"officeBig":')) {
     let ids = [];
     try { ids = JSON.parse(line).officeBig ?? []; } catch { ids = []; }
@@ -310,6 +314,8 @@ function add(c, line) {
     }
     return;
   }
+  const note = line.includes('"subtype":"turn_duration"') || line.includes('"subtype":"compact_boundary"') || line.includes('"type":"queued_command"');
+  if (!note && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
   let o;
   try { o = JSON.parse(line); } catch { return; }
   if (!o || o.isSidechain) return;
@@ -427,12 +433,14 @@ function add(c, line) {
       const d = doingOf(b.name, b.input);
       const path = b.input?.file_path ?? b.input?.notebook_path ?? null;
       const detail = detailOf(b.name, b.input ?? {});
-      // An edit's lines as a diff counts them (only what changed, not the context it quoted).
-      const stats = (detail.edits ?? []).map((e) => diffStat(e.old, e.new));
+      // An edit's lines as a diff counts them (only what changed, not the context it quoted),
+      // from all it was given: what is kept to show (`detail`) is cut short.
+      const given = b.name === "Edit" ? [b.input] : b.name === "MultiEdit" && Array.isArray(b.input?.edits) ? b.input.edits : [];
+      const stats = given.map((e) => diffStat(String(e?.old_string ?? ""), String(e?.new_string ?? "")));
       const tool = {
         id: b.id, name: b.name, text: d.text, kind: d.kind, state: "out", detail, out: null, at, ms: null, exit: null, ...shownOf(b.name, b.input ?? {}),
         path: path ? String(path).split("\\").join("/") : null, file: d.kind === "edit" ? baseName(path) : null,
-        add: d.kind === "edit" ? stats.reduce((n, s) => n + s.add, 0) + linesOf(detail.content) : 0,
+        add: d.kind === "edit" ? stats.reduce((n, s) => n + s.add, 0) + (b.name === "Write" ? linesOf(b.input?.content) : 0) : 0,
         del: d.kind === "edit" ? stats.reduce((n, s) => n + s.del, 0) : 0,
       };
       c.tools.set(b.id, tool);
@@ -455,9 +463,23 @@ function take(c, text) {
   for (const line of text.split("\n")) add(c, line);
 }
 
+// One read of a log at a time: two that start from the same place (the layout's chat and a
+// reader window on one session, a take-back polling beside the watch) would each parse what
+// was written between them, and show it twice.
+const loading = new Map();
+function load(path) {
+  const going = loading.get(path);
+  if (going) return going;
+  const next = readOn(path);
+  const over = () => { if (loading.get(path) === next) loading.delete(path); };
+  next.then(over, over);
+  loading.set(path, next);
+  return next;
+}
+
 /** Reads a log on from where the last read stopped (its end, the first time: `logread.js`
  *  reads only that stretch of the file); true if it brought anything new. */
-async function load(path) {
+async function readOn(path) {
   let c = logs.get(path);
   let r = c ? await readLines(path, c.length) : null;
   // A log that got shorter is another file under the same name: from its end again.
@@ -582,8 +604,8 @@ function summary(work) {
       if (x.kind === "edit" && x.file) {
         const key = x.path ?? x.file;
         const was = files.get(key) ?? files.set(key, { name: x.file, path: key, add: 0, del: 0, changes: [] }).get(key);
-        was.add += x.add;
-        was.del += x.del;
+        // An edit that failed changed no line.
+        if (x.state !== "failed") { was.add += x.add; was.del += x.del; }
         if (x.state === "ok") was.changes.push(...changesOf(x));
         if (!counts.has("edit")) counts.set("edit", 0);
         continue;
@@ -741,6 +763,8 @@ export default class Chat {
     cx.spawn(async (cx) => {
       for (;;) {
         await pause(this.asking ? 900 : 1500);
+        // Behind the terminals, a dialog may be answered there: what was read of it is dropped.
+        if (this.following && !chatShown()) { this.dialog = null; this.dialogKey = null; }
         if (!this.terminal || !this.following || !chatShown() || appWindow()?.visible === false) continue;
         if (this.asking) { await this.peek(cx); continue; }
         // The foot of its screen, for the mode and a retry: often while it works, now and then
@@ -756,9 +780,20 @@ export default class Chat {
         const path = this.path;
         await this.reload(cx);
         if (this.path !== path) continue;
-        this.watch = watchFolder(this.path.replace(/[\\/][^\\/]+$/, ""));
-        try { await this.watch; } catch { await pause(5000); }
-        this.watch = null;
+        // The folder holds other sessions' logs and this one's helpers' (written all the
+        // time while they work): only this log's own changes are worth a read. An empty
+        // batch is a watch let go (`aim`, the window shown again), the folder itself "all of it".
+        const dir = path.replace(/[\\/][^\\/]+$/, "");
+        const ends = [path, dir].map((x) => `/${baseName(x).toLowerCase()}`);
+        const mine = (list) => !Array.isArray(list) || !list.length || list.some((x) => ends.some((end) => slashed(x).endsWith(end)));
+        for (;;) {
+          this.watch = watchFolder(dir);
+          let batch = null;
+          try { batch = await this.watch; } catch { await pause(5000); }
+          this.watch = null;
+          // Now and then all the same, should a change to it ever come under another name.
+          if (this.path !== path || mine(batch) || Date.now() - this.loadedAt > RELOAD_ANYWAY) break;
+        }
         if (this.path !== path) continue;
         const wait = RELOAD_EVERY - (Date.now() - this.loadedAt);
         if (wait > 0) await pause(wait);
@@ -850,18 +885,25 @@ export default class Chat {
     });
   }
 
-  /** Presses a key in the terminal (a dialog's digit, the arrow to its next page). */
-  async press(key, cx) {
+  /** Presses a key in the terminal (a dialog's digit, the arrow to its next page). Nothing
+   *  more is pressed until its screen has been read again: by then the card may be the next
+   *  dialog's, and a second click was meant for this one. */
+  press(key, cx) {
     if (this.pressing) return;
     this.pressing = true;
     this.error = null;
-    try {
-      const r = await hc(["keys", this.terminal, key]);
-      if (r.code !== 0) this.error = (r.stderr || r.stdout || "").trim().split("\n")[0] || "Couldn't answer it.";
-    } catch (e) { this.error = String(e?.message ?? e); }
-    this.pressing = false;
-    cx.notify();
-    cx.timer.after(350, (cx) => { this.peek(cx); });
+    const terminal = this.terminal;
+    // A click's `cx` is good for that call only: what goes on past it takes a task's (`cx.spawn`).
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["keys", terminal, key]);
+        if (r.code !== 0) this.error = (r.stderr || r.stdout || "").trim().split("\n")[0] || "Couldn't answer it.";
+        await new Promise((r) => cx.timer.after(350, r));
+        await this.peek(cx);
+      } catch (e) { this.error = String(e?.message ?? e); }
+      this.pressing = false;
+      cx.notify();
+    });
   }
 
   /** The dialog the agent waits on, as buttons: a click presses that line's digit. */
@@ -1053,15 +1095,23 @@ export default class Chat {
   }
 
   async reload(cx) {
-    if (this.loading || !this.path || appWindow()?.visible === false) return;
+    if (this.loading || !this.path) return;
+    // Out of sight (minimized), nothing is read; `render` has it read once it shows again.
+    if (appWindow()?.visible === false) { this.unseen = true; return; }
+    const path = this.path;
     this.loading = true;
     try {
       this.loadedAt = Date.now();
-      const was = logs.has(this.path) ? logs.get(this.path).switched ?? 0 : undefined;
-      const changed = await load(this.path);
+      const was = logs.has(path) ? logs.get(path).switched ?? 0 : undefined;
+      let changed = false;
+      try { changed = await load(path); } catch (e) { console.log(`office: chat read failed: ${e?.message ?? e}`); return; }
+      // The chat turned to another agent while this was read: that log is not the one shown
+      // now (its switches told of the other agent, and with no log yet this threw and ended
+      // the loop that reads, leaving every chat at "Reading…").
+      if (path !== this.path) return;
       // A switch of model or effort (from here or typed in the terminal) is in the log now.
-      const c = logs.get(this.path);
-      if (was !== undefined && (c?.switched ?? 0) !== was) this.switched(c, was, cx);
+      const c = logs.get(path);
+      if (c && was !== undefined && (c.switched ?? 0) !== was) this.switched(c, was, cx);
       if (changed || this.rev < 0) cx.notify();
     } finally { this.loading = false; }
   }
@@ -1114,10 +1164,14 @@ export default class Chat {
     return this.post(this.input?.value().trim(), cx);
   }
 
-  async post(text, cx, stay = false) {
-    if (!text || this.sending) return false;
+  /** Sends words (or a command) to the terminal; resolves to whether they went. A click's or
+   *  a key's `cx` is good for that call only, so the sending goes on in a task's (`cx.spawn`):
+   *  the old one threw after the first wait, which left "Sending…" up for good when a second
+   *  switch was picked while the first was on its way. */
+  post(text, cx, stay = false) {
+    if (!text || this.sending) return Promise.resolve(false);
     // Waiting on a dialog, what is typed goes into it (Enter would pick its first choice).
-    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; cx.notify(); return false; }
+    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; cx.notify(); return Promise.resolve(false); }
     if (!stay) this.models = false;
     // What a command answers with a dialog (or with words its log doesn't keep) is in the terminal.
     const word = text.match(/^\/(\S+)\s*$/)?.[1];
@@ -1127,45 +1181,56 @@ export default class Chat {
     cx.notify();
     // Sent while it works, Claude Code keeps the message for when the turn ends.
     const queued = this.who()?.status === "working";
-    let ok = false;
     const terminal = this.terminal;
-    // The terminal's own box is emptied first (Ctrl+U and Backspace, a line each time): what
-    // is sent is pasted into that box, so something left there went out run together with it
-    // (a request cancelled with Esc is put back there), and hc holds a send for up to a
-    // minute while a person's half-typed words are in it ("Sending…" and nothing sent).
-    // Sending from here says this is what you mean. Ctrl+Y in the terminal brings back what
-    // was cleared.
-    try { await hc(["keys", terminal, ...EMPTY_BOX]); } catch { /* the send says what went wrong */ }
-    try {
-      // "--": words that start with a dash are not one of hc's options.
-      const r = await hc(["send", terminal, "--", text]);
-      ok = r.code === 0;
-      // A switch from the model panel (`stay`) leaves what is in the box, and where you read.
-      if (ok && !stay) {
-        this.input.set_value("");
-        // A command is not something said: the log never shows it as your words.
-        if (!text.startsWith("/")) this.sent = { text, at: Date.now(), queued };
-        this.toEnd = true;
-        if (away) this.leave();
-      }
-      else if (!ok) this.error = said(r) || "Couldn't send it.";
-    } catch (e) { this.error = String(e?.message ?? e); }
-    this.sending = false;
-    cx.notify();
-    return ok;
+    // What the box held when this was sent (the words, or the letters a command was picked by).
+    const typed = this.input?.value() ?? "";
+    return new Promise((done) => cx.spawn(async (cx) => {
+      let ok = false;
+      // The terminal's own box is emptied first (Ctrl+U and Backspace, a line each time): what
+      // is sent is pasted into that box, so something left there went out run together with it
+      // (a request cancelled with Esc is put back there), and hc holds a send for up to a
+      // minute while a person's half-typed words are in it ("Sending…" and nothing sent).
+      // Sending from here says this is what you mean. Ctrl+Y in the terminal brings back what
+      // was cleared.
+      try { await hc(["keys", terminal, ...EMPTY_BOX]); } catch { /* the send says what went wrong */ }
+      try {
+        // "--": words that start with a dash are not one of hc's options.
+        const r = await hc(["send", terminal, "--", text]);
+        ok = r.code === 0;
+        // A switch from the model panel (`stay`) leaves what is in the box, and where you read.
+        if (ok && !stay) {
+          // The box is cleared of what it held then: not of words typed since.
+          if (this.input.value() === typed) this.input.set_value("");
+          // The chat may have turned to another agent meanwhile: the rest is about this one.
+          if (terminal === this.terminal) {
+            // A command is not something said: the log never shows it as your words.
+            if (!text.startsWith("/")) this.sent = { text, at: Date.now(), queued };
+            this.toEnd = true;
+            if (away) this.leave();
+          }
+        }
+        else if (!ok) this.error = said(r) || "Couldn't send it.";
+      } catch (e) { this.error = String(e?.message ?? e); }
+      this.sending = false;
+      done(ok);
+      cx.notify();
+    }));
   }
 
   /** Stops what it is doing: Esc in its terminal, as you would press it there. */
-  async stop(cx) {
+  stop(cx) {
     if (Date.now() - (this.stopAt ?? 0) < 1500) return;
     this.stopAt = Date.now();
     this.error = null;
     cx.notify();
-    try {
-      const r = await hc(["keys", this.terminal, "esc"]);
-      if (r.code !== 0) { this.error = (r.stderr || r.stdout || "").trim().split("\n")[0] || "Couldn't stop it."; this.stopAt = 0; }
-    } catch (e) { this.error = String(e?.message ?? e); this.stopAt = 0; }
-    cx.notify();
+    const terminal = this.terminal;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["keys", terminal, "esc"]);
+        if (r.code !== 0) { this.error = (r.stderr || r.stdout || "").trim().split("\n")[0] || "Couldn't stop it."; this.stopAt = 0; }
+      } catch (e) { this.error = String(e?.message ?? e); this.stopAt = 0; }
+      cx.notify();
+    });
   }
 
   leave() {
@@ -1554,15 +1619,21 @@ export default class Chat {
     this.chose = { ...kept, terminal, at: Date.now(), [k]: { value, before } };
     this.models = false;
     cx.notify();
-    this.switching = (this.switching ?? Promise.resolve()).then(async () => {
-      if (terminal !== this.terminal) return;
-      // Claude Code answers a switch made while it rests as a finished turn: no "done" for it.
-      const status = this.who()?.status ?? null;
-      if (status !== "working") hush(terminal, status);
-      const ok = await this.post(`/${k} ${value}`, cx, true);
-      // Not sent: the chip goes back to what is in use.
-      if (!ok && this.chose?.[k]?.value === value) { delete this.chose[k]; cx.notify(); }
-    }).catch(() => {});
+    const first = this.switching ?? Promise.resolve();
+    // In a task: the click's `cx` is no good once the switch before this one has been waited for.
+    this.switching = new Promise((done) => cx.spawn(async (cx) => {
+      try {
+        await first;
+        if (terminal !== this.terminal) return;
+        // Claude Code answers a switch made while it rests as a finished turn: no "done" for it
+        // (waiting on a dialog, nothing is sent, so there is nothing to hush).
+        const status = this.who()?.status ?? null;
+        if (status !== "working" && status !== "blocked") hush(terminal, status);
+        const ok = await this.post(`/${k} ${value}`, cx, true);
+        // Not sent: the chip goes back to what is in use.
+        if (!ok && this.chose?.[k]?.value === value) { delete this.chose[k]; cx.notify(); }
+      } catch { /* the next switch goes all the same */ } finally { done(); }
+    }));
   }
 
   /** A switch read in the log (`was` the count of them before): on the chip and the pane's
@@ -1613,6 +1684,9 @@ export default class Chat {
       this.finding = true;
       cx.spawn(async (cx) => { try { await this.locate(cx); } finally { this.finding = false; } });
     }
+    // Shown again after a while out of sight (minimized): what was written meanwhile is read
+    // now (letting the watch go has the loop read), not at the folder's next change.
+    if (this.unseen && appWindow()?.visible !== false) { this.unseen = false; this.watch?.cancel?.(); }
     const c = this.path ? logs.get(this.path) : null;
     let items = c?.items ?? [];
     // A request cancelled before any answer (Esc: Claude Code puts it back in the terminal's
@@ -1721,7 +1795,12 @@ export default class Chat {
 
     const now = who ? nowLine(who) : null;
     const blocked = status === "blocked";
-    this.asking = blocked && !reader;
+    const asking = blocked && !reader;
+    // A dialog read earlier is not the one it asks next: forgotten once it is answered, and
+    // the screen read as soon as it asks again (the loop comes to it a second or so later).
+    if (!asking) { this.dialog = null; this.dialogKey = null; }
+    else if (!this.asking) cx.spawn(async (cx) => { await this.peek(cx); });
+    this.asking = asking;
     const dialog = this.asking ? this.dialog ?? null : null;
     const title = this.p.title ?? (who ? who.label ?? deskName(who) : "Chat");
     const list = c?.todos ?? null;
@@ -1842,7 +1921,10 @@ export default class Chat {
             if (e.key === "up" || e.key === "down" || e.key === "tab") steer(e.key, cx);
           })
           .child(this.key(t, "chat-attach", "+", "Add files to the message", (cx) => {
-            pickFiles({ prompt: "Add", multiple: true }).then((paths) => this.attach(paths, cx)).catch((e) => { this.error = String(e?.message ?? e); cx.notify(); });
+            // In a task: the click's `cx` is no good by the time the files are picked.
+            cx.spawn(async (cx) => {
+              try { this.attach(await pickFiles({ prompt: "Add", multiple: true }), cx); } catch (e) { this.error = String(e?.message ?? e); cx.notify(); }
+            });
           }))
           .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
           .when(Boolean(this.input), (b) => b.child(Textarea.new(this.input).flex_1().min_w(0).text_size(sz(13)).text_color(t.foreground)))
