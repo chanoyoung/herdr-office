@@ -132,13 +132,19 @@ export default class Find {
     this.picks = picks;
     // Opens on whoever waits longest, else where you are; typing starts at the first match.
     if (this.at === null) {
+      this.atKey = null;
       const here = picks.findIndex((r) => r.kind === "desk" && r.person.focused);
       this.at = this.filter || picks[0]?.kind === "wait" || here < 0 ? 0 : here;
       const i = rows.indexOf(picks[this.at]);
       if (i >= 0) this.scroll.scroll_to_item(i);
     }
+    // The pick stays on its desk when the list changes under it (someone starts or stops
+    // waiting while this is open): by place alone, Enter went to whoever slid into it.
+    const rowKey = (r) => (r.kind === "wait" ? `w:${(r.x.helper ?? r.x.person).address}` : r.kind === "desk" ? `d:${r.person.address}` : `t:${r.tab?.id}`);
+    if (this.atKey != null) { const k = picks.findIndex((r) => rowKey(r) === this.atKey); if (k >= 0) this.at = k; }
     this.at = Math.max(0, Math.min(this.at, picks.length - 1));
     const sel = picks[this.at];
+    this.atKey = sel ? rowKey(sel) : null;
     const roomName = new Map(snap.rooms.map((r) => [r.space.id, r.space.name]));
 
     const head = (r) => h_flex().h(28).px(10).pt(8).gap(7).items_center().text_size(11).font_semibold().text_color(t.dim)
@@ -193,8 +199,8 @@ export default class Find {
           return cx.stop_propagation();
         }
         if (!picks.length) return;
-        if (e.key === "down") this.at = (this.at + 1) % picks.length;
-        else if (e.key === "up") this.at = (this.at + picks.length - 1) % picks.length;
+        if (e.key === "down") this.atKey = null, this.at = (this.at + 1) % picks.length;
+        else if (e.key === "up") this.atKey = null, this.at = (this.at + picks.length - 1) % picks.length;
         else return;
         const i = rows.indexOf(picks[this.at]);
         if (i >= 0) this.scroll.scroll_to_item(i);
