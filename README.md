@@ -187,7 +187,7 @@ The same log tells the tool each agent last called: what it is doing, or waits f
 Nothing leaves your machine.
 Other agents grow with finished turns instead. The status bar's "tokens today" counts
 from midnight for agents started today, and from the first time it reads them today for
-older ones.
+older ones and for sessions resumed today.
 
 ## The cast
 

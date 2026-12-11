@@ -144,7 +144,7 @@ export function modelName(id) {
 }
 
 /** What each `office.tokens` entry keeps about its session now, beside the count. */
-const SESSION = ["model", "effort", "context", "limit", "limitBy", "asked", "replied", "doing", "doingKind", "pending"];
+const SESSION = ["model", "effort", "context", "limit", "limitBy", "asked", "replied", "doing", "doingKind", "pending", "began"];
 
 /** A model's context window: 1M from the 4.6 models on (Haiku from 5), 200k before. */
 export function windowOf(id) {
@@ -320,6 +320,7 @@ export class TokenMeter {
     const main = {
       model: c.model ?? null, effort: c.effort ?? null, context: c.context ?? null, asked: c.asked ?? null, replied: c.replied ?? null,
       doing: c.doing ?? null, doingKind: c.doingKind ?? null, pending: c.doing ? !c.useDone : null,
+      began: c.began ?? null,
     };
     // The session's sub-agents (Task tool) write their own logs beside it. One that can't
     // be read makes the whole count unknown rather than smaller.
@@ -386,6 +387,8 @@ export class TokenMeter {
     // takes many; what is counted so far stands if one fails).
     for (let round = 0; r && r.end > c.length && round < 400; round++) {
     for (const line of r.text.split("\n")) {
+      // When the session began (its first dated line): one resumed today did not start today.
+      if (c.began == null) { const m = line.match(/"timestamp":"([^"]+)"/); if (m) c.began = Date.parse(m[1]) || null; }
       if (sayingLine(line)) said = line;
       if (line.includes('"type":"tool_use"') && line.includes('"role":"assistant"') && !line.startsWith('{"type":"api-request-blob"') && !line.includes('"isSidechain":true')) {
         const ids = [...line.matchAll(/"type":"tool_use","id":"([^"]+)"/g)];
@@ -509,7 +512,10 @@ export function markToday(now = Date.now(), people = []) {
     if (k in base || !current(e)) continue;
     const at = k.lastIndexOf("@");
     const created = Number(k.slice(at + 1)) || 0;
-    if (created >= midnight) base[k] = 0;
+    // A terminal started today counts from nothing, unless it took up an older session
+    // (`claude --resume`): that one's tokens from before are not today's, so it counts from
+    // its first read, like a terminal from before today.
+    if (created >= midnight && !(e.began && e.began < midnight)) base[k] = 0;
     else {
       const read = one?.seen?.[k.slice(0, at)];
       if (!read || read.failed) continue;
@@ -519,6 +525,12 @@ export function markToday(now = Date.now(), people = []) {
       base[k] = (e.carry ?? 0) + (e.total ?? 0);
     }
     changed = true;
+  }
+  // One noted as starting from nothing before its session was known to be older: from now.
+  for (const [k, e] of Object.entries(book)) {
+    if (base[k] !== 0 || !current(e) || !(e.began && e.began < midnight) || (Number(k.slice(k.lastIndexOf("@") + 1)) || 0) < midnight) continue;
+    base[k] = (e.carry ?? 0) + (e.total ?? 0);
+    if (base[k]) changed = true;
   }
   for (const k of Object.keys(base)) if (!(k in book)) { delete base[k]; changed = true; }
   if (changed) setShared(TODAY, { day, base, v: VERSION });

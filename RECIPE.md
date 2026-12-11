@@ -697,7 +697,9 @@ status bar names who has waited longest for you and counts today's tokens.
   the status bar closes) and the macOS Dock badge shows the count (`setBadge`).
   Today's tokens: where each counted terminal stood when the day began for it is kept in
   `shared("office.today")` (`{ day, base: { terminal key: tokens }, v: 2 }`): 0 for a terminal
-  started today, else its count the first time the meter reads it today, or its last count
+  started today (unless it took up an older session, `claude --resume`: the meter keeps the
+  time of the log's first dated line as `began`, and one from before today counts like an
+  older terminal), else its count the first time the meter reads it today, or its last count
   when it has rested since (same status and turns, not working then; not while a read is
   going on: a night's use read in the morning isn't today's); closed terminals still
   count. The status bar runs the shared meter from its own timer too, so the count goes on
