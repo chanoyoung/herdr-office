@@ -31,7 +31,10 @@ export const castOption = () => opt("characters") ?? null;
 export const bossOffice = () => on("boss_office");
 
 /** When a desk shows its context gauge: always, filling (from 70 %) or off. */
-export const gaugeFrom = () => ({ filling: 0.7, off: null }[opt("context_gauge")] ?? 0);
+export const gaugeFrom = () => {
+  const v = opt("context_gauge");
+  return v === "off" ? null : v === "filling" ? 0.7 : 0;
+};
 
 /** Faces on the tabs (else the program's icon). */
 export const tabFaces = () => on("tab_faces");
