@@ -20,6 +20,14 @@ const GAP = 4;
 /** The states whose chips the bar shows. */
 const WAITING = ["blocked", "done"];
 
+/** An update of Herdr waits for you: staged for a restart, or there to download (as Herdr's own
+ *  Settings row says it; while it downloads by itself there is nothing to do yet). */
+function updateWaits() {
+  const u = updates();
+  const app = u?.app;
+  return Boolean(app && (app.ready || (app.available && !(u.mode === "auto" && app.downloading))));
+}
+
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -79,7 +87,7 @@ export default class Brand {
       this.button(t, "office-search", icon("search"), "Go to a desk", openFind),
       this.button(t, "office-new", "+", "New room (space)", () => run("space.new", {})),
       this.button(t, "office-more", "⋯", "Cast, rooms, window, machines", () => openMenu({ menu: "theme", sidebar: true })),
-      this.button(t, "office-settings", icon("settings"), "Settings", () => run("app.settings"), Boolean(updates()?.app?.ready)),
+      this.button(t, "office-settings", icon("settings"), "Settings", () => run("app.settings"), updateWaits()),
       fold,
     ];
     // Who is reachable: an offline room's news is stale (as the office's own chips). Only who

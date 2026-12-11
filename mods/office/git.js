@@ -70,7 +70,9 @@ export async function worktrees(folder, on) {
   // The first is the main checkout itself.
   const others = list.slice(1).filter((w) => !w.skip);
   for (const w of others.slice(0, DOORS_MAX)) {
-    const st = await exec("git", ["status", "--porcelain=v2", "--branch"], { cwd: w.path, on }).catch(() => null);
+    // Without the optional locks: a plain status rewrites the index under a lock, and an agent
+    // committing in that worktree just then would fail on it.
+    const st = await exec("git", ["--no-optional-locks", "status", "--porcelain=v2", "--branch"], { cwd: w.path, on }).catch(() => null);
     if (!st || st.code !== 0) continue;
     for (const l of st.stdout.split(/\r?\n/)) {
       const ab = l.match(/^# branch\.ab \+(\d+) -(\d+)/);

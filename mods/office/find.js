@@ -88,7 +88,11 @@ export default class Find {
   rows(snap) {
     const f = this.filter.trim().toLowerCase();
     const hit = (...words) => !f || words.filter(Boolean).join(" ").toLowerCase().includes(f);
-    const words = (p) => [snap.rooms.find((r) => r.space.id === p.space)?.space.name, p.label, deskName(p), p.program?.name, p.tab_name];
+    // Who waits is found by the same words as their desk below: the room's branch and machine too.
+    const words = (p) => {
+      const s = snap.rooms.find((r) => r.space.id === p.space)?.space;
+      return [s?.name, s?.branch, s?.machine, p.label, deskName(p), p.program?.name, p.tab_name];
+    };
     const out = [];
     if (this.kind === "waiting" || (this.kind === "all" && !f)) {
       const line = queue(snap.people).filter((x) => hit(...words(x.person), x.helper?.title));

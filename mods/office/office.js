@@ -75,7 +75,9 @@ export function chipTip(people, k) {
   const names = [...new Set(list.map((x) => (x.helper ? x.helper.title : nameOf(x.person))))];
   const shown = names.length > NAMED ? [...names.slice(0, NAMED - 1), `and ${names.length - NAMED + 1} more`] : names;
   const n = people.filter((p) => p.urgent === k).length;
-  return [`${n} ${WORD[k].toLowerCase()}`, ...shown, list.length > 1 ? "Click to go to each in turn" : "Click to go there"].join("\n");
+  // "1 needs you", "2 need you"; the others read the same for one and for many.
+  const count = k === "blocked" && n !== 1 ? `${n} need you` : `${n} ${WORD[k].toLowerCase()}`;
+  return [count, ...shown, list.length > 1 ? "Click to go to each in turn" : "Click to go there"].join("\n");
 }
 
 /** Status chips for the office's header and the sidebar's brand bar. Clicking one goes to the
@@ -497,6 +499,9 @@ export default class Office {
     if (chosen != null && chosen !== shared("office.cast") && !DEMO && !checking()) setShared("office.cast", chosen);
     const now = new Date();
     stamp(snap.people, now.getTime());
+    // The boss's line is kept wherever the office is drawn, the rail too: folded there for an
+    // hour, someone long since seen would only then start their ten minutes in the line.
+    const stood = DEMO ? demoLine() : checking() ? null : lineup(snap.people);
     // A new room is asked which checkout it is right away, not at the next tick (sorted: a
     // room that only moved, dragged or arranged, isn't new).
     const ids = rooms.map((r) => r.space.id).sort().join(" ");
@@ -563,11 +568,11 @@ export default class Office {
     // A repo's worktrees that no room is in yet wait in a chest of drawers after its desks.
     const taken = new Set([...places(spaces()).values()].map(samePath));
     const spareOf = (id) => ((DEMO ? demoCheckouts().get(id) : this.checkouts.info(id))?.others ?? []).filter((w) => !taken.has(samePath(w.path)));
-    const line = queue(awake, DEMO ? demoLine() : checking() ? null : lineup(snap.people));
+    const line = queue(awake, stood);
     // With the boss's door shut there is no line to stand in: everyone waits at their own desk.
     const shut = bossShut() || !bossOffice();
     const gone = new Set(shut ? [] : line.map((x) => (x.helper ?? x.person).address));
-    const boss = div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
+    const boss = !bossOffice() ? null : div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
       live: !DEMO, now, folded: shut, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
     }));
     const floor = div().id("office-floor").relative().size_full().flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
@@ -575,7 +580,7 @@ export default class Office {
     return root
       .child(this.header(t, awake, people))
       .when(Boolean(notes), (e) => e.child(notes))
-      .when(bossOffice(), (e) => e.child(boss))
+      .when(Boolean(boss), (e) => e.child(boss))
       .when(Boolean(hint), (e) => e.child(hint))
       .child(this.scrolled("office-floor", this.edgeWatch(floor, rooms.length)
         .on_hover((hovered, cx) => this.dragOut(hovered, cx))

@@ -276,10 +276,11 @@ export function prop(t, s, kind) {
   if (!art) return box;
   box.child(pic(s, kind, 0, art[0], 44, art[1]));
   if (kind === "coffee") {
-    // Steam from the cup beside the coffee maker.
+    // Steam from the cup beside the coffee maker (grey on a light floor, as the mugs' is).
+    const steam = isLight(t.surface) ? "#8a7d7055" : "#ffffff55";
     const P = painter(s);
-    box.child(P(31, 66, 1.5, 5).rounded(1).bg("#ffffff55").loop("opacity", { from: 0, to: 0.9, period: 1700 }))
-      .child(P(34, 65, 1.5, 5).rounded(1).bg("#ffffff55").loop("opacity", { from: 0.9, to: 0, period: 2100 }));
+    box.child(P(31, 66, 1.5, 5).rounded(1).bg(steam).loop("opacity", { from: 0, to: 0.9, period: 1700 }))
+      .child(P(34, 65, 1.5, 5).rounded(1).bg(steam).loop("opacity", { from: 0.9, to: 0, period: 2100 }));
   }
   return box;
 }
