@@ -214,17 +214,23 @@ export class TokenMeter {
   /** The entries, read once for a whole snapshot (`book`): each agent asked for them twice. */
   book() { return shared(KEY) ?? {}; }
 
+  /** A person's entry, only while the program it was counted for runs there: an OpenCode
+   *  started where Claude Code once ran showed that old session's model, tokens and chat. */
+  entry(p, book = this.book()) {
+    const e = p.created ? book[keyOf(p)] : null;
+    return e && (e.kind === "codex" ? isCodex(p) : isClaude(p)) ? e : null;
+  }
+
   /** Tokens for a person, or null when not counted (yet). */
   get(p, book = this.book()) {
-    if (!p.created) return null;
-    const e = book[keyOf(p)];
+    const e = this.entry(p, book);
     return current(e) ? e.carry + e.total : null;
   }
 
   /** What the person's session says now: { session (Claude Code's id), model, effort, context,
    *  limit, limitBy, asked } (each may be null; see SESSION). */
   info(p, book = this.book()) {
-    const e = p.created ? book[keyOf(p)] : null;
+    const e = this.entry(p, book);
     // (`session` is Claude Code's: the chat and the session lists go by it. A Codex one is not said.)
     return { session: e?.kind ? null : e?.session ?? null, ...Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null])) };
   }
