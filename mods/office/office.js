@@ -358,6 +358,8 @@ export default class Office {
   }
 
   dragEnd(cx) {
+    this.edge.from = null;
+    this.edge.armed = false;
     this.moveEnd(cx);
     const d = this.dragging;
     if (!d) return;
@@ -377,7 +379,18 @@ export default class Office {
     return el
       .on_size_change((size) => { this.edge.h = size.height; })
       .on_window_mouse_move((ev, cx) => {
-        if (!(this.dragging || this.moving)) { this.edge.speed = 0; return; }
+        if (!(this.dragging || this.moving)) { this.edge.speed = 0; this.edge.from = null; this.edge.armed = false; return; }
+        // A press that hasn't gone anywhere is a click, or a slow one: the floor doesn't
+        // scroll under it (held 0.2 s on a desk of the bottom row, it did, and the click
+        // could end as a tab moved). Only once the pointer has gone 8 px is it a drag.
+        const at = ev.position ?? ev.local_position ?? null;
+        if (!this.edge.armed) {
+          if (!at) this.edge.armed = true;
+          else {
+            this.edge.from ??= { x: at.x, y: at.y };
+            this.edge.armed = Math.abs(at.x - this.edge.from.x) + Math.abs(at.y - this.edge.from.y) >= 8;
+          }
+        }
         const zoom = Number(settings()?.zoom) || 1;
         const h = this.edge.h || 0, band = EDGE * zoom;
         // Positions may be against the scrolled content rather than the visible area: then the
@@ -385,7 +398,7 @@ export default class Office {
         const inner = ev.bounds && Math.abs(ev.bounds.height - h) > 2;
         const y = ev.local_position == null ? null : ev.local_position.y - (inner ? this.scroll.offset().y * zoom : 0);
         let speed = 0;
-        if (ev.pressed_button === "left" && h > 0 && y != null) {
+        if (this.edge.armed && ev.pressed_button === "left" && h > 0 && y != null) {
           // 0 at the band's inner side, 1 at the edge, up to 2 a band past it.
           if (y < band) speed = -Math.min(2, (band - y) / band);
           else if (y > h - band) speed = Math.min(2, (y - (h - band)) / band);
@@ -434,7 +447,7 @@ export default class Office {
     return v_flex().size_full().min_h(0)
       .child(this.scrolled("office-rail", this.edgeWatch(doors, rooms.length)
         .on_hover((hovered, cx) => this.dragOut(hovered, cx))
-        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline, drag })))
+        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline, drag, git: DEMO ? null : (id) => this.checkouts.info(id) })))
         .children(this.edgeMarker())))
       .child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("office-unfold").px(6).rounded(6).text_size(13).text_color(t.dim).cursor_pointer()
@@ -571,7 +584,9 @@ export default class Office {
     const line = queue(awake, stood);
     // With the boss's door shut there is no line to stand in: everyone waits at their own desk.
     const shut = bossShut() || !bossOffice();
-    const gone = new Set(shut ? [] : line.map((x) => (x.helper ?? x.person).address));
+    // Under the Waiting filter too: it keeps only who waits, and with their desks emptied the
+    // rooms showed nothing but "BRB" chairs. There they sit at their desks, and stand in line.
+    const gone = new Set(shut || filter === "waiting" ? [] : line.map((x) => (x.helper ?? x.person).address));
     const boss = !bossOffice() ? null : div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
       live: !DEMO, now, folded: shut, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
     }));

@@ -8,7 +8,7 @@ import { h_flex } from "gpui-base";
 import { focused } from "herdr";
 import { painter, pic, mix, alpha, isLight, shape, gradient, pattern, box, WOOD, windowArt, daylight, clock, bubble, doorLamp } from "./art.js";
 import { standing, bossBuddy, SEAT_W, SEAT_H, EDGE } from "./buddies.js";
-import { WALL_H, WORD, seatMenu, nameOf, agentTip } from "./room.js";
+import { WALL_H, WORD, seatMenu, nameOf, agentTip, few } from "./room.js";
 import { topOf, duration, sinceOf, visit, seenFor, toggleBoss } from "./data.js";
 import { openMenu } from "./menu.js";
 import { keyOf } from "./tokens.js";
@@ -53,7 +53,7 @@ function plateTip(need, done, seen) {
 }
 
 /** One visitor in line (a queue entry: `person`, maybe `helper`, and the `status` it waits in). */
-function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
+function visitor(t, s, cast, x, left, { live, now, spaceOf, on, pitch = SLOT }) {
   const P = painter(s);
   const who = x.helper ?? x.person;
   // Shown now (as its desk is lit): the agent in focus, or a helper being shown.
@@ -68,16 +68,16 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
   const tip = x.helper
     ? `${name} in ${where}\n${heldText(x, now)}\nHelping ${nameOf(x.person)}`
     : agentTip({ ...x.person, status: x.status }, now, { held: heldText(x, now), where });
-  return div().id(`visit-${who.address}`).absolute().left(left * s).top(0).w(SLOT * s).h(FLOOR_H * s)
+  // What is hovered and clicked is as wide as the line's pitch, not the slot: squeezed up,
+  // slots overlap, and the one drawn later took its neighbor's bubble and right half (a
+  // click there went to the wrong one). It sits a little right of the middle, under the
+  // bubble. The name's label is as narrow, so each still reads.
+  const wide = Math.min(SLOT, pitch);
+  const from = wide < SLOT ? Math.min(SLOT - wide, (SLOT - wide) / 2 + 4) : 0;
+  const hit = P(from, 0, wide, FLOOR_H).id(`visit-${who.address}`)
     .rounded(10 * s)
     .when(lit, (e) => e.bg(alpha(t.accent, 0.16)).border(1).border_color(alpha(t.accent, 0.55)))
     .hover((e) => e.bg(lit ? alpha(t.accent, 0.22) : alpha(t.foreground, 0.06)))
-    .child(P(SLOT / 2 - 15, BASE - 3, 30, 6).rounded_full().bg(alpha("#000000", 0.22)))
-    .child(body.el)
-    // How long it has waited for you is written in its bubble; once seen it has neither.
-    .when(!x.seen, (e) => e.children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k, null, since ? duration(now - since) : null)))
-    .child(P(2, FLOOR_H - 17, SLOT - 4, 13).rounded(3 * s).bg(alpha("#000000", isLight(t.surface) ? 0.55 : 0.32)).flex().items_center().justify_center()
-      .child(div().px(3 * s).truncate().text_size(Math.max(8, 9 * s)).text_color(lit ? "#fff3c4" : "#f1dcc6").child(name)))
     .cursor_pointer()
     .tooltip(tip)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -88,6 +88,15 @@ function visitor(t, s, cast, x, left, { live, now, spaceOf, on }) {
       else openMenu({ ...seatMenu(x.person, spaceOf(x.person.space)), line: x.seen ? keyOf(x.person) : null });
     })
     .on_click(() => { if (live) visit(x); });
+  const label = Math.max(20, wide - 4);
+  return div().absolute().left(left * s).top(0).w(SLOT * s).h(FLOOR_H * s)
+    .child(hit)
+    .child(P(SLOT / 2 - 15, BASE - 3, 30, 6).rounded_full().bg(alpha("#000000", 0.22)))
+    .child(body.el)
+    // How long it has waited for you is written in its bubble; once seen it has neither.
+    .when(!x.seen, (e) => e.children(bubble(t, q, x.status, (SLOT / 2 + 6) * k, Math.max(0, top - 18) * k, null, since ? duration(now - since) : null)))
+    .child(P((SLOT - label) / 2, FLOOR_H - 17, label, 13).rounded(3 * s).bg(alpha("#000000", isLight(t.surface) ? 0.55 : 0.32)).flex().items_center().justify_center()
+      .child(div().px(3 * s).truncate().text_size(Math.max(8, 9 * s)).text_color(lit ? "#fff3c4" : "#f1dcc6").child(name)));
 }
 
 /** The back wall, laid out as a room's: the name plate at the left, then a clock, the window
@@ -164,7 +173,10 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
   const pitch = n > 1 ? Math.min(SLOT, (room - SLOT) / (n - 1)) : SLOT;
   const at = (i) => deskX - 6 - SLOT - i * pitch;
   const f = live ? focused() : null;
-  const opts = { live, now: now.getTime(), spaceOf, on: [f?.terminal, f?.shown, f?.agent].filter(Boolean) };
+  const opts = { live, now: now.getTime(), spaceOf, on: [f?.terminal, f?.shown, f?.agent].filter(Boolean), pitch };
+  // The "+N" at the line's end: who they are (a few), and a click goes to the first of them.
+  const more = rest.map((x) => `${x.helper ? x.helper.title : nameOf(x.person)} (${heldText(x, opts.now).toLowerCase()})`);
+  const moreTip = [...few(more), "Click to go to the first"].join("\n");
 
   const rug = mix(t.surface, "#8c2f39", light ? 0.32 : 0.3);
   // You, in your chair behind your desk: its top edge (18 units down its picture) is where a
@@ -195,7 +207,10 @@ export function bossRoom(t, s, cast, list, roomPx, { live = true, now = new Date
       .flex().items_center().justify_center()
       .child(div().px(8 * s).py(3 * s).rounded(8 * s).bg(alpha(t.popover, 0.92)).border(1).border_color(t.border)
         .text_size(Math.max(9, 11 * s)).font_medium().text_color(t.foreground).child(`+${rest.length}`))
-      .tooltip(rest.map((x) => `${x.helper ? x.helper.title : nameOf(x.person)} (${heldText(x, opts.now).toLowerCase()})`).join("\n"))))
+      .cursor_pointer()
+      .tooltip(moreTip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => { if (live) visit(rest[0]); })))
     .children(line.map((x, i) => [x, i]).reverse().map(([x, i]) => visitor(t, s, cast, x, at(i), opts)));
   return alarm(el.child(floor));
 }

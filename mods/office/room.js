@@ -48,6 +48,8 @@ export function plateTip(space, vcs, hint = null) {
 /** A quote short enough for one line of a tooltip (they don't wrap). */
 const QUOTE_MAX = 80;
 const clip = (s) => (s.length > QUOTE_MAX ? `${s.slice(0, QUOTE_MAX - 1).trimEnd()}…` : s);
+/** A tooltip's list kept short: the first few and how many more (a hover is not a place to read twenty names). */
+export const few = (lines, n = 5) => (lines.length > n ? [...lines.slice(0, n - 1), `and ${lines.length - n + 1} more`] : lines);
 
 /** What a hover over an agent says (its desk, its tab, its place in the boss's line): one fact a
  *  line, what to act on first. Its name (and room: `where`); its state and for how long (`held`:
@@ -202,7 +204,7 @@ function crowd(t, s, boss, rest, { live = true, space = null } = {}) {
       .children(rest.slice(0, 7).map((k) => div().size(8 * s).flex_none().rounded_full().bg(t[k.status] ?? t.dim)
         .when(k.status === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 })))))
     .cursor_pointer()
-    .tooltip(rest.map((k) => `${k.title} (${(WORD[k.status] ?? k.status).toLowerCase()})`).join("\n"))
+    .tooltip(few(rest.map((k) => `${k.title} (${(WORD[k.status] ?? k.status).toLowerCase()})`)).join("\n"))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); if (live) menu(seatMenu(boss, space)); })
     .on_click(() => { if (live) goTo(boss); });
@@ -293,9 +295,23 @@ function wall(t, s, space, people, W, now, folded, fin, vcs = null, offline = fa
     .hover((e) => e.bg(t.hover).text_color(t.foreground).border_color(t.accent))
     .child("+");
   const plateMax = W - (W >= 470 ? 294 : 170) - (hire ? 32 : 0);
+  // What the name may take: the plate less what can't give way (the lamp, the commit counts,
+  // a folded room's dots) and a little for the machine's chip. Before, a narrow sidebar ran
+  // the chip and the dots out of the plate, over the "+" and toward the window.
+  // In pixels: text keeps a smallest size, so in a narrow sidebar it is wider than its units say.
+  const small = Math.max(9, 11 * s), gap = 7 * s;
+  const wide = (text, size) => [...String(text)].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x2e7f ? 1 : 0.58) * size, 0);
+  const commits = [vcs?.ahead > 0 ? `↑${vcs.ahead}` : null, vcs?.behind > 0 ? `↓${vcs.behind}` : null].filter(Boolean);
+  const countsPx = commits.length ? commits.reduce((n, c) => n + wide(c, small), 0) + (commits.length - 1) * 3 * s + gap : 0;
+  const dotsPx = folded && people.length ? Math.min(people.length, FOLDED_DOTS) * 10 * s + (people.length > FOLDED_DOTS ? wide("+99", Math.max(8, 10 * s)) + 3 * s : 0) + gap : 0;
+  const innerPx = Math.max(70, plateMax) * s - 20 * s - 2;
+  const fixedPx = 8 * s + gap + countsPx + dotsPx + (space.machine ? 30 * s + gap : 0);
+  const namePx = Math.max(22, Math.min(Math.max(70, plateMax * 0.62) * s, innerPx - fixedPx));
+  // The branch only where it has room to say something (squeezed to a dot, it was noise).
+  const branchRoom = innerPx - fixedPx - Math.min(namePx, wide(space.name || "~", Math.max(10, 13 * s))) - gap;
   const plate = h_flex()
     .id(`plate-${space.id}`)
-    .flex_none().mt(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s)
+    .flex_none().mt(16 * s).h(30 * s).max_w(Math.max(70, plateMax) * s).overflow_hidden()
     .px(10 * s).gap(7 * s).items_center().rounded(7 * s)
     .bg(space.active ? alpha(t.accent, 0.18) : t.raised)
     .border(1).border_color(space.active ? t.accent : t.border)
@@ -303,13 +319,13 @@ function wall(t, s, space, people, W, now, folded, fin, vcs = null, offline = fa
     .hover((e) => e.bg(t.hover))
     .child(div().size(8 * s).flex_none().rounded_full().bg(lamp))
     // The name keeps its room (up to most of the plate); the branch gives way first.
-    .child(div().flex_shrink_0().max_w(Math.max(70, plateMax * 0.62) * s).truncate().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child(space.name || "~"))
-    .when(Boolean(space.branch) && space.branch !== space.name, (e) => e.child(div().min_w(0).max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
+    .child(div().flex_shrink_0().max_w(namePx).truncate().text_size(Math.max(10, 13 * s)).font_semibold().text_color(t.foreground).child(space.name || "~"))
+    .when(Boolean(space.branch) && space.branch !== space.name && branchRoom >= 3 * small, (e) => e.child(div().min_w(0).max_w(90 * s).truncate().text_size(Math.max(9, 11 * s)).text_color(t.dim).child(space.branch)))
     // Commits not pushed yet and not pulled yet, as the spaces list shows them.
     .when(Boolean(vcs?.ahead || vcs?.behind), (e) => e.child(h_flex().flex_none().gap(3 * s).text_size(Math.max(9, 11 * s))
       .when(vcs?.ahead > 0, (d) => d.child(div().text_color(t.ansi2).child(`↑${vcs.ahead}`)))
       .when(vcs?.behind > 0, (d) => d.child(div().text_color(t.ansi1).child(`↓${vcs.behind}`)))))
-    .when(Boolean(space.machine), (e) => e.child(div().flex_none().px(5 * s).rounded(4 * s).bg(alpha(offline ? t.dim : t.accent, 0.15)).text_size(Math.max(8, 10 * s)).text_color(offline ? t.dim : t.accent).child(offline ? `${space.machine} · offline` : space.machine)))
+    .when(Boolean(space.machine), (e) => e.child(div().min_w(0).flex_shrink_1().truncate().px(5 * s).rounded(4 * s).bg(alpha(offline ? t.dim : t.accent, 0.15)).text_size(Math.max(8, 10 * s)).text_color(offline ? t.dim : t.accent).child(offline ? `${space.machine} · offline` : space.machine)))
     .when(folded && people.length > 0, (e) => e.child(h_flex().flex_none().gap(3 * s).items_center()
       .children(people.slice(0, FOLDED_DOTS).map((p) => div().size(7 * s).flex_none().rounded_full().bg(t[p.urgent] ?? alpha(t.dim, 0.6))
         .when(p.urgent === "blocked", (d) => d.loop("opacity", { from: 0.35, to: 1, period: 700 }))))
@@ -462,9 +478,13 @@ export function room(t, s, cast, r, roomPx, { live = true, now = new Date(), git
 }
 
 /** The narrow sidebar: each room as a door with its lamp and its number (as the spaces' keys go). */
-export function doorway(t, space, people, { live = true, number = null, offline = false, drag = null } = {}) {
+export function doorway(t, space, people, { live = true, number = null, offline = false, drag = null, git = null } = {}) {
   const top = offline ? null : topStatus(people);
   const lamp = t[top] ?? alpha(t.dim, 0.5);
+  // What its lamp says in color only, in words: who waits on you there.
+  const need = offline ? 0 : people.filter((p) => p.urgent === "blocked").length;
+  const done = offline ? 0 : people.filter((p) => p.urgent === "done").length;
+  const news = [need ? `${need} ${need === 1 ? "needs" : "need"} you` : null, done ? `${done} done` : null].filter(Boolean).join(", ");
   const el = div()
     .id(`door-${space.id}`)
     .relative()
@@ -473,8 +493,13 @@ export function doorway(t, space, people, { live = true, number = null, offline 
     .when(Boolean(space.active), (e) => e.child(div().absolute().left(-2).top(-2).w(34).h(42).rounded_t(4).border(2).border_color(t.accent)))
     .hover((e) => e.opacity(0.85))
     .cursor_pointer()
-    .tooltip([space.name || "~", `${people.length} ${people.length === 1 ? "agent" : "agents"}`, offline ? "Offline" : null].filter(Boolean).join("\n"))
+    .tooltip([space.name || "~", news || null, `${people.length} ${people.length === 1 ? "agent" : "agents"}`, offline ? "Offline" : null].filter(Boolean).join("\n"))
     .on_mouse_down("left", () => drag?.start(space, offline))
+    // The room's menu, as on its name plate: from the rail there was no hiring, renaming or closing.
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      if (live) menu({ menu: "room", space: space.id, machine: space.machine ?? null, name: space.name, git: git?.(space.id)?.kind ?? null });
+    })
     .when(Boolean(drag), (e) => e.on_mouse_move((ev, cx) => drag.move(space, ev, cx)))
     .on_click(() => { if (live) run("space.select", { id: space.id }); })
     .child(div().absolute().left(8).top(-7).w(14).h(4).rounded(2).bg(lamp)

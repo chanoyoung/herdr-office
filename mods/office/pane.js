@@ -23,6 +23,10 @@ import { openChat, closeChat, canChat, chatty } from "./chat.js";
 const HELPER_RANK = { blocked: 3, working: 2, idle: 1 };
 // What fits: the session's usage from this width (px), the helpers from this one.
 const USAGE_AT = 460;
+/** Below these the session's part goes without what it has used, then without its model:
+ *  at full length it pushed "Chat" and the pane's buttons out of a pane of middling width. */
+const USED_AT = 760;
+const MODEL_AT = 620;
 const HELPERS_AT = 360;
 
 // The first visible tab frame, including the active child of a stack (as Herdr's header finds it).
@@ -102,7 +106,7 @@ export default class Pane {
   // Only crossing a width where something comes or goes changes what's drawn.
   measure(size, cx) {
     const w = size.width / (Number(settings()?.zoom) || 1);
-    const band = (x) => (x >= USAGE_AT ? 2 : x >= HELPERS_AT ? 1 : 0);
+    const band = (x) => (x >= USED_AT ? 4 : x >= MODEL_AT ? 3 : x >= USAGE_AT ? 2 : x >= HELPERS_AT ? 1 : 0);
     const changed = band(w) !== band(this.width);
     this.width = w;
     if (changed) cx.notify();
@@ -147,7 +151,7 @@ export default class Pane {
       const fill = contextFill(who);
       out.push(h_flex().id(`pane-usage-${pane}`).flex_none().gap(6).items_center().text_size(11).text_color(t.muted)
         .tooltip(usageTip(who))
-        .when(Boolean(who.model), (el) => el.child(h_flex().flex_none().h(18).px(6).gap(4).items_center().rounded(5)
+        .when(Boolean(who.model) && this.width >= MODEL_AT, (el) => el.child(h_flex().flex_none().h(18).px(6).gap(4).items_center().rounded(5)
           .bg(alpha(t.foreground, 0.06)).text_size(10.5).font_medium().text_color(t.muted)
           .child(modelName(who.model))
           .when(Boolean(who.effort), (c) => c.child(div().text_color(t.dim).child(who.effort)))))
@@ -155,7 +159,7 @@ export default class Pane {
           .child(div().w(Math.max(2, Math.round(40 * fill))).h(4).rounded(2).bg(fillColor(t, fill)))))
         // How much of how much ("460k / 500k"), in the gauge's color once it calls for a look.
         .when(who.context != null, (el) => el.child(div().when(fill != null && fill >= 0.7, (d) => d.font_medium().text_color(fillColor(t, fill))).child(contextText(who))))
-        .when(who.tokens != null, (el) => el.child(div().text_color(t.dim).child(`${formatTokens(who.tokens)} used`)))
+        .when(who.tokens != null && this.width >= USED_AT, (el) => el.child(div().text_color(t.dim).child(`${formatTokens(who.tokens)} used`)))
         .when(!counted, (el) => el.child(div().text_color(t.dim).child(turns(who.turn)))));
     }
     const helpers = who.interns ?? [];
@@ -243,9 +247,12 @@ export default class Pane {
       .on_size_change((size, cx) => this.measure(size, cx))
       // Over the chat nothing shows on hover: no redraw of the whole chat for it.
       .on_hover((hovered, cx) => { this.hovered = hovered; if (!hovered) this.copied = null; if (!chat) cx.notify(); })
-      .on_click(() => run("pane.focus", { pane }))
-      .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where))
+      // (Over the chat its terminal is hidden: focusing it there would take the keyboard from the message box.)
+      .on_click(() => { if (!chat) run("pane.focus", { pane }); })
+      // What tells of the desk gives way (cut at its right end) before the buttons are pushed out.
+      .child(h_flex().flex_1().min_w(0).h_full().gap(8).items_center().overflow_hidden()
+        .children(who ? this.agent(t, who, pane, now) : this.plain(t, p))
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(where)))
       .when(flips, (el) => el.child(this.flip(t, pane, "Chat", "Read this agent as a chat\nStays on for every agent you go to", () => openChat(who))))
       .when(chat, (el) => el.child(this.flip(t, pane, "Terminal", "Back to the terminal\nAgents show as terminals again", () => closeChat())))
       // The terminal's address only with the buttons: hc's and the session's ids are rarely wanted.
