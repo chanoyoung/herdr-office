@@ -13,7 +13,7 @@
 // folder changes (watchFolder), at most every 1.5 s, and only while the window shows.
 
 import { div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, ScrollHandle, TextView, Slider, SliderState, SliderTrack, SliderIndicator, SliderThumb } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, ScrollHandle, TextView } from "gpui-base";
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName, hush } from "./data.js";
@@ -714,9 +714,6 @@ const EFFORT_ABOUT = {
   max: { text: "Deepest reasoning. Uses many tokens and can overthink: for the hardest tasks.", session: true },
 };
 
-/** How far apart the effort track's stops are, edge to edge (the widest word fits). */
-const STOP_W = 52;
-
 // What Claude Code's picker called each model when it was last read ("Opus 5.5", and what it
 // is for), kept across runs: the aliases move to new versions with Claude Code.
 let pickerRows = null;
@@ -787,23 +784,6 @@ export default class Chat {
       // Several lines: Enter sends, Shift+Enter starts a new one; the box grows to eight rows.
       this.input = TextareaState.new({ placeholder: "Message the agent, / for commands", rows: 1 });
       this.input.set_auto_grow(1, 8);
-      // The effort track's thumb (`effortTrack`): a drag writes here; what is under it shows
-      // as it moves, and the level is switched when it is let go.
-      this.slide = SliderState.new({ min: 0, max: EFFORTS.length - 1, step: 1, value: 1 });
-      // (`put` moves it too, to the level in use: that is not a drag.)
-      this.slide.on("change", (v, cx) => {
-        const i = Math.round(Number(v));
-        const put = this.slideSet === i;
-        this.slideSet = null;
-        if (!put && i !== this.sliding) { this.sliding = i; cx.notify(); }
-      });
-      this.slide.on("release", (v, cx) => {
-        const x = EFFORTS[Math.round(Number(v))];
-        this.sliding = null;
-        const who = this.who();
-        if (x && x !== (this.chosen(who).effort ?? who?.effort ?? null)) this.choose({ effort: x }, who, cx);
-        else cx.notify();
-      });
       this.input.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx); });
       // A "/" typed first opens the command list: what is typed picks from it.
       // (Emptied by hand, the box forgets which earlier message it had brought back.)
@@ -1674,8 +1654,6 @@ export default class Chat {
     const chose = this.chosen(who);
     const model = chose.model ?? modelName(who?.model).toLowerCase();
     const effort = chose.effort ?? who?.effort ?? null;
-    // Sent while it works, a switch waits in Claude Code's queue for the turn to end.
-    const later = who?.status === "working";
     const label = (text, note = null, plain = false) => h_flex().flex_none().mx(4).px(8).pt(4).pb(2).gap(8).text_size(sz(10.5)).text_color(t.dim)
       .child(div().flex_1().child(text)).when(Boolean(note), (e) => e.child(div().flex_none().text_color(plain ? t.muted : t.working).child(note)));
     // The level under the thumb while it is dragged, else the one in use.
@@ -1694,56 +1672,60 @@ export default class Chat {
     return this.panel(t, "chat-models", [
       ...MODELS.map((m) => ({ ...named(m), lit: model.startsWith(m.id), mark: model.startsWith(m.id) ? (chose.model === m.id ? "picked" : "current") : null, on: (cx) => this.choose({ model: m.id }, who, cx) })),
       { name: "More…", text: "Claude Code's own list", mark: "in terminal", on: (cx) => this.post("/model", cx) },
-    ], label("Model", later ? "After this turn" : null)).w_full().max_w(360).self_end()
+    ], label("Model")).w_full().max_w(360).self_end()
       .child(div().h(1).flex_none().mx(12).my(4).bg(t.border))
       .child(label("Effort", shown ? `${shown[0].toUpperCase()}${shown.slice(1)}` : null, true))
-      .child(this.effortTrack(t, effort, cx))
-      // What the level does, and how long it is kept: the picker sets it for this session;
-      // sent as a command (while it works), Claude Code also keeps it for new ones, but max.
+      .child(this.effortTrack(t, effort))
+      // What the level does, and how long it is kept: the picker sets it for this session.
       .child(v_flex().flex_none().mx(12).pt(6).pb(4).gap(1).text_size(sz(10.5))
         .child(div().text_color(t.muted).child(about ? about.text : "Not known yet: it shows once the model has replied."))
-        .when(Boolean(about), (e) => e.child(div().text_color(t.dim).child(later && !about.session ? "Also kept as the default for new sessions." : "For this session."))));
+        .when(Boolean(about), (e) => e.child(div().text_color(t.dim).child("For this session."))));
   }
 
-  /** How hard it thinks, as a track to drag along (or click): five stops, the level in words
-   *  under them. The thumb is the slider's own state, which a drag writes; `sliding` is the
-   *  stop under it while it is held, so the words follow before anything is sent. */
-  effortTrack(t, effort, cx) {
+  /** How hard it thinks, as a track of five stops to drag along (or click): a cell a stop,
+   *  the groove through their middles, the thumb in the cell of the level in use and each
+   *  level's word under its stop. Laid out by cells, so thumb, dots and words line up at any
+   *  width, and the thumb can only stand on a stop. Pressing a cell takes hold (`grabbing`),
+   *  moving over another with the button down moves the thumb there (`sliding`: the words
+   *  follow before anything is sent) and letting go switches (`drop`). The app's own slider
+   *  let the thumb rest between stops and hung it under its groove: the user's finding. */
+  effortTrack(t, effort) {
     const at = this.sliding ?? EFFORTS.indexOf(effort);
-    // Let go of, the thumb stands at the level in use (after a switch made elsewhere, or
-    // one that didn't go through). From a timer: moving it asks for a redraw.
-    const stands = this.slide ? Math.round(Number(this.slide.value())) : -1;
-    if (this.slide && this.sliding == null && at >= 0 && stands !== at && this.slideTo !== at) {
-      this.slideTo = at;
-      cx.timer.after(1, (cx) => { this.slideTo = null; if (this.sliding == null) { this.put(at); cx.notify(); } });
-    }
-    const dot = (i) => div().size(6).flex_none().rounded_full().bg(at >= 0 && i <= at ? t.accent : mix(t.background, t.foreground, 0.28));
-    const track = this.slide
-      ? Slider.new(this.slide).child(SliderTrack.new(this.slide).flex().items_center().h(22).w_full().cursor_pointer().child(
-        SliderIndicator.new(this.slide).relative().w_full().h(4).rounded(2).bg(alpha(t.foreground, 0.12))
-          .range_style((fill) => fill.rounded(2).bg(t.accent))
-          .child(SliderThumb.new(this.slide).id("chat-effort-thumb").size(16).rounded(8).ml(-8).bg(t.foreground).border(2).border_color(t.accent).shadow_sm())))
-      : div().h(22);
-    return v_flex().id("chat-effort").flex_none().mx(12).mt(2)
-      // The stops are STOP_W apart from edge to edge, as the words under them are, so the
-      // track runs between the middles of the first and the last.
-      .child(div().relative().h(22).mx(STOP_W / 2)
-        .child(h_flex().absolute().left(-3).right(-3).top(8).h(6).justify_between().children(EFFORTS.map((_x, i) => dot(i))))
-        .child(div().absolute().left(0).right(0).top(0).h(22).child(track)))
-      .child(h_flex().justify_between().children(EFFORTS.map((x, i) => div().id(`chat-effort-${x}`).w(STOP_W).flex_none().h(18).flex().items_center().justify_center()
-        .text_size(sz(10.5)).text_color(i === at ? t.foreground : t.dim).cursor_pointer()
-        .when(i === at, (e) => e.font_medium())
-        .when(i !== at, (e) => e.hover((s) => s.text_color(t.foreground)))
+    const groove = alpha(t.foreground, 0.12);
+    const half = (on, shown) => div().flex_1().h(4).bg(shown ? (on ? t.accent : groove) : alpha(t.foreground, 0));
+    const last = EFFORTS.length - 1;
+    return h_flex().id("chat-effort").flex_none().mx(12).mt(2)
+      .children(EFFORTS.map((x, i) => v_flex().id(`chat-effort-${x}`).flex_1().min_w(0).cursor_pointer()
         .tooltip(EFFORT_ABOUT[x].text)
-        .on_click((_e, cx) => { cx.stop_propagation(); this.put(i); if (effort !== x) this.choose({ effort: x }, this.who(), cx); })
-        .child(x))));
+        .on_mouse_down("left", (_e, cx) => { cx.stop_propagation(); this.grabbing = true; this.sliding = i; cx.notify(); })
+        .on_mouse_move((e, cx) => {
+          if (!this.grabbing) return;
+          if (e.pressed_button !== "left") return this.drop(cx);
+          if (this.sliding !== i) { this.sliding = i; cx.notify(); }
+        })
+        .on_mouse_up("left", (_e, cx) => this.drop(cx))
+        .on_click((_e, cx) => cx.stop_propagation())
+        .child(div().relative().h(22)
+          // The groove's two halves in this cell: up to the thumb in the accent color.
+          .child(h_flex().absolute().left(0).right(0).top(9).h(4)
+            .child(half(at >= 0 && i <= at, i > 0)).child(half(at >= 0 && i < at, i < last)))
+          .child(div().absolute().left(0).right(0).top(0).h(22).flex().items_center().justify_center()
+            .child(i === at
+              ? div().size(16).flex_none().rounded_full().bg(t.foreground).border(2).border_color(t.accent).shadow_sm()
+              : div().size(6).flex_none().rounded_full().bg(at >= 0 && i < at ? t.accent : mix(t.background, t.foreground, 0.28)))))
+        .child(div().h(18).flex().items_center().justify_center().text_size(sz(10.5))
+          .text_color(i === at ? t.foreground : t.dim).when(i === at, (e) => e.font_medium()).child(x))));
   }
 
-  /** Moves the effort track's thumb to a stop (not a drag: `slideSet` tells its change apart). */
-  put(i) {
-    if (!this.slide || Math.round(Number(this.slide.value())) === i) return;
-    this.slideSet = i;
-    this.slide.set_value(i);
+  /** Lets go of the effort track's thumb: the level it stands on is switched to. */
+  drop(cx) {
+    if (!this.grabbing) return;
+    this.grabbing = false;
+    const x = EFFORTS[this.sliding ?? -1];
+    this.sliding = null;
+    const who = this.who();
+    if (x && x !== (this.chosen(who).effort ?? who?.effort ?? null)) this.choose({ effort: x }, who, cx);
+    else cx.notify();
   }
 
   /** The model panel was opened (not `opened`: that is the map of unfolded turns, and a field
@@ -1872,18 +1854,20 @@ export default class Chat {
       try {
         await first;
         if (terminal !== this.terminal) return;
-        // Resting, the switch is made in Claude Code's own picker (`quiet`): no prompt, so no
-        // turn ends and Herdr has nothing to announce.
+        // The switch is made in Claude Code's own picker (`quiet`): no prompt, so no turn ends
+        // and Herdr has nothing to announce. While it works too: the picker opens over the
+        // turn and the switch holds from its next request (tried on a running session). Not
+        // while it waits on a dialog, which the keys would answer.
         let ok = false;
         const status = this.who()?.status ?? null;
-        if (status !== "working" && status !== "blocked") {
+        if (status !== "blocked") {
           const picking = this.picking = this.quiet(terminal, k, value, cx);
           ok = await picking;
           if (this.picking === picking) this.picking = null;
           if (ok) cx.notify();
         }
-        // Working (the command waits in its queue for the turn's end), or the picker was not
-        // as expected: the command. Claude Code ends that as a turn when it rests: its "done"
+        // The picker was not as expected: the command (while it works, it waits in the queue for
+        // the turn's end). Claude Code ends that as a turn when it rests: its "done"
         // is hushed (waiting on a dialog, nothing is sent, so there is nothing to hush).
         if (!ok) {
           const now = this.who()?.status ?? null;
@@ -1970,6 +1954,15 @@ export default class Chat {
     const cleared = Boolean(this.cleared) && this.cleared === this.session;
     if (this.cleared && !cleared) this.cleared = null;
     const c = this.path && !cleared ? logs.get(this.path) : null;
+    // The keyboard goes to the message box when the chat comes up, or turns to another agent,
+    // as it goes to a terminal that is gone to: before, what was typed went on into the
+    // terminal hidden behind the chat.
+    const up = this.following && Boolean(who) && Boolean(this.input) && chatShown();
+    if (up && this.keysFor !== this.terminal) {
+      this.keysFor = this.terminal;
+      cx.timer.after(40, () => { if (this.keysFor === this.terminal && chatShown()) this.input.focus(); });
+    }
+    if (!up) this.keysFor = null;
     let items = c?.items ?? [];
     // A request cancelled before any answer (Esc: Claude Code puts it back in the terminal's
     // box) stays the log's last line until the next request replaces it (`add`). The last
@@ -2190,7 +2183,10 @@ export default class Chat {
         .when(this.models && !offered.length, (b) => b.child(div().relative().h(0).w_full().flex_none()
           // A press anywhere else puts it away (on the chip too, whose click would open it again: `shutAt`).
           .child(div().absolute().right(0).bottom(0).w(360).max_w_full().child(this.switcher(t, who, cx).shadow_md()
-            .on_mouse_down_out((_e, cx) => { this.models = false; this.shutAt = Date.now(); cx.notify(); })))))
+            // (The effort thumb let go of anywhere over the panel is let go of: its cells only hear of their own.)
+            .on_mouse_up("left", (_e, cx) => this.drop(cx))
+            .on_mouse_move((e, cx) => { if (this.grabbing && e.pressed_button !== "left") this.drop(cx); })
+            .on_mouse_down_out((_e, cx) => { this.drop(cx); this.models = false; this.shutAt = Date.now(); cx.notify(); })))))
 
         .child(h_flex().min_h(38).flex_none().pl(6).pr(12).py(6).gap(4).items_end().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
           // Up, Down and Tab belong to the box (it moves its cursor with them) unless the
