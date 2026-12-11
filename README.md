@@ -32,8 +32,9 @@ glance who is busy, who is waiting for you and who is done.
 - **Status chips** in the header count agents by state (hover for their names); click one
   to walk through the agents (or their helpers) in that state.
 - **Filter the desks** under the header (in the window, in the header itself): All, Pinned
-  (pinned agents only), Waiting (only who needs you or is done), Working or Idle. Where
-  the five don't fit in words, the three states are a dot of their color and a count. A
+  (pinned agents only), Working or Idle (and Waiting, only who needs you or is done, where
+  the boss's office is turned off: with one, they stand there). Where
+  they don't fit in words, the states are a dot of their color and a count. A
   room left with no desk
   shrinks to its faded wall; its door shows everyone again.
 - **The boss's office** sits above the rooms, with you at its desk, all grown up. Whoever
@@ -82,9 +83,13 @@ glance who is busy, who is waiting for you and who is done.
   calls as they come, and its to-do list sits above the box. The box has "+" to add
   files (or drop them on the chat: they go in as "@path"), "/" for Claude Code's commands
   (typing "/" lists them too, your own commands and skills first) and the model's name to
-  switch model or effort (the panel floats over the chat above it, and says what each effort level does, and that Claude Code
+  switch model or effort (the panel floats over the chat above it: the models by their
+  current versions, and the effort as a track to drag along or click, with what the level
+  under the thumb does. While the agent rests the switch is made in Claude Code's own model
+  picker, for this session: no turn ends, so nothing is announced. While it works the
+  command is sent instead and applies after the turn, and Claude Code then
   keeps it as the default for new sessions, except max, which is for the session only; a
-  switch made while it works applies after the turn; the chip shows a pick at once and the panel closes, it brings no "done" (no notification, no place in the boss's line or the counts), and a
+  the chip shows a pick at once, and a
   switch, from here or typed in the terminal, is not a line of the chat). The chat keeps to a
   column toward the left of a wide pane, with a line where the day changes and a time and
   "Copy" under each message. Click a tool call to unfold the whole of it where it stands (the command and its

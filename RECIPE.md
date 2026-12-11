@@ -52,7 +52,8 @@ status bar names who has waited longest for you and counts today's tokens.
   "Nobody is working.", "No pinned agents. Pin one from its desk's menu.", "No desks yet.".
 - Under the header, the desk filter: a 24 px segmented control (`foreground` at 6 %, the
   chosen one on `raised`) with "All", "Pinned 1", "Waiting 3" (the count `blocked`),
-  "Working 3", "Idle 1". In the
+  "Working 3", "Idle 1" (Waiting only where the boss's office is turned off: with one,
+  who waits stands there, and a stored `waiting` counts as All). In the
   window it sits in the header before "+ Room"; in the sidebar it takes its own row,
   stretched across. Pinned keeps pinned agents' desks; Waiting keeps people whose most
   urgent status (helpers counted) is needs you or done, Working and Idle those whose most
@@ -471,10 +472,32 @@ status bar names who has waited longest for you and counts today's tokens.
   terminal") shows the terminals once sent. The model chip ("Fable 5.2 medium ⌄") opens a panel (floating over the chat above the chip: absolute, right and bottom 0, in a relative block of height 0 before the box, so the chat keeps its place)
   (360 px, under the chip): "Model" with Fable, Opus, Sonnet, Haiku, Default (`/model <alias>`,
   the session's marked "current") and "More…" (bare `/model`, then the terminal), a rule, then
-  "Effort" as one track of five equal segments (low to max, `/effort <level>`, the current one
-  raised, each segment's tooltip what it does), then what the level in use does (`EFFORT_ABOUT`,
-  after Claude Code's own answers to `/effort`) and how long it lasts: "Also kept as the
-  default for new sessions." (low to xhigh), "For this session only." (max). While the agent
+  "Effort" with the level in words at the right ("High") and a track to drag (gpui-base's
+  `Slider`, `SliderTrack`, `SliderIndicator`, `SliderThumb` on one `SliderState` 0..4 in
+  steps of 1, made in `init`): a 4 px groove (`foreground` 12 %, the filled part `accent`),
+  a 16 px thumb (`foreground`, 2 px `accent` border), a 6 px dot at each stop (`accent` up
+  to the thumb), and under them low, medium, high, xhigh, max, each 52 px wide so the
+  groove runs between the middles of the first and last (a click on a word switches too;
+  each word's tooltip says what it does). `change` only shows the stop under the thumb
+  (`sliding`), `release` switches; let go of, the thumb is put at the level in use
+  (`put`, from a timer). Then what the level under the thumb does (`EFFORT_ABOUT`,
+  after Claude Code's own answers to `/effort`) and how long it lasts: "For this session."
+  (a switch made in the picker, and max), "Also kept as the default for new sessions."
+  (the command, sent while it works). A resting agent is switched in Claude Code's own
+  model picker (`quiet`): `hc keys <t> alt+p`, the picker read off the screen (`pickerOf`
+  in `dialog.js`: rows "N.  Opus 5.5  For complex work…" with "❯" on one, "● High effort
+  ←/→ to adjust", a foot offering "s to use this session only"), up/down to the model's
+  row or left/right to the level, the screen read again to see it got there, then "s"
+  (Enter would also save that row's model as the default for new sessions). No prompt is
+  sent, so no turn ends: a `/effort high` ends as one, and Herdr plays its "done" sound
+  and posts a notification for it (the chat hides the terminal, so it counts as not looked
+  at). The picker writes nothing to the log, so the meter is told (`meter().set`). If the
+  picker is not as expected it is shut with Esc and the command is sent (hushed, below).
+  The rows also name the models (`remember`, kept in the mod's `localStorage` as
+  "models"): the panel lists "Opus 5.5" with the picker's own line about it, "Default"
+  with "Now Opus 5.5"; before the picker was ever read (it is opened once to read, when
+  the panel opens on a resting agent) the newest version a session here has used.
+  While the agent
   works the panel says "After this turn": a switch sent then waits in Claude Code's queue.
   A pick shows at once on the chip and in the panel ("picked") and closes the panel:
   `chose` keeps each pick with what the meter said before it (and the picks still on their
