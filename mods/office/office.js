@@ -4,7 +4,7 @@
 //            narrower than 160 px it becomes a rail of doors
 
 import { div } from "gpui-kit";
-import { v_flex, h_flex, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle, Scrollbar } from "gpui-base";
 import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, spaces, machines, hc, checking, shared, setShared, window as appWindow } from "herdr";
 import { meter, keyOf } from "./tokens.js";
 import { checkouts, places, samePath } from "./git.js";
@@ -25,7 +25,10 @@ const GAP = 14;
 const RAIL = 160;
 /** How close to the floor's top or bottom a held drag scrolls it, and how long it waits there first (ms). */
 const EDGE = 36;
-const EDGE_WAIT = 250;
+const EDGE_WAIT = 200;
+/** Scrolling at the edges: px per step at full depth (twice that past the edge), and ms between steps. */
+const EDGE_SPEED = 14;
+const EDGE_EVERY = 16;
 const ORDER = ["blocked", "done", "working", "idle"];
 
 /** How long a machine list stays fresh: a little under the timer's 30 s, so whichever copy
@@ -116,8 +119,7 @@ export default class Office {
     this.dragging = null; // { from, machine, over }: a room being dragged by its name plate
     this.moving = null; // { from, tab, space, pinned, over }: a desk being dragged onto another in its room
     this.copied = null;
-    this.edge = { dir: 0, ticking: false, at: null }; // scrolling while a drag is held at the floor's top or bottom
-    this.heights = new Map(); // room id → drawn height (script px), to find the room above or below the view
+    this.edge = { speed: 0, ticking: false, n: 0, h: 0, mark: null }; // scrolling while a drag is held at the floor's top or bottom
     if (checking() || DEMO) return;
     // Durations and the wall clocks move once a minute or so, token counts follow the
     // agents' logs, rooms that moved are asked which git checkout they are, and remote
@@ -364,56 +366,74 @@ export default class Office {
     cx.notify();
   }
 
-  // A room or desk dragged to the top or bottom edge of the scroll area (or past it, over
-  // the header) scrolls it a room (or door) at a time while held there, so it can reach a
-  // room out of view. A ScrollHandle only reveals direct children, so each step brings the
-  // next row above or below the view in. `at`: how the area is laid out (see `edgeStep`).
-  edgeWatch(el, at) {
-    this.edge.at = at;
-    return el.when(Boolean(this.dragging || this.moving), (e) => e.on_window_mouse_move((ev, cx) => {
-      const zoom = Number(settings()?.zoom) || 1;
-      const y = ev.local_position.y, h = ev.bounds?.height ?? 0, band = EDGE * zoom;
-      const held = ev.pressed_button === "left" && h > 0;
-      this.edge.dir = !held ? 0 : y < band ? -1 : y > h - band ? 1 : 0;
-      if (this.edge.dir && !this.edge.ticking) {
-        this.edge.ticking = true;
-        cx.timer.after(EDGE_WAIT, (cx) => this.edgeTick(cx));
-      }
-    }));
+  // A room or desk dragged near the top or bottom of the scroll area (or past it, over the
+  // boss's office or the header) scrolls it smoothly while held there, faster the deeper in,
+  // so it can reach a room out of view. Always listening: a drag starts on a press that
+  // doesn't redraw, so a handler added only while dragging would come too late.
+  edgeWatch(el, n) {
+    this.edge.n = n;
+    return el
+      .on_size_change((size) => { this.edge.h = size.height; })
+      .on_window_mouse_move((ev, cx) => {
+        if (!(this.dragging || this.moving)) { this.edge.speed = 0; return; }
+        const zoom = Number(settings()?.zoom) || 1;
+        const h = this.edge.h || 0, band = EDGE * zoom;
+        // Positions may be against the scrolled content rather than the visible area: then the
+        // box is taller than the area, and the offset comes off.
+        const inner = ev.bounds && Math.abs(ev.bounds.height - h) > 2;
+        const y = ev.local_position == null ? null : ev.local_position.y - (inner ? this.scroll.offset().y * zoom : 0);
+        let speed = 0;
+        if (ev.pressed_button === "left" && h > 0 && y != null) {
+          // 0 at the band's inner side, 1 at the edge, up to 2 a band past it.
+          if (y < band) speed = -Math.min(2, (band - y) / band);
+          else if (y > h - band) speed = Math.min(2, (y - (h - band)) / band);
+        }
+        this.edge.speed = speed;
+        if (speed && !this.edge.ticking) {
+          this.edge.ticking = true;
+          cx.timer.after(EDGE_WAIT, (cx) => this.edgeTick(cx));
+        }
+      });
   }
 
+  // A ScrollHandle can only reveal a direct child, so each step moves one invisible 1 px
+  // marker (after the rooms, so their indexes stay) to the next place and reveals it: at the
+  // new top going up, at the new bottom going down. The request runs at the next layout.
+  // `edgeMarker` hands `.children` a list: `.child(null)` throws and freezes the view.
   edgeTick(cx) {
-    const { dir, at } = this.edge;
-    if (!dir || !at || !(this.dragging || this.moving)) { this.edge.ticking = false; return; }
-    this.edgeStep(dir, at);
-    cx.timer.after(at.every, (cx) => this.edgeTick(cx));
+    const { speed } = this.edge;
+    if (!speed || !(this.dragging || this.moving)) { this.edge.ticking = false; this.edge.mark = null; return; }
+    const top = this.scroll.offset().y, view = this.scroll.viewport_size().height, all = this.scroll.content_size().height;
+    const next = Math.max(0, Math.min(all - view, top + speed * EDGE_SPEED));
+    if (view && Math.abs(next - top) >= 0.5) {
+      this.edge.mark = speed < 0 ? next : next + view - 1;
+      this.scroll.scroll_to_item(this.edge.n);
+      cx.notify();
+    }
+    cx.timer.after(EDGE_EVERY, (cx) => this.edgeTick(cx));
   }
 
-  // Rows of `cols` children, each row as tall as its tallest, `gap` apart after `pad`.
-  edgeStep(dir, { n, cols, pad, gap, height }) {
-    const top = this.scroll.offset().y, view = this.scroll.viewport_size().height;
-    if (!view) return;
-    let y = pad;
-    let pick = -1;
-    for (let i = 0; i < n; i += cols) {
-      let rowH = 0;
-      for (let k = i; k < Math.min(n, i + cols); k++) rowH = Math.max(rowH, height(k));
-      if (dir < 0 && y < top - 1) pick = i;
-      if (dir > 0 && y + rowH > top + view + 1) { pick = i; break; }
-      y += rowH + gap;
-    }
-    if (pick >= 0) this.scroll.scroll_to_item(pick);
+  // A plain scroll area with a bar laid over it (`Scrollbar` finds it by id), so the area
+  // itself is the element that scrolls and hears the pointer (see `edgeWatch`).
+  scrolled(id, area) {
+    return div().relative().flex_1().min_h(0).child(area).child(Scrollbar.vertical(id).absolute().inset_0());
+  }
+
+  edgeMarker() {
+    const y = this.edge.mark;
+    return y == null || !(this.dragging || this.moving) ? [] : [div().absolute().left(0).top(y).w(1).h(1)];
   }
 
   // Doors numbered as the spaces' keys go, and » to unfold the sidebar again (on macOS the
   // traffic lights cover the brand bar's toggle).
   rail(t, rooms) {
     const drag = this.drag(rooms, "y");
-    const doors = v_flex().id("office-rail").flex_1().min_h(0).items_center().pt(18).pb(10).gap(16).overflow_y_scrollbar().track_scroll(this.scroll);
+    const doors = v_flex().id("office-rail").relative().size_full().items_center().pt(18).pb(10).gap(16).overflow_y_scroll().track_scroll(this.scroll);
     return v_flex().size_full().min_h(0)
-      .child(this.edgeWatch(doors, { n: rooms.length, cols: 1, pad: 18, gap: 16, height: () => 40, every: 150 })
+      .child(this.scrolled("office-rail", this.edgeWatch(doors, rooms.length)
         .on_hover((hovered, cx) => this.dragOut(hovered, cx))
-        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline, drag }))))
+        .children(rooms.map((r, i) => doorway(t, r.space, r.people, { live: !DEMO, number: r.space.index ?? i + 1, offline: r.offline, drag })))
+        .children(this.edgeMarker())))
       .child(h_flex().h(28).flex_none().items_center().justify_center()
         .child(div().id("office-unfold").px(6).rounded(6).text_size(13).text_color(t.dim).cursor_pointer()
           .hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -550,22 +570,20 @@ export default class Office {
     const boss = div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
       live: !DEMO, now, folded: shut, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
     }));
-    // Rooms' drawn heights, for scrolling a room at a time while a drag is held at an edge.
-    const zoom = Number(settings()?.zoom) || 1;
-    const heightOf = (i) => this.heights.get(rooms[i]?.space.id) ?? roomPx * 0.6;
-    const floor = div().id("office-floor").flex_1().min_h(0).flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
-      .overflow_y_scrollbar().track_scroll(this.scroll);
+    const floor = div().id("office-floor").relative().size_full().flex().flex_wrap().items_start().content_start().gap(GAP).p(pad)
+      .overflow_y_scroll().track_scroll(this.scroll);
     return root
       .child(this.header(t, awake, people))
       .when(Boolean(notes), (e) => e.child(notes))
       .when(bossOffice(), (e) => e.child(boss))
       .when(Boolean(hint), (e) => e.child(hint))
-      .child(this.edgeWatch(floor, { n: rooms.length, cols, pad, gap: GAP, height: heightOf, every: 450 })
+      .child(this.scrolled("office-floor", this.edgeWatch(floor, rooms.length)
         .on_hover((hovered, cx) => this.dragOut(hovered, cx))
         .children(rooms.map((r, i) => room(t, s, cast, r, roomPx, {
           live: !DEMO, now, git: DEMO ? (id) => demoCheckouts().get(id) ?? null : (id) => this.checkouts.info(id),
           folded: Boolean(folded[r.space.id]), drag, move, floorSelects: this.sidebar,
           shown: shown[i], screened: filter !== "all" && !shown[i].length, unscreen: () => setOfficeFilter("all"), gone, spare: spareOf(r.space.id),
-        }).on_size_change((size) => this.heights.set(r.space.id, size.height / zoom)))));
+        })))
+        .children(this.edgeMarker())));
   }
 }
