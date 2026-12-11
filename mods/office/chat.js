@@ -39,7 +39,9 @@ const BACK = 24000000;
 /** Messages kept from a log, and turns drawn at first (Show earlier adds as many). */
 const KEEP = 6000;
 const PAGE = 12;
+/** How much of an answer is drawn before "Show all", and how much of a message is kept at all. */
 const TEXT_MAX = 6000;
+const FULL_MAX = 200000;
 const RELOAD_EVERY = 1500;
 /** A change in the log's folder that isn't the log's own still has it read this long after the last read. */
 const RELOAD_ANYWAY = 15000;
@@ -65,9 +67,14 @@ const show = (child) => run("layout.select", { stack: STACK, child });
 const MODE = "office.chat";
 export const chatMode = () => Boolean(shared(MODE));
 export function setChatMode(on) { if (chatMode() !== Boolean(on)) setShared(MODE, Boolean(on)); }
-/** Tabs whose chat stepped aside for the terminal (a dialog to answer there): they stay so
- *  until the agent works again or you choose Chat. */
-const held = new Set();
+/** Said when something can't be sent because a dialog is up in the terminal. */
+const WAITS = "It is waiting on you: answer above, or in the terminal, first.";
+/** Tabs whose chat stepped aside for the terminal (a dialog to answer there, a command that
+ *  answers there): tab → whether the agent has been seen resting since. They stay so until
+ *  the agent goes to work after that, or you choose Chat. (Let go at any "working", a
+ *  command sent while it worked brought the chat straight back, over the picker it then
+ *  opened in the terminal.) */
+const held = new Map();
 /** The agent the chat showed last, for when the keyboard is in the chat and no pane has it. */
 let last = null;
 let selected = 0;
@@ -97,7 +104,10 @@ export function keepChat(people) {
   const who = chatMode() ? subject(people) : null;
   let want = false;
   if (who) {
-    if (held.has(who.tab) && who.status === "working") held.delete(who.tab);
+    if (held.has(who.tab)) {
+      if (who.status !== "working") held.set(who.tab, true);
+      else if (held.get(who.tab)) held.delete(who.tab);
+    }
     want = !held.has(who.tab);
   }
   if (want === on) return 0;
@@ -211,6 +221,9 @@ function picsIn(text) {
   return out;
 }
 const clip = (s) => (s.length > TEXT_MAX ? `${s.slice(0, TEXT_MAX)}…` : s);
+// Your words and its answers are kept whole (they were cut at 6000 characters with no word of
+// it, and "Copy" and "Edit" gave back the cut text); how much is drawn is up to `ask` and `say`.
+const kept = (s) => (s.length > FULL_MAX ? `${s.slice(0, FULL_MAX)}…` : s);
 const baseName = (p) => String(p ?? "").split(/[\\/]/).filter(Boolean).pop() ?? "";
 const slashed = (p) => String(p ?? "").split("\\").join("/").toLowerCase();
 
@@ -340,7 +353,7 @@ function add(c, line) {
     if (said.includes("<task-notification>")) { notice(c, said); return; }
     const text = unwrap(said.replace(REMINDER, "").replace(PASTED, "$1").trim());
     if ((a.origin?.kind ?? "human") !== "human" || (a.commandMode ?? "prompt") !== "prompt" || !text || INJECTED.test(text)) return;
-    push({ kind: "ask", text: clip(text), images: 0, mid: true });
+    push({ kind: "ask", text: kept(text), images: 0, mid: true });
     return;
   }
   if (o.type === "system") {
@@ -415,7 +428,7 @@ function add(c, line) {
       while (k >= 0 && !(c.items[k].kind === "ask" && c.items[k].parent === parent)) k--;
       if (k >= 0) { c.items.length = k; c.tools.clear(); }
     }
-    push({ kind: "ask", text: clip(text), images, parent });
+    push({ kind: "ask", text: kept(text), images, parent });
     return;
   }
   if (o.type !== "assistant" || !Array.isArray(m.content)) return;
@@ -428,7 +441,7 @@ function add(c, line) {
   // Claude Code's own filler where no answer was due.
   if (m.model === "<synthetic>" && m.content.every((b) => b?.type !== "text" || /^No response requested\.?$/.test((b.text ?? "").trim()))) return;
   for (const b of m.content) {
-    if (b?.type === "text" && b.text?.trim()) push({ kind: "say", text: clip(b.text.trim()), pics: picsIn(b.text) });
+    if (b?.type === "text" && b.text?.trim()) push({ kind: "say", text: kept(b.text.trim()), pics: picsIn(b.text) });
     else if (b?.type === "tool_use") {
       const d = doingOf(b.name, b.input);
       const path = b.input?.file_path ?? b.input?.notebook_path ?? null;
@@ -729,6 +742,8 @@ export default class Chat {
     this.big = null;
     /** Which of your earlier messages Up brought back into the box (0: the last; -1: none). */
     this.recall = -1;
+    /** What was typed for agents the chat has turned away from (terminal → the box's text). */
+    this.drafts = new Map();
     /** What the foot of its screen says (`look`): the permission mode, a request being retried. */
     this.mode = null;
     this.retry = null;
@@ -754,7 +769,8 @@ export default class Chat {
       this.input.set_auto_grow(1, 8);
       this.input.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx); });
       // A "/" typed first opens the command list: what is typed picks from it.
-      this.input.on("change", (_e, cx) => { bindKeys(cx); this.at = 0; this.models = false; cx.notify(); });
+      // (Emptied by hand, the box forgets which earlier message it had brought back.)
+      this.input.on("change", (_e, cx) => { bindKeys(cx); this.at = 0; this.models = false; if (!this.input.value()) this.recall = -1; cx.notify(); });
       this.input.on("focus", (_e, cx) => bindKeys(cx));
       bindKeys(cx);
     }
@@ -838,7 +854,7 @@ export default class Chat {
 
   /** The next permission mode: Shift+Tab in the terminal, then the screen says which it is. */
   cycle(cx) {
-    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; return cx.notify(); }
+    if (this.who()?.status === "blocked") { this.error = WAITS; return cx.notify(); }
     const terminal = this.terminal;
     this.error = null;
     cx.spawn(async (cx) => {
@@ -859,7 +875,7 @@ export default class Chat {
     const c = this.path ? logs.get(this.path) : null;
     const list = (c?.queue ?? []).filter((x) => x && !x.hidden && !SWITCHES.test(x.text));
     if (this.taking || !list.length) return;
-    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; return cx.notify(); }
+    if (this.who()?.status === "blocked") { this.error = WAITS; return cx.notify(); }
     const lines = list.reduce((n, x) => n + x.raw.split("\n").length, 0);
     if (lines > 40) { this.error = "Too long to take back from here: press Up in the terminal."; return cx.notify(); }
     const terminal = this.terminal, path = this.path, popped = c.popped ?? 0;
@@ -877,7 +893,10 @@ export default class Chat {
           const keys = [];
           for (let i = 0; i < lines + 4; i++) keys.push("ctrl+u", "backspace");
           await hc(["keys", terminal, ...keys]);
-          if (terminal === this.terminal) this.type([this.input.value().trim(), ...list.map((x) => x.text)].filter(Boolean).join("\n\n"), true);
+          const back = list.map((x) => x.text);
+          if (terminal === this.terminal) this.type([this.input.value().trim(), ...back].filter(Boolean).join("\n\n"), true);
+          // The chat turned to another agent meanwhile: the words wait in this one's draft.
+          else this.drafts.set(terminal, [this.drafts.get(terminal)?.trim(), ...back].filter(Boolean).join("\n\n"));
         }
       } catch (e) { this.error = String(e?.message ?? e); }
       this.taking = false;
@@ -981,10 +1000,10 @@ export default class Chat {
   }
 
   /** Marks Find's words in a message's Markdown: every place, the message in hand stronger. */
-  lit(view, item, t) {
+  lit(view, item, t, md = item.md) {
     const q = this.sought;
     if (!q) return view;
-    const text = item.md.toLowerCase();
+    const text = String(md ?? "").toLowerCase();
     const color = alpha(t.ansi3 ?? t.accent, item.n === this.hitN ? 0.5 : 0.22);
     for (let at = text.indexOf(q), n = 0; at >= 0 && n < 40; at = text.indexOf(q, at + q.length), n++) view.highlight_range(at, at + q.length, color);
     return view;
@@ -1047,6 +1066,15 @@ export default class Chat {
   /** Turns the layout's chat to another agent: its log, nothing left open from the last one. */
   aim(who) {
     if (!who || who.address === this.terminal) return;
+    // What was being typed stays with the agent it was for (it sat in the next one's box, and
+    // Enter sent it there); `render` puts this one's own back in the box.
+    if (this.input && this.terminal && !this.redraft) {
+      const typed = this.input.value();
+      if (typed.trim()) this.drafts.set(this.terminal, typed); else this.drafts.delete(this.terminal);
+    }
+    if (this.input) this.redraft = who.address;
+    this.recall = -1;
+    this.cleared = null;
     this.terminal = who.address;
     this.tab = who.tab;
     this.path = null;
@@ -1121,7 +1149,9 @@ export default class Chat {
     const typed = (this.input?.value() ?? "").replace(/[\r\n]+$/, "");
     if (!/^\/[^\s]*$/.test(typed)) return [];
     const f = typed.slice(1).toLowerCase();
-    return [...this.cmds.filter((c) => c.name.toLowerCase().startsWith(f)), ...this.cmds.filter((c) => !c.name.toLowerCase().startsWith(f) && c.name.toLowerCase().includes(f))];
+    // The command typed out in full comes first ("/init" is not one of yours that starts so).
+    const is = (c) => c.name.toLowerCase() === f, starts = (c) => c.name.toLowerCase().startsWith(f);
+    return [...this.cmds.filter(is), ...this.cmds.filter((c) => !is(c) && starts(c)), ...this.cmds.filter((c) => !starts(c) && c.name.toLowerCase().includes(f))];
   }
 
   /** Writes text into the box where the cursor is, and puts the keyboard there. */
@@ -1171,7 +1201,7 @@ export default class Chat {
   post(text, cx, stay = false) {
     if (!text || this.sending) return Promise.resolve(false);
     // Waiting on a dialog, what is typed goes into it (Enter would pick its first choice).
-    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; cx.notify(); return Promise.resolve(false); }
+    if (this.who()?.status === "blocked") { this.error = WAITS; cx.notify(); return Promise.resolve(false); }
     if (!stay) this.models = false;
     // What a command answers with a dialog (or with words its log doesn't keep) is in the terminal.
     const word = text.match(/^\/(\S+)\s*$/)?.[1];
@@ -1204,8 +1234,18 @@ export default class Chat {
           // The chat may have turned to another agent meanwhile: the rest is about this one.
           if (terminal === this.terminal) {
             // A command is not something said: the log never shows it as your words.
-            if (!text.startsWith("/")) this.sent = { text, at: Date.now(), queued };
+            if (!text.startsWith("/")) {
+              const sent = this.sent = { text, at: Date.now(), queued };
+              // Still not in the log a little later: the terminal may be in a new session
+              // (after /clear, a restart) that the meter, which tells the chat of it, has not
+              // read yet. It reads a resting agent only when its status moves.
+              for (const ms of [3000, 8000]) cx.timer.after(ms, (cx) => { if (this.sent === sent && terminal === this.terminal) this.reread(terminal, cx); });
+            }
+            // A new conversation: the old one is put away at once (its log goes on being the
+            // session's until the first message of the new one, up to half a minute).
+            if (!queued && /^\/(clear|reset|new)$/.test(text.trim())) { this.cleared = this.session; cx.timer.after(2000, (cx) => this.reread(terminal, cx)); }
             this.toEnd = true;
+            this.show = PAGE;
             if (away) this.leave();
           }
         }
@@ -1236,7 +1276,7 @@ export default class Chat {
   leave() {
     if (this.p.overlay ?? props()?.overlay) return closeOverlay(this.p.overlay ?? props()?.overlay);
     // Chat mode stays on: this tab alone shows its terminal for now.
-    if (this.tab) held.add(this.tab);
+    if (this.tab) held.set(this.tab, this.who()?.status !== "working");
     show("main");
   }
 
@@ -1268,11 +1308,29 @@ export default class Chat {
     else this.dock.file(full, cx, line, changes);
   }
 
+  /** The file a name in its words most likely means: it writes `room.js` for
+   *  mods/office/room.js, which is not in the session's folder. The last file a tool of this
+   *  session touched whose path ends with the name; else the name as written. */
+  named(path) {
+    const p = String(path ?? "").split("\\").join("/");
+    if (/^([A-Za-z]:)?\//.test(p) || p.startsWith("~/")) return p;
+    const end = `/${p.replace(/^[.][/]/, "").toLowerCase()}`;
+    const items = (this.path ? logs.get(this.path) : null)?.items ?? [];
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (items[i].kind !== "tools") continue;
+      for (let k = items[i].list.length - 1; k >= 0; k--) {
+        const known = items[i].list[k].path;
+        if (known && known.toLowerCase().endsWith(end)) return known;
+      }
+    }
+    return p;
+  }
+
   /** A link in its words: a file it named opens beside the chat, anything else as links do. */
   follow(url, cx) {
     if (!url.startsWith(FILE_LINK)) return cx.open_url(url);
     const [path, line] = decodeURIComponent(url.slice(FILE_LINK.length)).split("#");
-    this.openFile(path, cx, line ? Number(line) : null);
+    this.openFile(this.named(path), cx, line ? Number(line) : null);
   }
 
   /** What you asked: a bubble on the right (four fifths of the column at most), and under it
@@ -1376,12 +1434,22 @@ export default class Chat {
 
   say(t, item, face) {
     if (item.kind === "error") return this.failure(t, item);
-    item.md ??= linked(item.text);
+    // A very long answer is drawn up to a point, with the rest a click away ("Copy" has all of it).
+    const long = item.text.length > TEXT_MAX;
+    const whole = long && this.whole.has(item.n);
+    let md;
+    if (long && !whole) md = item.mdCut ??= linked(`${item.text.slice(0, TEXT_MAX)}…`);
+    else md = item.md ??= linked(item.text);
     const shots = this.shots(t, `say-${item.n}`, item.pics, item.at);
     return h_flex().id(`chat-say-${item.n}`).w_full().flex_none().gap(10).items_start().pt(10)
       .child(div().w(24).flex_none().children(face ? [face] : []))
       .child(v_flex().flex_1().min_w(0).text_color(t.foreground)
-        .child(this.lit(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md), item, t).selectable(true).on_link_click((url, cx) => this.follow(url, cx)))
+        .child(this.lit(TextView.markdown(`chat-md-${this.path}-${item.n}${whole ? "-all" : ""}`, md), item, t, md).selectable(true).on_link_click((url, cx) => this.follow(url, cx)))
+        .when(long, (e) => e.child(h_flex().pt(4).child(this.link(t, `chat-say-more-${item.n}`,
+          whole ? "Show less" : `Show all (${formatTokens(item.text.length - TEXT_MAX)} more characters)`, (cx) => {
+            if (whole) this.whole.delete(item.n); else this.whole.add(item.n);
+            cx.notify();
+          }))))
         // The pictures it names, where it names them.
         .children(shots ? [shots] : []));
   }
@@ -1628,7 +1696,7 @@ export default class Chat {
         // Claude Code answers a switch made while it rests as a finished turn: no "done" for it
         // (waiting on a dialog, nothing is sent, so there is nothing to hush).
         const status = this.who()?.status ?? null;
-        if (status !== "working" && status !== "blocked") hush(terminal, status);
+        if (status !== "working" && status !== "blocked") hush(terminal, status, this.who()?.turn ?? null);
         const ok = await this.post(`/${k} ${value}`, cx, true);
         // Not sent: the chip goes back to what is in use.
         if (!ok && this.chose?.[k]?.value === value) { delete this.chose[k]; cx.notify(); }
@@ -1644,7 +1712,7 @@ export default class Chat {
     if (!who) return;
     // Typed in the terminal, the switch may have made it "done" already: just now, it was resting.
     const fresh = who.status === "done" && Date.now() - (who.stateSince ?? 0) < 10000;
-    if (who.status !== "working") hush(who.address, fresh ? "idle" : who.status);
+    if (who.status !== "working") hush(who.address, fresh ? "idle" : who.status, fresh ? who.turn : who.turn + 1, true);
     const book = shared(TOKENS) ?? {};
     const key = keyOf(who);
     const e = book[key];
@@ -1679,6 +1747,20 @@ export default class Chat {
   render(cx) {
     const t = theme();
     const who = this.who();
+    // The box takes the draft of the agent the chat turned to (`aim`). From a timer: a change
+    // to the box asks for a redraw, which can't be asked for while drawing.
+    if (this.redraft && this.input) {
+      const to = this.redraft;
+      cx.timer.after(1, (cx) => {
+        if (this.redraft !== to) return;
+        this.redraft = null;
+        if (this.terminal !== to) return;
+        const text = this.drafts.get(to) ?? "";
+        this.drafts.delete(to);
+        if (this.input.value() !== text) { this.input.set_value(text); this.input.set_selected_range({ start: text.length, end: text.length }); }
+        cx.notify();
+      });
+    }
     // A new session in the terminal (/clear, a restart): find its log.
     if (who?.session && who.session !== this.session && !this.finding) {
       this.finding = true;
@@ -1687,7 +1769,11 @@ export default class Chat {
     // Shown again after a while out of sight (minimized): what was written meanwhile is read
     // now (letting the watch go has the loop read), not at the folder's next change.
     if (this.unseen && appWindow()?.visible !== false) { this.unseen = false; this.watch?.cancel?.(); }
-    const c = this.path ? logs.get(this.path) : null;
+    // Cleared from here (/clear): the old conversation is put away, though its log is the
+    // session's until the new one's first message.
+    const cleared = Boolean(this.cleared) && this.cleared === this.session;
+    if (this.cleared && !cleared) this.cleared = null;
+    const c = this.path && !cleared ? logs.get(this.path) : null;
     let items = c?.items ?? [];
     // A request cancelled before any answer (Esc: Claude Code puts it back in the terminal's
     // box) stays the log's last line until the next request replaces it (`add`). The last
@@ -1732,6 +1818,8 @@ export default class Chat {
         const k = turns.findIndex((x) => x.ask === hit || x.body.includes(hit));
         if (k >= 0 && turns.length - k > this.show) this.show = turns.length - k;
         if (k >= 0 && turns[k].work.includes(hit)) this.opened.set(turns[k].key, true);
+        // In the part of a long answer that isn't drawn: all of it, then.
+        if (hit.kind === "say" && hit.text.length > TEXT_MAX && !hit.text.slice(0, TEXT_MAX).toLowerCase().includes(sought)) this.whole.add(hit.n);
       }
     }
     this.hits = hits.length;
@@ -1871,7 +1959,7 @@ export default class Chat {
             .on_click((_e, cx) => this.earlier(cx))
             .child(this.reading ? "Reading…" : "Show earlier"))
           .when(from === 0 && Boolean(c?.cut) && !more, (e) => e.child(reader ? "Earlier messages aren't shown." : "Earlier messages are in the terminal."))
-          .when(!c, (e) => e.child(this.path ? "Reading…" : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
+          .when(!c, (e) => e.child(cleared ? "A new conversation: nothing said yet." : this.path ? "Reading…" : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
           .when(Boolean(c) && !items.length, (e) => e.child("Nothing said yet.")))
         .children(rows)
         // What it is doing now, as the desk's tooltip says it.
@@ -1885,7 +1973,8 @@ export default class Chat {
           .child(h_flex().id("chat-latest").h(28).px(12).gap(6).items_center().rounded(14).border_1().border_color(t.border).bg(t.surface).shadow_md()
             .text_size(sz(11.5)).text_color(this.unread ? t.accent : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => { cx.stop_propagation(); this.toEnd = true; this.away = false; this.unread = false; cx.notify(); })
+            // (Back at the end, the turns scrolled back to are let go: each redraw built them all.)
+            .on_click((_e, cx) => { cx.stop_propagation(); this.toEnd = true; this.show = PAGE; this.away = false; this.unread = false; cx.notify(); })
             .child(icon("down", this.unread ? t.accent : t.muted, 13))
             .child(this.unread ? "New messages" : "Jump to latest")))))
       .when(!reader, (e) => e.child(h_flex().flex_none().pl(pad).pr(24).pb(12).justify_start().child(v_flex().w_full().max_w(COL).gap(6)
@@ -1896,13 +1985,16 @@ export default class Chat {
           .child(div().flex_1().min_w(0).truncate().child(now ?? "It needs you in the terminal."))
           .child(div().id("chat-answer").flex_none().px(8).py(2).rounded(5).font_medium().cursor_pointer()
             .hover((s) => s.bg(alpha(t.blocked, 0.2))).on_click(() => this.leave()).child("Answer in terminal"))))
-        .when(Boolean(this.error), (b) => b.child(div().text_size(sz(11.5)).text_color(t.blocked).child(this.error)))
+        // (That it waits on you is not said any more once it doesn't.)
+        .when(Boolean(this.error) && (blocked || this.error !== WAITS), (b) => b.child(div().text_size(sz(11.5)).text_color(t.blocked).child(this.error)))
         .when(offered.length > 0, (b) => b.child(this.panel(t, "chat-cmds", offered.slice(first, first + CMD_ROWS).map((c, k) => ({
           name: `/${c.name}`, text: c.text, mine: c.mine, lit: first + k === at, mark: c.tui ? "in terminal" : null, on: (cx) => this.pick(c, cx),
         })))))
         // The switch floats over the chat above the chip: in the flow it took a whole band of the chat away.
         .when(this.models && !offered.length, (b) => b.child(div().relative().h(0).w_full().flex_none()
-          .child(div().absolute().right(0).bottom(0).w(360).max_w_full().child(this.switcher(t, who).shadow_md()))))
+          // A press anywhere else puts it away (on the chip too, whose click would open it again: `shutAt`).
+          .child(div().absolute().right(0).bottom(0).w(360).max_w_full().child(this.switcher(t, who).shadow_md()
+            .on_mouse_down_out((_e, cx) => { this.models = false; this.shutAt = Date.now(); cx.notify(); })))))
 
         .child(h_flex().min_h(38).flex_none().pl(6).pr(12).py(6).gap(4).items_end().rounded(10).border_1().border_color(t.input ?? t.border).bg(t.surface)
           // Up, Down and Tab belong to the box (it moves its cursor with them) unless the
@@ -1934,7 +2026,7 @@ export default class Chat {
             .tooltip(`${MODES[this.mode].text}\nClick for the next mode (Shift+Tab in the terminal)`)
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_click((_e, cx) => { cx.stop_propagation(); this.cycle(cx); }).child(MODES[this.mode].name)))
-          .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
+          .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { if (Date.now() - (this.shutAt ?? 0) > 400) this.models = !this.models; cx.notify(); }))
           .child(stoppable
             ? h_flex().id("chat-stop").flex_none().px(8).py(3).gap(6).items_center().rounded(6).text_size(sz(11.5)).font_medium()
               .text_color(stopping ? t.dim : t.foreground).cursor_pointer().hover((s) => s.bg(t.hover))

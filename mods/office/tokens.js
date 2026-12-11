@@ -206,17 +206,20 @@ export class TokenMeter {
     this.busy = 0;     // when a refresh started (a copy closing mid-read cuts it off: see BUSY_FOR)
   }
 
+  /** The entries, read once for a whole snapshot (`book`): each agent asked for them twice. */
+  book() { return shared(KEY) ?? {}; }
+
   /** Tokens for a person, or null when not counted (yet). */
-  get(p) {
+  get(p, book = this.book()) {
     if (!p.created) return null;
-    const e = (shared(KEY) ?? {})[keyOf(p)];
+    const e = book[keyOf(p)];
     return current(e) ? e.carry + e.total : null;
   }
 
   /** What the person's session says now: { session (Claude Code's id), model, effort, context,
    *  limit, limitBy, asked } (each may be null; see SESSION). */
-  info(p) {
-    const e = p.created ? (shared(KEY) ?? {})[keyOf(p)] : null;
+  info(p, book = this.book()) {
+    const e = p.created ? book[keyOf(p)] : null;
     return { session: e?.session ?? null, ...Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null])) };
   }
 

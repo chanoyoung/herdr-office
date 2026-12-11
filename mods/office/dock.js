@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView } from "gpui-base";
-import { readTextFile, settings } from "herdr";
+import { readTextFile, settings, home } from "herdr";
 import { sz } from "./options.js";
 import { alpha } from "./art.js";
 
@@ -102,9 +102,13 @@ function diffBlock(t, key, lines, { tall = false } = {}) {
     .when(lines.length > shown.length, (e) => e.child(div().px(10).pt(4).text_color(t.dim).child(`${lines.length - shown.length} more lines (in Copy)`)));
 }
 
-/** A path as written (an absolute one, or one from the session's folder), to read. */
+/** A path as written (an absolute one, one from the home folder as "~/…", Git Bash's "/c/…"
+ *  on Windows, or one from the session's folder), to read. */
 export function resolve(path, cwd) {
   const p = String(path ?? "").split("\\").join("/");
+  if (p.startsWith("~/")) return `${home().split("\\").join("/").replace(/[/]+$/, "")}/${p.slice(2)}`;
+  const drive = (process.platform === "win32" || process.platform === "windows") ? p.match(/^\/([A-Za-z])\/(.*)$/) : null;
+  if (drive) return `${drive[1].toUpperCase()}:/${drive[2]}`;
   if (/^([A-Za-z]:)?\//.test(p) || !cwd) return p;
   return `${String(cwd).split("\\").join("/").replace(/[/]+$/, "")}/${p.replace(/^[.][/]/, "")}`;
 }

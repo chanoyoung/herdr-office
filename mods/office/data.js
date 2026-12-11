@@ -66,13 +66,14 @@ export function snapshot(meter = null) {
       interns: [],
     };
   });
+  const book = meter && !DEMO ? meter.book() : null;
   for (const p of people) {
     if (DEMO) {
       for (const k of ["tokens", "model", "effort", "context", "limit", "limitBy", "asked", "replied", "doing", "doingKind", "pending"]) p[k] ??= null;
       continue;
     }
-    p.tokens = meter?.get(p) ?? null;
-    if (meter) Object.assign(p, meter.info(p));
+    p.tokens = meter?.get(p, book) ?? null;
+    if (meter) Object.assign(p, meter.info(p, book));
   }
   if (!DEMO) unhush(people);
   const byAddress = new Map(people.map((p) => [p.address, p]));
@@ -399,21 +400,32 @@ const hushes = () => {
 };
 
 /** Hushes a terminal's notifications for a while: a switch was just sent, or read in its log.
- *  `was` is the status it had before the switch. */
-export function hush(address, was = null) {
+ *  `was` is the status it had before the switch. `turn` is its count of turns now, for telling
+ *  the switch's own end from a real turn's: Claude Code ends a switch as a turn (the count
+ *  goes up by one), so a count above what the switches account for (`upto`) is a turn you
+ *  asked for, and its "done" is news (ended within the 20 s, it was hushed too). `seen`: the
+ *  switch was read in the log, where one hushed when it was sent shows up again; then
+ *  `turn` is the count its end makes, not one more switch. */
+export function hush(address, was = null, turn = null, seen = false) {
   const now = Date.now();
   const all = hushes();
   const next = Object.fromEntries(Object.entries(all).filter(([, e]) => e?.held || now - (e?.at ?? 0) < HUSH_FOR));
   const kept = next[address];
   // A second switch in a row keeps what it was before the first.
-  next[address] = { at: now, was: kept && now - kept.at < HUSH_FOR ? kept.was : was, held: false };
+  const live = Boolean(kept) && now - kept.at < HUSH_FOR;
+  const before = live ? kept.upto ?? 0 : 0;
+  const upto = turn == null ? (live ? kept.upto ?? null : null) : seen ? Math.max(before, turn) : Math.max(before, turn) + 1;
+  next[address] = { at: now, was: live ? kept.was : was, held: false, upto };
   setShared(HUSH, next);
 }
 
 /** True while a terminal is hushed. */
 export function hushed(address) {
   const e = hushes()[address];
-  return Boolean(e) && Date.now() - (e.at ?? 0) < HUSH_FOR;
+  if (!e || Date.now() - (e.at ?? 0) >= HUSH_FOR) return false;
+  // A turn of its own has ended since the switch: that is not the switch's news.
+  const turn = e.upto == null || DEMO ? null : terminals().find((t) => t.address === address)?.turn ?? null;
+  return !(turn != null && turn > e.upto);
 }
 
 /** Takes a switch's "done" back to what the agent was before it. */
@@ -431,6 +443,8 @@ function unhush(people) {
       continue;
     }
     if (e.was === "done" || !e.was) continue;
+    // Done with a turn of its own since the switch: really done.
+    if (e.upto != null && p.turn > e.upto) { next ??= { ...all }; delete next[p.address]; continue; }
     if (!e.held) {
       if (now - (e.at ?? 0) >= HUSH_FOR) continue;
       next ??= { ...all };
