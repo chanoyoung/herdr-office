@@ -113,7 +113,7 @@ export function resolve(path, cwd) {
  *  `ui`: { copied (the key last copied), copy(key, text, cx), openFile(path, cx) }. */
 export function callParts(t, x, ui) {
   const d = x.detail ?? {};
-  const part = (name, title, text, { tone = null, lang = "", body = null } = {}) => {
+  const part = (name, title, text, { tone = null, lang = "", body = null, prose = false } = {}) => {
     const key = `${x.id}-${name}`;
     return v_flex().id(`call-${key}`).flex_none().gap(3)
       .child(h_flex().items_center().gap(8)
@@ -124,7 +124,9 @@ export function callParts(t, x, ui) {
           .child(ui.copied === key ? "Copied" : "Copy")))
       .child(body ?? div().id(`call-box-${key}`).max_h(PART_H).overflow_y_scrollbar().rounded(8).border_1()
         .border_color(tone ? alpha(tone, 0.35) : t.border).bg(tone ? alpha(tone, 0.06) : alpha(t.foreground, 0.03)).px(4).text_size(sz(12))
-        .child(TextView.markdown(`call-md-${key}`, fenced(text, lang)).selectable(true)));
+        // Words (what a helper was asked, what it answered) read as Markdown; the rest as code.
+        .when(prose, (e) => e.px(10).py(2))
+        .child(TextView.markdown(`call-md-${key}`, prose ? text : fenced(text, lang)).selectable(true)));
   };
   const parts = [];
   if (x.path) {
@@ -143,8 +145,14 @@ export function callParts(t, x, ui) {
   });
   if (d.content) parts.push(part("content", "Written", d.content));
   if (d.input) parts.push(part("input", "Asked for", d.input, { lang: "json" }));
+  // A helper (the Task or Agent tool): what it was asked and what it answered, as words.
+  if (d.prompt) parts.push(part("prompt", x.agent?.type ? `Asked of ${x.agent.type}` : "Asked", d.prompt, { prose: true }));
+  if (x.agent && x.out && x.state === "ok") {
+    parts.push(part("out", x.agent.background ? "Started in the background" : "Answered", x.out, { prose: true }));
+    if (x.note) parts.push(part("note", x.bg === "completed" ? "Finished" : `Ended (${x.bg})`, x.note, { prose: true }));
+  }
   // What an edit hands back only repeats it (the file around the change): shown when it failed.
-  if (x.out && x.state !== "declined" && !(x.kind === "edit" && x.state === "ok")) parts.push(part("out", x.state === "failed" ? "Error" : "Output", x.out, { tone: x.state === "failed" ? t.blocked : null }));
+  else if (x.out && x.state !== "declined" && !(x.kind === "edit" && x.state === "ok")) parts.push(part("out", x.state === "failed" ? "Error" : "Output", x.out, { tone: x.state === "failed" ? t.blocked : null }));
   else if (x.state === "out") parts.push(div().flex_none().text_size(sz(11)).text_color(t.dim).child("No result yet."));
   else if (!parts.length) parts.push(div().flex_none().text_size(sz(11)).text_color(t.dim).child("Nothing more to show."));
   return parts;

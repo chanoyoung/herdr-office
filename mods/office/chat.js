@@ -13,7 +13,7 @@
 // folder changes (watchFolder), at most every 1.5 s, and only while the window shows.
 
 import { div, svg, image } from "gpui-kit";
-import { v_flex, h_flex, TextareaState, Textarea, ScrollHandle, TextView } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, ScrollHandle, TextView } from "gpui-base";
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName, hush } from "./data.js";
@@ -132,9 +132,45 @@ const KEYS = "OfficeChatKeys";
 let bound = false;
 function bindKeys(cx) {
   if (bound || typeof cx?.bind_keys !== "function") return;
-  const keys = (contexts) => ["up", "down", "tab"].flatMap((k) => contexts.map((context) => ({ keystroke: k, action: `office-chat-${k}`, context })));
+  const keys = (contexts) => [
+    ...["up", "down", "tab"].flatMap((k) => contexts.map((context) => ({ keystroke: k, action: `office-chat-${k}`, context }))),
+    // Find in the chat, wherever in it the keyboard is.
+    ...["ctrl-f", "cmd-f"].flatMap((k) => contexts.map((context) => ({ keystroke: k, action: "office-chat-find", context: context.replace(KEYS, FIND) }))),
+  ];
   try { cx.bind_keys(keys([KEYS, `${KEYS} > Input`])); bound = true; }
   catch { try { cx.bind_keys(keys([KEYS])); bound = true; } catch { bound = false; } }
+}
+/** The context the whole chat declares (for Ctrl+F). */
+const FIND = "OfficeChat";
+
+// What the foot of Claude Code's screen says and its log doesn't: the permission mode
+// (Shift+Tab goes round them), and a request it is sending again after an error.
+const MODES = {
+  ask: { name: "Ask", text: "It asks before it edits or runs anything." },
+  edits: { name: "Edits", text: "It edits files without asking, and asks before commands." },
+  plan: { name: "Plan", text: "It plans first and changes nothing until you agree." },
+  auto: { name: "Auto", text: "It decides itself what is safe to do without asking." },
+  bypass: { name: "Bypass", text: "It asks for nothing." },
+};
+const MODE_ON = /(manual|accept edits|plan|auto|bypass permissions)(?: mode)? on\b/;
+const MODE_OF = { manual: "ask", "accept edits": "edits", plan: "plan", auto: "auto", "bypass permissions": "bypass" };
+/** The mode named in the last lines of a screen, or null when they don't say (a dialog is up). */
+function modeOf(foot) {
+  for (let i = foot.length - 1; i >= Math.max(0, foot.length - 5); i--) {
+    const m = foot[i].match(MODE_ON);
+    if (m) return MODE_OF[m[1]];
+    // Older versions name no mode when it is the plain one.
+    if (/\? for shortcuts/.test(foot[i])) return "ask";
+  }
+  return null;
+}
+/** "Server busy, trying again (3/10)" when the screen shows a request being retried, else null. */
+function retryOf(foot) {
+  const line = foot.find((l) => /retrying in \d+/i.test(l));
+  if (!line) return null;
+  const tries = line.match(/attempt (\d+)\s*\/\s*(\d+)/i);
+  const why = /overloaded|\b529\b/i.test(line) ? "Server busy" : /rate.?limit|\b429\b/i.test(line) ? "Rate limited" : /timed? ?out|connection|network|fetch/i.test(line) ? "Connection trouble" : "The request failed";
+  return `${why}, trying again${tries ? ` (${tries[1]}/${tries[2]})` : ""}`;
 }
 // The meter's book (tokens.js), where a switch read in the log is written at once.
 const TOKENS = "office.tokens";
@@ -185,6 +221,7 @@ function detailOf(name, i) {
   if (name === "MultiEdit") return { edits: (Array.isArray(i.edits) ? i.edits : []).slice(0, 8).map((e) => ({ old: cut(e?.old_string), new: cut(e?.new_string) })) };
   if (name === "Write") return { content: cut(i.content) };
   if (name === "Read") return {};
+  if (name === "Task" || name === "Agent") return { prompt: cut(i.prompt) };
   let json = "";
   try { json = JSON.stringify(i, null, 2); } catch { json = ""; }
   return json && json !== "{}" ? { input: cut(json) } : {};
@@ -217,21 +254,42 @@ function linked(text) {
   }).join("\n");
 }
 
+/** Words another agent sent with `hc send` come wrapped: `<hc from="t13">…</hc>`. */
+const unwrap = (s) => String(s ?? "").replace(/^<hc from="[^"]*">([\s\S]*)<\/hc>$/, "$1").trim();
+
+/** A notice that a helper sent to the background is through (`<task-notification>`, with the
+ *  id of the call that started it): noted on that call, to show where it was handed off. */
+function notice(c, text) {
+  const id = text.match(/<tool-use-id>([^<]+)<\/tool-use-id>/)?.[1];
+  const tool = id ? c.agents?.get(id) : null;
+  if (!tool) return;
+  tool.bg = text.match(/<status>([a-z_]+)<\/status>/)?.[1] ?? "completed";
+  const said = text.match(/<summary>([\s\S]*?)<\/summary>/)?.[1]?.trim();
+  if (said) tool.note = short(said, 200);
+  c.queued = (c.queued ?? 0) + 1;
+}
+
 function add(c, line) {
   if (!line || line.startsWith('{"type":"api-request-blob"') || line.includes('"isSidechain":true')) return;
   // What waits in Claude Code's own queue (typed while it works, here or in the terminal):
-  // the log notes each going in, with its words, and each coming out, first in first out.
+  // the log notes each going in, with its words, and each coming out: the first when the
+  // turn ends (dequeue), one by name when it is taken into the running turn (remove), all
+  // of them when Up in the terminal pulls them back into its box (popAll).
   if (line.startsWith('{"type":"queue-operation"')) {
     let q;
     try { q = JSON.parse(line); } catch { return; }
     c.queue ??= [];
-    if (q.operation === "enqueue") { if (String(q.content ?? "").trim()) c.queue.push({ text: clip(String(q.content).trim()), at: Date.parse(q.timestamp) || null }); else c.queue.push(null); }
+    const raw = String(q.content ?? "").trim();
+    if (raw.includes("<task-notification>")) notice(c, raw);
+    // The harness queues its own notices too: they keep their place in line, unseen.
+    if (q.operation === "enqueue") c.queue.push(raw ? { raw, text: clip(unwrap(raw)), at: Date.parse(q.timestamp) || null, hidden: INJECTED.test(raw) } : null);
     else if (q.operation === "dequeue") c.queue.shift();
-    else c.queue.length = 0;
+    else if (q.operation === "remove") { const k = c.queue.findIndex((x) => x?.raw === raw); if (k >= 0) c.queue.splice(k, 1); }
+    else { if (q.operation === "popAll") c.popped = (c.popped ?? 0) + 1; c.queue.length = 0; }
     c.queued = (c.queued ?? 0) + 1;
     return;
   }
-  const note = line.includes('"subtype":"turn_duration"') || line.includes('"subtype":"compact_boundary"');
+  const note = line.includes('"subtype":"turn_duration"') || line.includes('"subtype":"compact_boundary"') || line.includes('"type":"queued_command"');
   if (!note && !line.includes('"type":"user"') && !line.includes('"type":"assistant"')) return;
   // A result that carried a picture (a screenshot it read) comes as its ids only (logread.js).
   if (line.startsWith('{"officeBig":')) {
@@ -250,12 +308,26 @@ function add(c, line) {
   const push = (item) => {
     c.hush = false;
     // Calls still out when you stop it or say something new never came back: stopped with it.
-    if (item.kind === "ask" || item.kind === "stop") {
+    // (Not for words taken into the running turn: its calls go on.)
+    if ((item.kind === "ask" && !item.mid) || item.kind === "stop") {
       for (const x of c.tools.values()) if (x.state === "out") x.state = "stopped";
       c.tools.clear();
     }
     c.items.push({ ...item, at, n: c.seq++ });
   };
+  // What you said while it worked. Claude Code hands it to the running turn at its next step
+  // and logs it as an attachment, not as a user line (Orca reads it the same way): without
+  // this it left the queue and was never seen again.
+  if (o.type === "attachment") {
+    const a = o.attachment;
+    if (a?.type !== "queued_command") return;
+    const said = typeof a.prompt === "string" ? a.prompt : Array.isArray(a.prompt) ? a.prompt.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n") : "";
+    if (said.includes("<task-notification>")) { notice(c, said); return; }
+    const text = unwrap(said.replace(REMINDER, "").replace(PASTED, "$1").trim());
+    if ((a.origin?.kind ?? "human") !== "human" || (a.commandMode ?? "prompt") !== "prompt" || !text || INJECTED.test(text)) return;
+    push({ kind: "ask", text: clip(text), images: 0, mid: true });
+    return;
+  }
   if (o.type === "system") {
     if (o.subtype === "turn_duration" && o.durationMs > 0) push({ kind: "done", ms: o.durationMs });
     // The conversation summed up to free context: a line across the chat.
@@ -277,10 +349,12 @@ function add(c, line) {
       if (at && tool.at) tool.ms = at - tool.at;
       c.tools.delete(b.tool_use_id);
     }
-    if (o.isMeta || o.isCompactSummary || o.isSynthetic || o.origin?.kind === "task-notification") return;
     const raw = (typeof m.content === "string" ? m.content : blocks.filter((b) => b?.type === "text").map((b) => b.text ?? "").join("\n")).trim();
-    // Your words without what the harness wraps around them: reminders after them, a paste's envelope.
-    const text = raw.replace(REMINDER, "").replace(PASTED, "$1").trim();
+    if (raw.includes("<task-notification>")) notice(c, raw);
+    if (o.isMeta || o.isCompactSummary || o.isSynthetic || o.origin?.kind === "task-notification") return;
+    // Your words without what the harness wraps around them: reminders after them, a paste's
+    // envelope, another agent's `hc send` tag.
+    const text = unwrap(raw.replace(REMINDER, "").replace(PASTED, "$1").trim());
     const images = blocks.filter((b) => b?.type === "image").length;
     // Stopped (Esc), as Claude Code notes it in your words' place.
     if (/^\[Request interrupted by user/.test(text)) { push({ kind: "stop" }); return; }
@@ -343,6 +417,12 @@ function add(c, line) {
         del: d.kind === "edit" ? stats.reduce((n, s) => n + s.del, 0) : 0,
       };
       c.tools.set(b.id, tool);
+      // A helper (the Task or Agent tool): which kind, and whether it was sent to the background
+      // (its end comes later, as a notice: `notice`).
+      if (b.name === "Task" || b.name === "Agent") {
+        tool.agent = { type: b.input?.subagent_type ? String(b.input.subagent_type) : null, background: Boolean(b.input?.run_in_background) };
+        (c.agents ??= new Map()).set(b.id, tool);
+      }
       if (b.name === "TodoWrite" && Array.isArray(b.input?.todos)) c.todos = b.input.todos.map((x) => ({ text: String(x?.content ?? ""), state: x?.status ?? "pending" })).filter((x) => x.text);
       const last = c.items[c.items.length - 1];
       if (last?.kind === "tools") last.list.push(tool);
@@ -526,7 +606,7 @@ function shownOf(name, i) {
     case "Glob": return { icon: "search", verb: "Looked for", arg: short(i.pattern, 80) };
     case "WebSearch": return { icon: "globe", verb: "Searched the web", arg: short(i.query) };
     case "WebFetch": return { icon: "globe", verb: "Fetched", arg: short(String(i.url ?? "").replace(/^https?:[/][/]/, ""), 80) };
-    case "Task": case "Agent": return { icon: "users", verb: "Handed off", arg: short(i.description) };
+    case "Task": case "Agent": return { icon: "users", verb: i.subagent_type && i.subagent_type !== "general-purpose" ? `Handed to ${i.subagent_type}` : "Handed off", arg: short(i.description || i.prompt) };
     case "TodoWrite": return { icon: "list", verb: "", arg: "Updated the to-do list" };
     case "AskUserQuestion": return { icon: "ask", verb: "Asked you", arg: short(i.questions?.[0]?.question) || "a question" };
     case "ExitPlanMode": return { icon: "list", verb: "", arg: "Plan ready for review" };
@@ -608,6 +688,12 @@ export default class Chat {
     this.big = null;
     /** Which of your earlier messages Up brought back into the box (0: the last; -1: none). */
     this.recall = -1;
+    /** What the foot of its screen says (`look`): the permission mode, a request being retried. */
+    this.mode = null;
+    this.retry = null;
+    this.glance = true;
+    /** Find in the chat: null, or { q, at (which match), fresh (just typed), go (bring it into view) }. */
+    this.find = null;
     /** The message box's lists: the commands to offer, which row is picked, the model list open. */
     this.cmds = BUILTIN;
     this.at = 0;
@@ -636,8 +722,11 @@ export default class Chat {
     cx.spawn(async (cx) => {
       for (;;) {
         await pause(this.asking ? 900 : 1500);
-        if (!this.asking || !this.terminal || (this.following && !chatShown()) || appWindow()?.visible === false) continue;
-        await this.peek(cx);
+        if (!this.terminal || !this.following || !chatShown() || appWindow()?.visible === false) continue;
+        if (this.asking) { await this.peek(cx); continue; }
+        // The foot of its screen, for the mode and a retry: often while it works, now and then
+        // while it rests (the mode may be changed in the terminal), at once when asked (`glance`).
+        if (this.glance || Date.now() - (this.glanced ?? 0) > (this.working ? 4000 : 20000)) await this.look(cx);
       }
     });
     cx.spawn(async (cx) => {
@@ -672,6 +761,74 @@ export default class Chat {
     this.dialogKey = key;
     this.dialog = found;
     cx.notify();
+  }
+
+  /** Reads the foot of the terminal's screen for the permission mode and a request being retried. */
+  async look(cx) {
+    const terminal = this.terminal;
+    this.glance = false;
+    this.glanced = Date.now();
+    let mode = null, retry = null;
+    try {
+      const r = await hc(["read", terminal]);
+      if (r.code !== 0) return;
+      const foot = r.stdout.split(/\r?\n/).filter((l) => l.trim()).slice(-16);
+      mode = modeOf(foot);
+      retry = retryOf(foot);
+    } catch { return; }
+    if (terminal !== this.terminal) return;
+    // A screen that doesn't name the mode (a dialog over it) keeps the last one known.
+    mode ??= this.mode ?? null;
+    if (mode !== this.mode || retry !== this.retry) { this.mode = mode; this.retry = retry; cx.notify(); }
+  }
+
+  /** The next permission mode: Shift+Tab in the terminal, then the screen says which it is. */
+  cycle(cx) {
+    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; return cx.notify(); }
+    const terminal = this.terminal;
+    this.error = null;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["keys", terminal, "shift+tab"]);
+        if (r.code !== 0) this.error = (r.stderr || r.stdout || "").trim().split(/\r?\n/)[0] || "Couldn't switch the mode.";
+      } catch (e) { this.error = String(e?.message ?? e); }
+      this.glance = true;
+      cx.notify();
+    });
+  }
+
+  /** Takes what waits in Claude Code's queue back into the box here, to change or drop: Up in
+   *  the terminal pulls it all into the terminal's own box (the log says so: popAll), which is
+   *  then emptied a line at a time (Ctrl+U, Backspace). If the turn took the words in just
+   *  before, Up brought back an old message instead: Down puts that away again. */
+  takeBack(cx) {
+    const c = this.path ? logs.get(this.path) : null;
+    const list = (c?.queue ?? []).filter((x) => x && !x.hidden && !SWITCHES.test(x.text));
+    if (this.taking || !list.length) return;
+    if (this.who()?.status === "blocked") { this.error = "It is waiting on you: answer above, or in the terminal, first."; return cx.notify(); }
+    const lines = list.reduce((n, x) => n + x.raw.split("\n").length, 0);
+    if (lines > 40) { this.error = "Too long to take back from here: press Up in the terminal."; return cx.notify(); }
+    const terminal = this.terminal, path = this.path, popped = c.popped ?? 0;
+    this.taking = true;
+    this.error = null;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        await hc(["keys", terminal, "up"]);
+        for (let i = 0; i < 8 && (c.popped ?? 0) === popped; i++) { await new Promise((r) => cx.timer.after(250, r)); await load(path); }
+        if ((c.popped ?? 0) === popped) {
+          await hc(["keys", terminal, "down"]);
+          this.error = "It had already taken them in.";
+        } else {
+          const keys = [];
+          for (let i = 0; i < lines + 4; i++) keys.push("ctrl+u", "backspace");
+          await hc(["keys", terminal, ...keys]);
+          if (terminal === this.terminal) this.type([this.input.value().trim(), ...list.map((x) => x.text)].filter(Boolean).join("\n\n"), true);
+        }
+      } catch (e) { this.error = String(e?.message ?? e); }
+      this.taking = false;
+      cx.notify();
+    });
   }
 
   /** Presses a key in the terminal (a dialog's digit, the arrow to its next page). */
@@ -735,9 +892,72 @@ export default class Chat {
     });
   }
 
+  /** Opens Find (Ctrl+F, or the glass at the chat's corner), the keyboard in its field. */
+  seek(cx) {
+    if (!this.finder) {
+      this.finder = InputState.new({ placeholder: "Find in the chat" });
+      this.finder.on("change", (_e, cx) => { if (this.find) { this.find = { q: this.finder.value(), at: 0, fresh: true, go: false }; cx.notify(); } });
+      // Enter goes to the match before (toward older), Shift+Enter to the one after.
+      this.finder.on("submit", (e, cx) => this.nextHit(e?.shift ? 1 : -1, cx));
+    }
+    this.find = { q: this.finder.value(), at: 0, fresh: true, go: false };
+    this.finder.focus();
+    cx.notify();
+  }
+
+  unseek(cx) {
+    this.find = null;
+    this.input?.focus();
+    cx.notify();
+  }
+
+  /** The match before (-1) or after (1) the one in hand, round the ends, brought into view. */
+  nextHit(d, cx) {
+    if (!this.find || !this.hits) return;
+    this.find.at = (this.find.at + d + this.hits) % this.hits;
+    this.find.go = true;
+    cx.notify();
+  }
+
+  /** Marks Find's words in a message's Markdown: every place, the message in hand stronger. */
+  lit(view, item, t) {
+    const q = this.sought;
+    if (!q) return view;
+    const text = item.md.toLowerCase();
+    const color = alpha(t.ansi3 ?? t.accent, item.n === this.hitN ? 0.5 : 0.22);
+    for (let at = text.indexOf(q), n = 0; at >= 0 && n < 40; at = text.indexOf(q, at + q.length), n++) view.highlight_range(at, at + q.length, color);
+    return view;
+  }
+
+  /** Find's corner of the chat: a glass to open it; open, its field, "2 of 7", before, after, close. */
+  findBar(t) {
+    const pill = (id, label, tip, on) => div().id(id).flex_none().h(22).min_w(22).px(5).flex().items_center().justify_center().rounded(5)
+      .text_size(sz(11.5)).text_color(t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+      .on_click((_e, cx) => { cx.stop_propagation(); on(cx); }).child(label);
+    if (!this.find || !this.finder) {
+      return div().id("chat-find-open").absolute().top(8).right(22).size(26).flex().items_center().justify_center().rounded(6).cursor_pointer()
+        .opacity(0.55).hover((s) => s.bg(t.hover).opacity(1)).tooltip("Find in the chat (Ctrl+F)")
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { cx.stop_propagation(); this.seek(cx); })
+        .child(icon("search", t.muted, 14));
+    }
+    const typed = this.find.q.trim().length >= 1;
+    return h_flex().id("chat-find").absolute().top(8).right(22).h(34).pl(8).pr(4).gap(2).items_center().rounded(8).border_1().border_color(t.border).bg(t.surface).shadow_md()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_key_down((e, cx) => { if (e.key === "escape") { cx.stop_propagation(); this.unseek(cx); } })
+      .child(icon("search", t.dim, 13))
+      .child(Input.new(this.finder).w(190).h_full().text_size(sz(12.5)).text_color(t.foreground))
+      .child(div().flex_none().px(4).text_size(sz(11)).text_color(typed && !this.hits ? t.blocked : t.dim)
+        .child(!typed ? "" : this.hits ? `${this.find.at + 1} of ${this.hits}` : "Not found"))
+      .child(pill("chat-find-prev", "↑", "The one before (Enter)", (cx) => this.nextHit(-1, cx)))
+      .child(pill("chat-find-next", "↓", "The one after (Shift+Enter)", (cx) => this.nextHit(1, cx)))
+      .child(pill("chat-find-close", "✕", "Close (Esc)", (cx) => this.unseek(cx)));
+  }
+
   close() {
     this.watch?.cancel?.();
     this.input?.release();
+    this.finder?.release();
     this.dock.release();
   }
 
@@ -771,6 +991,10 @@ export default class Chat {
     this.away = false;
     this.unread = false;
     this.stopAt = 0;
+    this.mode = null;
+    this.retry = null;
+    this.glance = true;
+    this.find = null;
     this.watch?.cancel?.();
   }
 
@@ -957,9 +1181,11 @@ export default class Chat {
       lines = lines.map((l) => { const part = l.slice(0, Math.max(0, room)); room -= l.length; return part; }).filter((l, k) => k === 0 || l);
       lines[lines.length - 1] += "…";
     }
-    const note = item.pending ? (item.queued ? "Queued until it finishes" : "Sending…") : item.at ? stampOf(item.at, now) : null;
+    const note = item.pending ? (item.queued ? "Queued for its next step" : "Sending…") : item.at ? stampOf(item.at, now) : null;
     return v_flex().id(`chat-ask-${item.n}`).w_full().flex_none().items_end().pt(18).gap(3)
       .child(v_flex().min_w(0).max_w_4_5().px(14).py(9).rounded(14).bg(alpha(t.foreground, 0.07)).text_color(t.foreground)
+        // Find's match in hand.
+        .when(item.n === this.hitN && this.hitN != null, (e) => e.border_1().border_color(t.accent))
         .when(Boolean(item.pending), (e) => e.opacity(0.75))
         // Pictures you pasted in: how many (the log keeps them, but not as files to show).
         .when(item.images > 0, (e) => e.child(h_flex().gap(6).items_center().text_size(sz(11.5)).text_color(t.muted)
@@ -970,6 +1196,9 @@ export default class Chat {
         .when(lines.length > 0, (e) => e.child(TextView.html(`chat-ask-text-${this.path}-${item.n}-${whole ? 1 : 0}`, `<p>${lines.map(plain).join("<br>")}</p>`).selectable(true))))
       .child(h_flex().gap(4).items_center()
         .when(Boolean(note), (e) => e.child(div().pr(4).text_size(sz(10.5)).text_color(t.dim).child(note)))
+        // What waits in its queue can be taken back into the box, to change or drop (all of it at once).
+        .when(Boolean(item.queued) && String(item.n).startsWith("queued-") && Boolean(this.input), (e) => e.child(this.link(t, `chat-ask-back-${item.n}`,
+          this.taking ? "Taking back…" : this.queuedCount > 1 ? "Take all back" : "Take back", (cx) => this.takeBack(cx))))
         .when(long, (e) => e.child(this.link(t, `chat-ask-more-${item.n}`, whole ? "Show less" : "Show all", (cx) => {
           if (whole) this.whole.delete(item.n); else this.whole.add(item.n);
           cx.notify();
@@ -1045,7 +1274,7 @@ export default class Chat {
     return h_flex().id(`chat-say-${item.n}`).w_full().flex_none().gap(10).items_start().pt(10)
       .child(div().w(24).flex_none().children(face ? [face] : []))
       .child(v_flex().flex_1().min_w(0).text_color(t.foreground)
-        .child(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md).selectable(true).on_link_click((url, cx) => this.follow(url, cx)))
+        .child(this.lit(TextView.markdown(`chat-md-${this.path}-${item.n}`, item.md), item, t).selectable(true).on_link_click((url, cx) => this.follow(url, cx)))
         // The pictures it names, where it names them.
         .children(shots ? [shots] : []));
   }
@@ -1056,7 +1285,7 @@ export default class Chat {
     const open = this.unfolded.has(x.id);
     const failed = x.state === "failed", declined = x.state === "declined", stopped = x.state === "stopped";
     // Why it failed, in its first line, for the pointer (the row has room for what it did).
-    const why = failed ? String(x.out ?? "").split("\n").find((l) => l.trim() && !/^Exit code \d+$/.test(l.trim())) : null;
+    const why = failed ? String(x.out ?? "").split("\n").find((l) => l.trim() && !/^Exit code \d+$/.test(l.trim())) : x.agent && x.state === "ok" && !x.agent.background ? String(x.out ?? "").split("\n").find((l) => l.trim()) ?? null : x.note ?? null;
     const row = h_flex().id(`chat-step-${x.id}`).h(ROW_H).flex_none().px(6).gap(8).items_center().rounded(6).cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .when(Boolean(why), (e) => e.tooltip(short(why, 200)))
@@ -1074,9 +1303,12 @@ export default class Chat {
       .when(declined, (e) => e.child(div().flex_none().text_color(t.dim).child("Declined")))
       // Still out when you stopped it (or said something new): it never came back.
       .when(stopped, (e) => e.child(div().flex_none().text_color(t.dim).child("Stopped")))
+      // A helper sent to the background: still at it, or how it ended.
+      .when(Boolean(x.agent?.background) && x.state === "ok", (e) => e.child(div().flex_none().text_color(x.bg && x.bg !== "completed" ? t.blocked : t.dim)
+        .child(!x.bg ? "In background" : x.bg === "completed" ? "Finished" : x.bg === "failed" ? "Failed" : "Ended")))
       .when(failed, (e) => e.child(div().flex_none().text_color(t.blocked).child(x.exit ? `Exit ${x.exit}` : "Failed")))
       // A call that took a while says how long.
-      .when(x.ms >= SLOW, (e) => e.child(div().flex_none().text_color(t.dim).child(took(x.ms))))
+      .when(x.ms >= SLOW && !x.agent?.background, (e) => e.child(div().flex_none().text_color(t.dim).child(took(x.ms))))
       .child(icon(open ? "down" : "right", t.dim, 13));
     if (!open) return row;
     return v_flex().id(`chat-call-${x.id}`).flex_none()
@@ -1154,12 +1386,14 @@ export default class Chat {
   turn(t, turn, live, face, now) {
     if (turn.mark) return [this.compacted(t, turn.mark)];
     const rows = [];
-    if (turn.ask) rows.push(this.ask(t, turn.ask, now));
+    // Which of its rows each message is (render adds where the turn starts): for Find.
+    const marks = [];
+    if (turn.ask) { marks.push([turn.ask.n, rows.length]); rows.push(this.ask(t, turn.ask, now)); }
     const fold = !live && turn.work.some((x) => x.kind === "tools");
     const open = fold ? this.opened.get(turn.key) === true : true;
     if (fold) rows.push(this.folded(t, turn, open));
     let said = false;
-    const words = (item) => { if (item.kind === "error") return this.failure(t, item); const el = this.say(t, item, said ? null : face()); said = true; return el; };
+    const words = (item) => { marks.push([item.n, rows.length]); if (item.kind === "error") return this.failure(t, item); const el = this.say(t, item, said ? null : face()); said = true; return el; };
     if (open) for (const item of turn.work) rows.push(item.kind === "tools" ? this.tools(t, item) : words(item));
     for (const item of turn.final) rows.push(words(item));
     // Pictures it wrote itself (an SVG, say) and didn't name in its words: under what it said.
@@ -1181,6 +1415,7 @@ export default class Chat {
         .child(this.copy(t, `say-${turn.key}`, () => turn.final.map((x) => x.text).join("\n\n")))
         .when(Boolean(at), (e) => e.child(div().pl(4).text_size(sz(10.5)).text_color(t.dim).child(stampOf(at, now)))));
     }
+    rows.marks = marks;
     return rows;
   }
 
@@ -1339,7 +1574,7 @@ export default class Chat {
     const c = this.path ? logs.get(this.path) : null;
     let items = c?.items ?? [];
     // What waits in its queue, as the log has it (whoever typed it, and however many).
-    const waiting = (c?.queue ?? []).filter((x) => x && !SWITCHES.test(x.text));
+    const waiting = (c?.queue ?? []).filter((x) => x && !x.hidden && !SWITCHES.test(x.text));
     // What was just sent shows at once, until the log has it one way or the other.
     if (this.sent) {
       const from = this.sent.at - 2000;
@@ -1350,6 +1585,28 @@ export default class Chat {
     const status = who?.status ?? null;
     const reader = !this.following;
     const turns = turnsOf(items);
+    this.queuedCount = waiting.length;
+    this.working = status === "working";
+    // Find: the messages (yours and its) that hold the words, the one in hand lit and, when
+    // it was just asked for, brought into view: its turn shown, and unfolded if it sits in
+    // the folded work.
+    const sought = (this.find?.q ?? "").trim().toLowerCase();
+    const hits = sought.length >= 1 ? items.filter((x) => !x.pending && (x.kind === "ask" || x.kind === "say" || x.kind === "error") && String(x.text ?? "").toLowerCase().includes(sought)) : [];
+    let hit = null;
+    if (this.find) {
+      // A new search starts at the latest match.
+      if (this.find.fresh && hits.length) { this.find.at = hits.length - 1; this.find.fresh = false; this.find.go = true; }
+      this.find.at = Math.max(0, Math.min(this.find.at, hits.length - 1));
+      hit = hits[this.find.at] ?? null;
+      if (hit && this.find.go) {
+        const k = turns.findIndex((x) => x.ask === hit || x.body.includes(hit));
+        if (k >= 0 && turns.length - k > this.show) this.show = turns.length - k;
+        if (k >= 0 && turns[k].work.includes(hit)) this.opened.set(turns[k].key, true);
+      }
+    }
+    this.hits = hits.length;
+    this.sought = hits.length ? sought : "";
+    this.hitN = hit?.n ?? null;
     const from = Math.max(0, turns.length - this.show);
     const cast = castOf();
     const face = () => (who ? portrait(cast, t, 24, who) : null);
@@ -1361,11 +1618,17 @@ export default class Chat {
     // A line where the day changes, so a time alone says enough.
     const nowMs = Date.now();
     let day = null;
+    // Which row each message is (for Find to bring one into view).
+    const where = new Map();
+    let count = 0;
     const rows = turns.slice(from).flatMap((turn, k) => {
       const at = turn.ask?.at ?? turn.body[0]?.at ?? null;
       const mark = at && dayStart(at) !== day ? [this.day(t, at, nowMs)] : [];
       if (at) day = dayStart(at);
-      return [...mark, ...this.turn(t, turn, from + k === going, face, nowMs)];
+      const made = this.turn(t, turn, from + k === going, face, nowMs);
+      for (const [n, i] of made.marks ?? []) where.set(n, count + mark.length + i);
+      count += mark.length + made.length;
+      return [...mark, ...made];
     }).map((r) => r.max_w(COL));
     // The log goes further back than what is parsed: "Show earlier" reads that in too.
     const more = from === 0 && Boolean(c?.cut) && Boolean(c?.start);
@@ -1380,6 +1643,11 @@ export default class Chat {
     // the new ones above it to read on upward), not the top of what was added.
     if (this.anchor && rows.length > (this.rowsWas ?? 0)) { this.scroll.scroll_to_item(1 + rows.length - this.rowsWas); this.anchor = false; }
     this.rowsWas = rows.length;
+    // Find's match in hand, brought into view (after the top line, which is the first child).
+    if (this.find?.go) {
+      if (hit && where.has(hit.n)) this.scroll.scroll_to_item(where.get(hit.n) + 1);
+      this.find.go = false;
+    }
     // Scrolled up to read: a button back down, which says so when more came in meanwhile.
     if (follow || atEnd) this.unread = false;
     else if (rev !== this.rev && this.rev >= 0) this.unread = true;
@@ -1439,6 +1707,7 @@ export default class Chat {
 
     const pad = padOf(this.wide ?? 0);
     return h_flex().id("office-chat").size_full().min_h(0).bg(t.background).text_size(sz(13))
+      .key_context(FIND).on_action("office-chat-find", (_e, cx) => this.seek(cx))
       .when(!reader, (e) => e.on_drop((ev, cx) => this.attach(ev.paths, cx)))
       .child(v_flex().id("chat-main").flex_1().min_w(0).h_full()
       .on_size_change((size, cx) => { const w = size.width / (Number(settings()?.zoom) || 1); const moved = padOf(w) !== padOf(this.wide ?? 0); this.wide = w; if (moved) cx.notify(); })
@@ -1473,9 +1742,10 @@ export default class Chat {
         // What it is doing now, as the desk's tooltip says it.
         .child(h_flex().id("chat-now").w_full().max_w(COL).flex_none().min_h(14).pl(34).pt(8).pb(12).gap(7).items_center().text_size(sz(11.5)).text_color(t.dim)
           .when(status === "working", (e) => e.child(lamp(t, "working", 6))
-            .child(div().min_w(0).truncate().child(stopping ? "Stopping…" : now ?? "Working…"))
+            .child(div().min_w(0).truncate().child(stopping ? "Stopping…" : this.retry ?? now ?? "Working…"))
             // How long the turn has gone on (as of the last change in its log).
             .when(Boolean(since), (f) => f.child(div().flex_none().pl(4).child(took(nowMs - since)))))))
+        .child(this.findBar(t))
         .when(Boolean(this.away), (e) => e.child(h_flex().absolute().left(0).right(0).bottom(10).justify_center()
           .child(h_flex().id("chat-latest").h(28).px(12).gap(6).items_center().rounded(14).border_1().border_color(t.border).bg(t.surface).shadow_md()
             .text_size(sz(11.5)).text_color(this.unread ? t.accent : t.muted).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground))
@@ -1520,6 +1790,12 @@ export default class Chat {
           }))
           .child(this.key(t, "chat-slash", "/", "Commands", (cx) => { this.type("/", true); this.at = 0; cx.notify(); }))
           .when(Boolean(this.input), (b) => b.child(Textarea.new(this.input).flex_1().min_w(0).text_size(sz(13)).text_color(t.foreground)))
+          // The permission mode, as its screen names it: a click is Shift+Tab there, the next one.
+          .when(Boolean(MODES[this.mode]), (b) => b.child(div().id("chat-mode").flex_none().h(24).px(6).flex().items_center().rounded(6).text_size(sz(12)).cursor_pointer()
+            .text_color(this.mode === "plan" ? t.accent : this.mode === "bypass" ? t.blocked : t.muted).hover((s) => s.bg(t.hover))
+            .tooltip(`${MODES[this.mode].text}\nClick for the next mode (Shift+Tab in the terminal)`)
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); this.cycle(cx); }).child(MODES[this.mode].name)))
           .child(this.key(t, "chat-model", [pickedModel ?? (who?.model ? modelName(who.model) : "Model"), picked.effort ?? who?.effort, "⌄"].filter(Boolean).join(" "), "Switch model or effort", (cx) => { this.models = !this.models; cx.notify(); }))
           .child(stoppable
             ? h_flex().id("chat-stop").flex_none().px(8).py(3).gap(6).items_center().rounded(6).text_size(sz(11.5)).font_medium()
