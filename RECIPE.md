@@ -341,8 +341,17 @@ status bar names who has waited longest for you and counts today's tokens.
   done", five lines around the one in hand). New
   items scroll the end into view unless you scrolled up. Below: "Doing: …" while working,
   a `blocked` banner with "Answer in terminal" while it needs you, and an `Input` whose
-  submit runs `hc send <terminal> <text>` (the sent text shows as a pending bubble until
-  the log has it; hc's first error line shows above the box). What waits in Claude Code's
+  submit runs `hc send <terminal> -- <text>` (the sent text shows as a pending bubble until
+  the log has it; hc's error shows above the box: the `error.message` of its JSON line).
+  Before every send the terminal's own message box is emptied with `hc keys <terminal>`
+  and twelve times Ctrl+U, Backspace: `hc send` pastes into that box, so anything left
+  there (a request cancelled with Esc is put back in it) would go out run together with
+  the message, and hc holds a send for up to a minute while a person's half-typed words
+  sit there. A request cancelled before its answer can stay in the log as its last user
+  line: the next request then has the same `parentUuid`, so a request whose parent equals
+  an earlier request's removes that one and everything after it from the chat (a rewind
+  does the same), and until then the chat leaves out a last request that is 4 s old with
+  nothing after it while the agent is not working. What waits in Claude Code's
   queue shows after everything else as bubbles marked "Queued for its next step", read from
   the log's `{"type":"queue-operation"}` lines (`enqueue` carries `content`; `dequeue` takes
   the first out when the turn ends; `remove` takes the one with that `content` out when the

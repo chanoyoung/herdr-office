@@ -113,6 +113,10 @@ glance who is busy, who is waiting for you and who is done.
   Ctrl+F (or the glass at the corner) finds words in the chat, unfolding the turn they are
   in, and "A−" / "A+" beside it change the text size. While a request is being sent again
   after an error, the line under the chat says so ("Server busy, trying again (3/10)").
+  Sending from the chat first clears the terminal's own message box, so a half-typed
+  message there neither holds the send back nor goes out glued to it (Ctrl+Y in the
+  terminal brings it back). A request you cancelled with Esc before it was answered leaves
+  the chat, as it leaves the terminal.
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
   in that room's folder, newest first, each by the first thing you asked. Enter takes one
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.

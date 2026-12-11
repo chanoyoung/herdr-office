@@ -140,6 +140,15 @@ function bindKeys(cx) {
   try { cx.bind_keys(keys([KEYS, `${KEYS} > Input`])); bound = true; }
   catch { try { cx.bind_keys(keys([KEYS])); bound = true; } catch { bound = false; } }
 }
+/** The keys that empty the terminal's message box, up to a dozen lines of it. */
+const EMPTY_BOX = Array.from({ length: 12 }, () => ["ctrl+u", "backspace"]).flat();
+/** How long after a request with no answer, the agent idle, it counts as taken back (ms). */
+const TAKEN_BACK = 4000;
+/** What hc said went wrong, in words: its errors come as JSON (`{"error":{"message":…}}`). */
+function said(r) {
+  const line = (r?.stderr || r?.stdout || "").trim().split(/\r?\n/)[0] ?? "";
+  try { return JSON.parse(line)?.error?.message ?? line; } catch { return line; }
+}
 /** The context the whole chat declares (for Ctrl+F). */
 const FIND = "OfficeChat";
 
@@ -255,7 +264,7 @@ function linked(text) {
 }
 
 /** Words another agent sent with `hc send` come wrapped: `<hc from="t13">…</hc>`. */
-const unwrap = (s) => String(s ?? "").replace(/^<hc from="[^"]*">([\s\S]*)<\/hc>$/, "$1").trim();
+const unwrap = (s) => String(s ?? "").replace(/<hc from="[^"]*">([\s\S]*?)<\/hc>/g, "$1").trim();
 
 /** A notice that a helper sent to the background is through (`<task-notification>`, with the
  *  id of the call that started it): noted on that call, to show where it was handed off. */
@@ -390,7 +399,17 @@ function add(c, line) {
     }
     // What the harness says in your name (reminders, notices, a resumed session's summary) is not yours.
     if ((!text && !images) || INJECTED.test(text)) return;
-    push({ kind: "ask", text: clip(text), images });
+    // A request taken back: Esc before any answer puts it back in the terminal's box, and a
+    // rewind goes back further. The log keeps the old lines, and the next request hangs from
+    // the same parent as the one it replaces. What followed that one left the conversation,
+    // so it leaves the chat too.
+    const parent = o.parentUuid ?? null;
+    if (parent) {
+      let k = c.items.length - 1;
+      while (k >= 0 && !(c.items[k].kind === "ask" && c.items[k].parent === parent)) k--;
+      if (k >= 0) { c.items.length = k; c.tools.clear(); }
+    }
+    push({ kind: "ask", text: clip(text), images, parent });
     return;
   }
   if (o.type !== "assistant" || !Array.isArray(m.content)) return;
@@ -1109,8 +1128,17 @@ export default class Chat {
     // Sent while it works, Claude Code keeps the message for when the turn ends.
     const queued = this.who()?.status === "working";
     let ok = false;
+    const terminal = this.terminal;
+    // The terminal's own box is emptied first (Ctrl+U and Backspace, a line each time): what
+    // is sent is pasted into that box, so something left there went out run together with it
+    // (a request cancelled with Esc is put back there), and hc holds a send for up to a
+    // minute while a person's half-typed words are in it ("Sending…" and nothing sent).
+    // Sending from here says this is what you mean. Ctrl+Y in the terminal brings back what
+    // was cleared.
+    try { await hc(["keys", terminal, ...EMPTY_BOX]); } catch { /* the send says what went wrong */ }
     try {
-      const r = await hc(["send", this.terminal, text]);
+      // "--": words that start with a dash are not one of hc's options.
+      const r = await hc(["send", terminal, "--", text]);
       ok = r.code === 0;
       // A switch from the model panel (`stay`) leaves what is in the box, and where you read.
       if (ok && !stay) {
@@ -1120,7 +1148,7 @@ export default class Chat {
         this.toEnd = true;
         if (away) this.leave();
       }
-      else if (!ok) this.error = (r.stderr || r.stdout || "").trim().split(/\r?\n/)[0] || "Couldn't send it.";
+      else if (!ok) this.error = said(r) || "Couldn't send it.";
     } catch (e) { this.error = String(e?.message ?? e); }
     this.sending = false;
     cx.notify();
@@ -1587,6 +1615,20 @@ export default class Chat {
     }
     const c = this.path ? logs.get(this.path) : null;
     let items = c?.items ?? [];
+    // A request cancelled before any answer (Esc: Claude Code puts it back in the terminal's
+    // box) stays the log's last line until the next request replaces it (`add`). The last
+    // thing said, a few seconds old, nothing after it and the agent not at work: taken back,
+    // as the terminal shows it.
+    const tail = items[items.length - 1];
+    if (this.following && tail?.kind === "ask" && !tail.mid && who && who.status !== "working" && who.status !== "blocked") {
+      const left = TAKEN_BACK - (Date.now() - (tail.at ?? 0));
+      if (left <= 0) items = items.slice(0, -1);
+      // Too fresh to tell (it may only not have started): looked at again when it is not.
+      else if (this.tailWait !== tail.n) {
+        this.tailWait = tail.n;
+        cx.spawn(async (cx) => { await new Promise((r) => cx.timer.after(left + 50, r)); this.tailWait = null; cx.notify(); });
+      }
+    }
     // What waits in its queue, as the log has it (whoever typed it, and however many).
     const waiting = (c?.queue ?? []).filter((x) => x && !x.hidden && !SWITCHES.test(x.text));
     // What was just sent shows at once, until the log has it one way or the other.
