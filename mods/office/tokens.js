@@ -20,9 +20,10 @@
 // reply, how big its context was then (that request's input and cache), and the last thing the
 // person typed to it.
 
-import { readTextFile, home, hc, shared, setShared } from "herdr";
+import { readTextFile, home, hc, shared, setShared, panes } from "herdr";
 import * as fs from "fs/promises";
 import { readLines, readWhole, sizes, sizable } from "./logread.js";
+import { isCodex, countCodex } from "./codex.js";
 
 const KEY = "office.tokens";
 /** How entries count (`v`): 2 leaves cache reads out. Entries counted otherwise are dropped,
@@ -175,6 +176,10 @@ function toolUseIn(line) {
  *  "claude-3-5-haiku-20241022" → "Haiku 3.5"; anything else as it is. */
 export function modelName(id) {
   if (!id) return "";
+  // Another maker's ("gpt-5.1-codex-max"): its own words, tidied ("GPT-5.1 Codex Max").
+  if (!/^claude/i.test(String(id)) && /^gpt\b/i.test(String(id))) {
+    return String(id).split("-").map((w, i) => (i === 0 ? "GPT" : /^\d/.test(w) ? w : `${w[0].toUpperCase()}${w.slice(1)}`)).join(" ").replace(/^GPT (\d)/, "GPT-$1");
+  }
   const parts = String(id).replace(/\[.*\]$/, "").replace(/-\d{8}$/, "").split("-").filter((x) => x !== "claude");
   const family = parts.find((x) => /^[a-z]+$/i.test(x));
   const version = parts.filter((x) => /^\d+$/.test(x)).join(".");
@@ -220,7 +225,8 @@ export class TokenMeter {
    *  limit, limitBy, asked } (each may be null; see SESSION). */
   info(p, book = this.book()) {
     const e = p.created ? book[keyOf(p)] : null;
-    return { session: e?.session ?? null, ...Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null])) };
+    // (`session` is Claude Code's: the chat and the session lists go by it. A Codex one is not said.)
+    return { session: e?.kind ? null : e?.session ?? null, ...Object.fromEntries(SESSION.map((k) => [k, e?.[k] ?? null])) };
   }
 
   /** Has the next refresh read a terminal's log whatever its status says (a command changed its session). */
@@ -244,17 +250,20 @@ export class TokenMeter {
     // Only this machine's Claude Code agents (another machine's pid means nothing here),
     // and only terminals whose start time is known: it is half of their key.
     const claude = people.filter((p) => isClaude(p) && !p.address.includes("/") && p.created);
-    if (!claude.length) return false;
+    // Codex agents are counted from Codex's own session files (codex.js).
+    const codex = people.filter((p) => isCodex(p) && !p.address.includes("/") && p.created);
+    if (!claude.length && !codex.length) return false;
     const now = Date.now();
     const mark = (p) => `${p.status}|${p.turn}`;
-    const due = claude.filter((p) => {
+    const isDue = (p) => {
       const last = this.seen[p.address];
       if (!last || last.mark !== mark(p)) return true;
       // A failed one is tried once a minute while working, like any, and rarely otherwise.
       if (last.failed && p.status !== "working") return now - last.at >= RETRY_EVERY;
       return p.status === "working" && now - last.at >= WORKING_EVERY;
-    });
-    if (!due.length) return false;
+    };
+    const due = claude.filter(isDue), dueCodex = codex.filter(isDue);
+    if (!due.length && !dueCodex.length) return false;
     // One never counted goes first: a session just started is small, and until it is found
     // nothing is known of it (no chat, no model), while after a restart the others still show
     // what was last read and may take minutes each. Then who is at work: an idle one's count
@@ -292,6 +301,25 @@ export class TokenMeter {
           changes[key] = { ...next, at: now };
           // Told at once: the next one may be a session whose first count takes minutes.
           setShared(KEY, { ...(shared(KEY) ?? {}), [key]: changes[key] });
+        }
+      }
+      if (dueCodex.length) {
+        const folders = new Map(panes().filter((x) => x.terminal).map((x) => [x.terminal, x.cwd]));
+        const counts = await countCodex(codex, (p) => folders.get(p.address) ?? null, now);
+        for (const p of dueCodex) {
+          const read = counts.get(p.address) ?? null;
+          this.seen[p.address] = { mark: mark(p), at: now, failed: !read };
+          if (!read) continue;
+          const key = keyOf(p);
+          const was = (shared(KEY) ?? {})[key];
+          const e = current(was) ? was : null;
+          // Its total is all its sessions in this terminal already: nothing carried over.
+          const next = { ...(e ?? {}), carry: 0, first: 0, banked: {}, kind: "codex", v: VERSION, ...read };
+          const moved = !e || ["total", "session", ...SESSION].some((k) => (next[k] ?? null) !== (e[k] ?? null));
+          if (moved) {
+            changes[key] = { ...next, at: now };
+            setShared(KEY, { ...(shared(KEY) ?? {}), [key]: changes[key] });
+          }
         }
       }
       // What moved is written already, each as it was read (and may have been touched since:
