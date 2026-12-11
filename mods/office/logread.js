@@ -18,7 +18,8 @@ export const BIG = 200000;
 const RAW = 24000000;
 const OUT = 2000000;
 
-const quote = (s) => `'${String(s).split("'").join("''")}'`;
+// PowerShell also ends a quoted string at the curly quotes: each is doubled like the plain one.
+const quote = (s) => `'${String(s).replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
 
 /** PowerShell: the bytes [a, b) of the file (a < 0 counts from its end, b <= 0 is its end),
  *  from the first line that starts in them (`align`) to the last that ends in them. `keep`:
@@ -130,6 +131,9 @@ export async function readLines(path, from, to = 0, { align = false, keep = 0 } 
  *  costs more than the read (a session can have hundreds of helpers' logs). Offsets are
  *  characters here, so a log is read one way or the other, not both. */
 export const readWhole = (path, from, to = 0, { align = false, keep = 0 } = {}) => whole(path, from, to, align, keep);
+
+/** Whether `sizes` can tell here: where it can, null from it is a failed try, not "unknown". */
+export const sizable = () => process.platform === "win32" || process.platform === "windows";
 
 /** The sizes of a folder's .jsonl files (name → bytes), or null where they can't be told
  *  (not Windows yet, no such folder). */

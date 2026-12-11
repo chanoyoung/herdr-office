@@ -22,7 +22,7 @@
 
 import { readTextFile, home, hc, shared, setShared } from "herdr";
 import * as fs from "fs/promises";
-import { readLines, readWhole, sizes } from "./logread.js";
+import { readLines, readWhole, sizes, sizable } from "./logread.js";
 
 const KEY = "office.tokens";
 /** How entries count (`v`): 2 leaves cache reads out. Entries counted otherwise are dropped,
@@ -43,6 +43,42 @@ const BUSY_FOR = 120000;
 const LONG_LOG = 8000000;
 const folderOf = (path) => path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
 const nameOf = (path) => path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+
+/** How long before its terminal started a session may have begun and still be that terminal's own. */
+const OWN_SLACK = 60000;
+/** How many earlier sessions a terminal's entry remembers by name (`banked`). */
+const BANKED_MAX = 12;
+
+/** A terminal's entry as it takes up a session: its first, or another after /clear, a restart
+ *  or /resume (`e`: the entry so far, or null).
+ *  `carry` is what its earlier sessions used in this terminal. `first` is what this session
+ *  had used before it came here (`claude --resume` in a new tab: that part was used, and
+ *  counted, in another terminal), so `carry + total - first` is what was used here (`usedIn`).
+ *  `banked` keeps what each earlier session put into `carry`, so going back to one takes
+ *  its part out again instead of counting it twice. */
+function taken(e, id, total, began, created) {
+  const banked = { ...(e?.banked ?? {}) };
+  let carry = e?.carry ?? 0;
+  if (e) {
+    const gain = Math.max(0, (e.total ?? 0) - (e.first ?? 0));
+    banked[e.session] = gain;
+    carry += gain;
+  }
+  let first = 0;
+  if (id in banked) {
+    const here = banked[id];
+    delete banked[id];
+    carry = Math.max(0, carry - here);
+    first = Math.max(0, total - here);
+  } else if (began && created && began < created - OWN_SLACK) first = total;
+  const names = Object.keys(banked);
+  for (const k of names.slice(0, Math.max(0, names.length - BANKED_MAX))) delete banked[k];
+  return { session: id, carry, total, first, banked };
+}
+
+/** What an entry's terminal has used itself (see `taken`); an entry from before `first` was
+ *  kept counts all of it, as it always did. */
+const usedIn = (e) => (e.carry ?? 0) + (e.total ?? 0) - (e.first ?? 0);
 
 /** The usage object starting at `at` (its "{"), braces matched. */
 function usageAt(line, at) {
@@ -68,14 +104,17 @@ function askedIn(line) {
   if (m?.role !== "user") return null;
   const text = typeof m.content === "string" ? m.content
     : Array.isArray(m.content) ? m.content.filter((b) => b?.type === "text").map((b) => b.text).join(" ") : "";
-  const one = text.replace(/\s+/g, " ").trim();
-  if (!one || one.startsWith("<")) return null;
+  // Words another agent sent with `hc send` come wrapped (`<hc from="t13">…</hc>`).
+  const one = text.replace(/<hc from="[^"]*">([\s\S]*?)<\/hc>/g, "$1").replace(/\s+/g, " ").trim();
+  // Not words either: Claude Code's own note of an Esc ("[Request interrupted by user]").
+  if (!one || one.startsWith("<") || one.startsWith("[Request interrupted")) return null;
   return one.length > ASKED_MAX ? `${one.slice(0, ASKED_MAX - 1)}…` : one;
 }
 
-/** Whether a log line may be the agent's own words (a reply's text block, one line per block). */
+/** Whether a log line may be the agent's own words (a reply's text block, one line per block):
+ *  not Claude Code's filler where no answer was due ("No response requested.", model "<synthetic>"). */
 const sayingLine = (line) => line.includes('"role":"assistant"') && line.includes('"type":"text"') && !line.includes('"type":"tool_use"')
-  && !line.startsWith('{"type":"api-request-blob"') && !line.includes('"isSidechain":true');
+  && !line.startsWith('{"type":"api-request-blob"') && !line.includes('"isSidechain":true') && !line.includes('"model":"<synthetic>"');
 
 /** What the agent said, from a `sayingLine`: its first paragraph on one line, without markdown's
  *  bold and code marks (its replies tend to open with the gist), or null. */
@@ -228,23 +267,24 @@ export class TokenMeter {
         this.seen[p.address] = { mark: mark(p), at: now };
         const key = keyOf(p);
         const was = (shared(KEY) ?? {})[key];
-        const e = current(was) ? was : { session: session.sessionId, carry: 0, total: 0, v: VERSION };
-        // A new session in the same terminal: bank the old one's count.
-        const next = e.session === session.sessionId
+        const e = current(was) ? was : null;
+        // A new session in the same terminal banks what the old one used here (`taken`).
+        const next = e && e.session === session.sessionId
           ? { ...e, total, ...said }
-          : { session: session.sessionId, carry: e.carry + e.total, total, ...said, v: VERSION };
-        const moved = ["total", "session", ...SESSION].some((k) => (next[k] ?? null) !== (e[k] ?? null));
-        if (!current(was) || moved) {
+          : { ...taken(e, session.sessionId, total, said.began, p.created), ...said, v: VERSION };
+        const moved = !e || ["total", "session", ...SESSION].some((k) => (next[k] ?? null) !== (e[k] ?? null));
+        if (moved) {
           changes[key] = { ...next, at: now };
           // Told at once: the next one may be a session whose first count takes minutes.
           setShared(KEY, { ...(shared(KEY) ?? {}), [key]: changes[key] });
         }
       }
-      // Written over what's there now (the reads above take a while), touching only what moved.
-      // Live terminals' entries are kept fresh once a day; gone ones are forgotten after a week.
-      const book = { ...(shared(KEY) ?? {}), ...changes };
+      // What moved is written already, each as it was read (and may have been touched since:
+      // a switch the chat noted). Here only the upkeep, over what's there now:
+      // live terminals' entries are kept fresh once a day; gone ones are forgotten after a week.
+      const book = { ...(shared(KEY) ?? {}) };
       const live = new Set(terminals.filter((t) => t.state === "live").map((t) => keyOf({ address: t.address, created: t.created_ms })));
-      let dirty = Object.keys(changes).length > 0;
+      let dirty = false;
       for (const [k, e] of Object.entries(book)) {
         if (!current(e)) { delete book[k]; dirty = true; }
         else if (live.has(k) ? now - (e.at ?? 0) > DAY : e.at == null) { book[k] = { ...e, at: now }; dirty = true; }
@@ -314,6 +354,9 @@ export class TokenMeter {
     if (!log) return null;
     const counted = (this.counted[session.sessionId] ??= new Set());
     const own = await sizes(folderOf(log));
+    // Sizes that couldn't be told this once (the program timed out) are not "short logs":
+    // read whole, a long one stalls the count, or is refused, and is then counted anew.
+    if (!own && sizable()) return null;
     let total = await this.count(log, counted, own?.get(nameOf(log)) ?? null);
     if (total == null) return null;
     const c = this.logs[log];
@@ -330,6 +373,7 @@ export class TokenMeter {
       try { subs = await fs.readdir(dir); } catch { return null; }
     }
     const theirs = subs.length ? await sizes(dir) : null;
+    if (subs.length && !theirs && sizable()) return null;
     for (const n of subs) {
       if (!n.endsWith(".jsonl")) continue;
       const sub = await this.count(`${dir}/${n}`, counted, theirs?.get(n) ?? null);
@@ -417,6 +461,9 @@ export class TokenMeter {
       // One reply is written as several lines (one per content block) with the same id and usage,
       // and forks and resumed sub-agents copy earlier replies into their own logs.
       const id = line.match(/"id":"(msg_[^"]+)"/)?.[1];
+      // Only a reply's own usage: a helper's result comes back in a user line that quotes the
+      // helper's last usage (no reply id), which the helper's own log has counted already.
+      if (!id && !line.includes('"type":"assistant"')) continue;
       if (id) {
         if (counted.has(id)) continue;
         counted.add(id);
@@ -453,7 +500,9 @@ export class TokenMeter {
       c.doingKind = d?.kind ?? null;
     }
     if (said) c.replied = repliedIn(said) ?? c.replied;
-    return c.total;
+    // A read failed partway: not a count to show (it would read as the session shrinking).
+    // What was counted stands, and the next try goes on from there.
+    return cut ? null : c.total;
   }
 }
 
@@ -515,21 +564,23 @@ export function markToday(now = Date.now(), people = []) {
     // A terminal started today counts from nothing, unless it took up an older session
     // (`claude --resume`): that one's tokens from before are not today's, so it counts from
     // its first read, like a terminal from before today.
-    if (created >= midnight && !(e.began && e.began < midnight)) base[k] = 0;
+    // (An entry that knows what its session had used before it came here, `first`, counts
+    // only what was used here anyway.)
+    if (created >= midnight && (e.first != null || !(e.began && e.began < midnight))) base[k] = 0;
     else {
       const read = one?.seen?.[k.slice(0, at)];
       if (!read || read.failed) continue;
       // Read before today will do if it has rested since: not working then, nothing changed.
       const resting = read.mark === marks.get(k.slice(0, at)) && !read.mark.startsWith("working|");
       if (read.at < midnight && !resting) continue;
-      base[k] = (e.carry ?? 0) + (e.total ?? 0);
+      base[k] = usedIn(e);
     }
     changed = true;
   }
   // One noted as starting from nothing before its session was known to be older: from now.
   for (const [k, e] of Object.entries(book)) {
-    if (base[k] !== 0 || !current(e) || !(e.began && e.began < midnight) || (Number(k.slice(k.lastIndexOf("@") + 1)) || 0) < midnight) continue;
-    base[k] = (e.carry ?? 0) + (e.total ?? 0);
+    if (base[k] !== 0 || e?.first != null || !current(e) || !(e.began && e.began < midnight) || (Number(k.slice(k.lastIndexOf("@") + 1)) || 0) < midnight) continue;
+    base[k] = usedIn(e);
     if (base[k]) changed = true;
   }
   for (const k of Object.keys(base)) if (!(k in book)) { delete base[k]; changed = true; }
@@ -543,7 +594,7 @@ export function today(now = Date.now()) {
   if (!was || was.day !== dayOf(now) || was.v !== VERSION) return null;
   let n = 0;
   for (const [k, e] of Object.entries(shared(KEY) ?? {})) {
-    if (k in was.base && current(e)) n += Math.max(0, (e.carry ?? 0) + (e.total ?? 0) - was.base[k]);
+    if (k in was.base && current(e)) n += Math.max(0, usedIn(e) - was.base[k]);
   }
   return n;
 }
