@@ -23,8 +23,8 @@ glance who is busy, who is waiting for you and who is done.
   stuck on a question lights up the whole room.
 - **Drag a room by its name plate** (or a door in the narrow rail) to reorder spaces
   (let go outside the rooms to leave it where it was); worktree rooms stay right under
-  their repo's room. Hold a dragged room or desk at the top or bottom edge (or above, over
-  the boss's office) and the rooms scroll toward it.
+  their repo's room. Hold a dragged room or desk near the top or bottom edge (or above, over
+  the boss's office) and the rooms glide toward it, faster the further in.
 - **Reorder the desks** by dragging one onto another in its room: its tab moves there in the
   tab bar, and dragging a tab moves the desk. Pinned agents keep the front, in both: pin one
   (a desk's menu, or anywhere in Herdr) and its tab moves up front and wears a pin; click the

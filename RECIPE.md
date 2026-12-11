@@ -581,14 +581,20 @@ status bar names who has waited longest for you and counts today's tokens.
   rail (`on_hover(false)` on the scroll area) forgets the target: letting go over a
   terminal or the header moves nothing. A move with no button held forgets a drag let go
   outside the window. Rooms on an offline machine can't be picked up.
-- A dragged room or desk held within 36 px of the scroll area's top or bottom (or past it,
-  over the boss's office or the header) scrolls it toward that side after 250 ms, one row
-  every 450 ms (a door every 150 ms in the rail), until it moves away or is let go. A
-  `ScrollHandle` only reveals direct children (`scroll_to_item`), so each step picks the row
-  just above or below the view from the rooms' drawn heights (`on_size_change` on each room,
-  divided by `settings().zoom`) and reveals its first room (`edgeWatch`, `edgeStep`: an
-  `on_window_mouse_move` on the scroll area while a drag is on, its `local_position` against
-  the area's `bounds`).- Desks and tabs keep one order. Drag an agent's desk onto another desk of its room and let
+- A dragged room or desk held within 36 px of the scroll area's top or bottom, or past it
+  (over the boss's office or the header), scrolls it smoothly after 200 ms: every 16 ms by
+  up to 14 px, in proportion to how deep into that band (twice that a band past the edge).
+  `edgeWatch` listens with `on_window_mouse_move` on the area at all times (a drag starts on
+  a press that doesn't redraw, so a handler added only while dragging comes too late).
+  `local_position` may be measured from the scrolled content: when `bounds` is taller than
+  the area (`on_size_change`), the offset (times `settings().zoom`) comes off. A
+  `ScrollHandle` only reveals direct children, so each step (`edgeTick`) moves one invisible
+  1 px absolute marker, the area's last child (after the rooms, whose indexes `reveal` uses),
+  to the new top (going up) or new bottom (going down) and reveals it, then redraws so the
+  request runs. The floor and the rail are plain `overflow_y_scroll` areas with a
+  `Scrollbar.vertical(id)` laid over them (`scrolled`). The marker goes in with
+  `.children([...])`: `.child(null)` throws and freezes the view.
+- Desks and tabs keep one order. Drag an agent's desk onto another desk of its room and let
   go: `tab.move {id, index}` puts its tab in that desk's tab's place (the dragged desk fades to
   50 %, a 3 px `accent` line stands in the gap on the side it lands; same release and
   forgetting as rooms; a desk hears `on_mouse_move` before its room, which clears the target
@@ -766,8 +772,8 @@ status bar names who has waited longest for you and counts today's tokens.
 - Shutting a room's door folds it in both the window and the sidebar.
 - Dragging a name plate onto another room moves the space there in every view; letting
   go over a terminal instead moves nothing.
-- Holding a dragged name plate or desk at the floor's top or bottom scrolls the rooms, so a
-  room out of view can be reached.
+- Holding a dragged name plate or desk near the floor's top or bottom (or over the boss's
+  office) scrolls the rooms smoothly, so a room out of view can be reached.
 - In the Office layout the tab bar shows the room's plate and a head per agent tab; a tab
   whose agent needs you is tinted red with its waiting time, and the status bar's Needs
   you pill goes to it.
