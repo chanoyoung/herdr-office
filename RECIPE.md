@@ -381,9 +381,18 @@ status bar names who has waited longest for you and counts today's tokens.
   texts into the chat's box, a blank line between them. No `popAll` means the turn had
   already taken them and Up brought back an old message: press Down and say so. Not while
   it is blocked, and not for more than 40 lines.
+- **The answer being written** comes from the screen too: Claude Code writes a text block
+  to its log only once it is whole, while the terminal shows the words as they come. While
+  the agent works, the same read (`liveOf`) takes the last block above the spinner and the
+  message box (the last two lines of `─`): its first line starts "● " and the rest are
+  indented two spaces; a tool call (`● Name(`, `(MCP)`, or a group ending in "…") is not
+  words. Wrapped lines are joined with a space unless the next is a list item, and the text
+  is drawn as one more answer (Markdown) at the end of the turn, keeping the end in view.
+  It is left out when one of the log's last 60 answers holds its first 40 characters, with
+  spaces and Markdown marks taken out of both (`bare`), so it gives way to the log's own.
 - **Permission mode and retries** are read from the foot of the terminal's screen
-  (`hc read <t>`, the last 5 of its non-empty lines), since the log has neither: every 4 s
-  while it works, every 20 s while it rests, at once after a click, and only while the chat
+  (`hc read <t>`, the last 5 of its non-empty lines), since the log has neither: every 0.7 s
+  while it works (for the answer above), every 20 s while it rests, at once after a click, and only while the chat
   shows. `(manual|accept edits|plan|auto|bypass permissions)( mode)? on` names the mode
   ("? for shortcuts" alone means manual); a screen that names none keeps the last one. A
   chip left of the model chip shows it as Ask, Edits, Plan (accent), Auto or Bypass

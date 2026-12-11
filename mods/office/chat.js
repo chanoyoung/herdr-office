@@ -197,6 +197,45 @@ function retryOf(foot) {
   const why = /overloaded|\b529\b/i.test(line) ? "Server busy" : /rate.?limit|\b429\b/i.test(line) ? "Rate limited" : /timed? ?out|connection|network|fetch/i.test(line) ? "Connection trouble" : "The request failed";
   return `${why}, trying again${tries ? ` (${tries[1]}/${tries[2]})` : ""}`;
 }
+// The answer it is writing now. Claude Code puts a text block in its log only once the block is
+// whole, while its screen shows the words as they come: the chat shows them from there until
+// the log has them. On screen a block is "● " and its first line, then lines indented two
+// spaces, wrapped at the terminal's width; the spinner ("✻ Crunching… (12s · esc to
+// interrupt)") and the message box (between two rules) come after it. Wrapped lines are joined
+// back, except before a list item, so what shows is near the Markdown (code comes out run
+// together until the log has it).
+const SPINNER = /^[✻✶✳✢✽✦✧·*∗] \S.*…/;
+const TOOL_CALL = /^● [A-Za-z][\w:.-]*( \([^)]*\))?\(/;
+function liveOf(screen) {
+  const lines = screen.split(/\r?\n/);
+  const rules = [];
+  lines.forEach((l, i) => { if (/^─{20,}\s*$/.test(l)) rules.push(i); });
+  let i = (rules.length >= 2 ? rules[rules.length - 2] : lines.length) - 1;
+  // Up past blank lines, hints at the right, the spinner and the tips under it.
+  while (i >= 0 && (!lines[i].trim() || /^\s{20,}\S/.test(lines[i]) || SPINNER.test(lines[i]) || /^\s+⎿/.test(lines[i]))) i--;
+  const end = i;
+  // Up to the block's first line: only its own indented lines on the way.
+  while (i >= 0 && !lines[i].startsWith("● ")) {
+    if (lines[i].trim() && (!lines[i].startsWith("  ") || /^\s+⎿/.test(lines[i]))) return null;
+    i--;
+  }
+  // A tool call ("● Bash(git status)", an MCP tool's "(MCP)(…)", a group still running:
+  // "● Reading 3 files… (ctrl+o to expand)") is not words.
+  if (i < 0 || TOOL_CALL.test(lines[i]) || /\(MCP\)/.test(lines[i]) || /…\s*(\(ctrl\+o[^)]*\))?\s*$/.test(lines[i])) return null;
+  const body = [lines[i].slice(2), ...lines.slice(i + 1, end + 1).map((l) => l.replace(/^  /, ""))];
+  const out = [];
+  for (const l of body) {
+    const prev = out[out.length - 1];
+    const item = /^\s*([-*•]|\d+[.)])\s/.test(l);
+    if (prev && prev.trim() && l.trim() && !item) out[out.length - 1] = `${prev.trimEnd()} ${l.trim()}`;
+    else out.push(l.trimEnd());
+  }
+  const text = out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return text || null;
+}
+/** Text as it compares between the screen and the log: no spaces or Markdown marks. */
+const bare = (s) => String(s ?? "").replace(/[\s*_`#>|•-]/g, "").toLowerCase();
+
 // The meter's book (tokens.js), where a switch read in the log is written at once.
 const TOKENS = "office.tokens";
 // Commands that switch model or effort: the model chip shows them, the chat leaves them out.
@@ -797,14 +836,16 @@ export default class Chat {
     // While the agent waits on a dialog, its screen is read for what it asks (dialog.js).
     cx.spawn(async (cx) => {
       for (;;) {
-        await pause(this.asking ? 900 : 1500);
+        await pause(this.asking ? 900 : this.working ? 700 : 1500);
         // Behind the terminals, a dialog may be answered there: what was read of it is dropped.
         if (this.following && !chatShown()) { this.dialog = null; this.dialogKey = null; }
         if (!this.terminal || !this.following || !chatShown() || appWindow()?.visible === false) continue;
         if (this.asking) { await this.peek(cx); continue; }
-        // The foot of its screen, for the mode and a retry: often while it works, now and then
-        // while it rests (the mode may be changed in the terminal), at once when asked (`glance`).
-        if (this.glance || Date.now() - (this.glanced ?? 0) > (this.working ? 4000 : 20000)) await this.look(cx);
+        // Its screen, for the answer it is writing (`liveOf`), the mode and a retry: every turn
+        // of this loop while it works, now and then while it rests (the mode may be changed in
+        // the terminal), at once when asked (`glance`).
+        if (this.glance || this.working || Date.now() - (this.glanced ?? 0) > 20000) await this.look(cx);
+        else if (this.live) { this.live = null; cx.notify(); }
       }
     });
     cx.spawn(async (cx) => {
@@ -860,18 +901,19 @@ export default class Chat {
     const terminal = this.terminal;
     this.glance = false;
     this.glanced = Date.now();
-    let mode = null, retry = null;
+    let mode = null, retry = null, live = null;
     try {
       const r = await hc(["read", terminal]);
       if (r.code !== 0) return;
       const foot = r.stdout.split(/\r?\n/).filter((l) => l.trim()).slice(-16);
       mode = modeOf(foot);
       retry = retryOf(foot);
+      if (this.working) live = liveOf(r.stdout);
     } catch { return; }
     if (terminal !== this.terminal) return;
     // A screen that doesn't name the mode (a dialog over it) keeps the last one known.
     mode ??= this.mode ?? null;
-    if (mode !== this.mode || retry !== this.retry) { this.mode = mode; this.retry = retry; cx.notify(); }
+    if (mode !== this.mode || retry !== this.retry || live !== this.live) { this.mode = mode; this.retry = retry; this.live = live; cx.notify(); }
   }
 
   /** The next permission mode: Shift+Tab in the terminal, then the screen says which it is. */
@@ -1119,6 +1161,7 @@ export default class Chat {
     this.stopAt = 0;
     this.mode = null;
     this.retry = null;
+    this.live = null;
     this.glance = true;
     this.find = null;
     this.watch?.cancel?.();
@@ -1991,6 +2034,15 @@ export default class Chat {
         cx.spawn(async (cx) => { await new Promise((r) => cx.timer.after(left + 50, r)); this.tailWait = null; cx.notify(); });
       }
     }
+    // The words it is writing, from its screen (`liveOf`), until the log has them: a block the
+    // log already holds (looked for among its last messages: the screen may still show the
+    // last turn's) is not shown twice.
+    let live = this.following && who?.status === "working" ? this.live : null;
+    if (live) {
+      const head = bare(live).slice(0, 40);
+      if (!head || items.slice(-60).some((x) => x.kind === "say" && bare(x.text).includes(head))) live = null;
+    }
+    if (live) items = [...items, { kind: "say", text: live, pics: [], at: Date.now(), n: "live", live: true }];
     // What waits in its queue, as the log has it (whoever typed it, and however many).
     const waiting = (c?.queue ?? []).filter((x) => x && !x.hidden && !SWITCHES.test(x.text));
     // What was just sent shows at once, until the log has it one way or the other.
@@ -2057,7 +2109,10 @@ export default class Chat {
     const rev = c?.rev ?? -1;
     const off = this.scroll.offset(), view = this.scroll.viewport_size(), all = this.scroll.content_size();
     const atEnd = view.height === 0 || off.y + view.height >= all.height - 60;
-    const follow = (rev !== this.rev && (atEnd || this.rev < 0)) || this.toEnd;
+    // (The words being written grow without a new read of the log: they keep the end in view too.)
+    const grew = (live ?? null) !== (this.liveShown ?? null);
+    this.liveShown = live ?? null;
+    const follow = ((rev !== this.rev || grew) && (atEnd || this.rev < 0)) || this.toEnd;
     if (follow) this.scroll.scroll_to_item(rows.length + 1);
     // Earlier turns just came in above: what was the first row stays in view (at the foot,
     // the new ones above it to read on upward), not the top of what was added.
