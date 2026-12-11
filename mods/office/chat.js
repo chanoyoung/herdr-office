@@ -17,7 +17,7 @@ import { v_flex, h_flex, TextareaState, Textarea, InputState, Input, ScrollHandl
 import { theme, props, run, hc, home, panes, terminals, layout, focused, openOverlay, closeOverlay, watchFolder, checking, pickFiles, shared, setShared, settings, window as appWindow } from "herdr";
 import * as fs from "fs/promises";
 import { snapshot, stamp, deskName, hush } from "./data.js";
-import { meter, doingOf, nowLine, modelName, formatTokens, keyOf } from "./tokens.js";
+import { meter, doingOf, nowLine, modelName, formatTokens, keyOf, isClaude } from "./tokens.js";
 import { BUILTIN, MODELS, EFFORTS, commandsFor, mention } from "./commands.js";
 import { Dock, resolve, callParts, diffStat, changesOf } from "./dock.js";
 import { pic, isPic } from "./pics.js";
@@ -79,8 +79,10 @@ const held = new Map();
 let last = null;
 let selected = 0;
 
-/** Only a Claude Code session on this computer has a log to draw a chat from. */
-export const chatty = (who) => Boolean(who?.session) && !who.address.includes("/");
+/** Only a Claude Code session on this computer has a log to draw a chat from. One that has
+ *  not been spoken to yet has no log (Claude Code writes it with the first message) and the
+ *  meter knows no session for it: its chat waits for that message, which it can send. */
+export const chatty = (who) => Boolean(who) && !who.address.includes("/") && (Boolean(who.session) || isClaude(who));
 
 /** Whose chat the layout's chat block shows: the focused pane's agent, if it has a log. */
 export function subject(people) {
@@ -2159,7 +2161,7 @@ export default class Chat {
             .on_click((_e, cx) => this.earlier(cx))
             .child(this.reading ? "Reading…" : "Show earlier"))
           .when(from === 0 && Boolean(c?.cut) && !more, (e) => e.child(reader ? "Earlier messages aren't shown." : "Earlier messages are in the terminal."))
-          .when(!c, (e) => e.child(cleared ? "A new conversation: nothing said yet." : this.path ? (this.failed >= 3 ? "Couldn't read this session's log yet. Trying again…" : "Reading…") : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
+          .when(!c && !items.length, (e) => e.child(cleared ? "A new conversation: nothing said yet." : this.path ? (this.failed >= 3 ? "Couldn't read this session's log yet. Trying again…" : "Reading…") : who ? "Waiting for this session's first message." : reader ? "Reading…" : "This desk is gone."))
           .when(Boolean(c) && !items.length, (e) => e.child("Nothing said yet.")))
         .children(rows)
         // What it is doing now, as the desk's tooltip says it.

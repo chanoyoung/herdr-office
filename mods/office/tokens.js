@@ -30,7 +30,7 @@ const KEY = "office.tokens";
  *  their banked counts (`carry`) with them: the sessions behind those are not known. */
 const VERSION = 2;
 const current = (e) => e?.v === VERSION;
-const isClaude = (p) => p.app === "claude-code" || p.program?.key === "claude";
+export const isClaude = (p) => p.app === "claude-code" || p.program?.key === "claude";
 const WORKING_EVERY = 60000;
 /** How long a terminal whose count failed (no session yet, no log, a helper's log unreadable)
  *  waits before it is tried again with nothing changed: a failed try may read whole logs. */

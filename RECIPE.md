@@ -327,7 +327,10 @@ status bar names who has waited longest for you and counts today's tokens.
   `{ pane }`, with a "Terminal" chip in place of "Chat", the same buttons and no address): the real
   header is hidden with the terminals. Turning to another agent drops what was open and
   cancels the folder watch. While the terminals show, the chat copy reads nothing. The
-  pane header of such an agent shows a "Chat" chip when the layout has the stack. The chat
+  pane header of such an agent shows a "Chat" chip when the layout has the stack (`chatty`:
+  a known session, or any Claude Code agent on this computer: one not yet spoken to has no
+  log, as Claude Code writes it with the first message, so its chat says "Waiting for this
+  session's first message." and that message can be sent from its box). The chat
   reads the session's log (the meter's `where[session]`, else the folder's project
   folder, else any): on first open only the last 1.5 MB is parsed, later reads go on from
   the last length; it reads again when `watchFolder` on the log's folder fires, at most
