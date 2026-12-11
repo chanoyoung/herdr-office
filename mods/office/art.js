@@ -53,9 +53,15 @@ export const lookOf = (address) => {
 export const painter = (s) => (x, y, w, h) => div().absolute().left(x * s).top(y * s).w(w * s).h(h * s);
 
 const pct = (v) => `${v}%`;
+// Shapes are in percent of their box, so one path does for every size: built once and kept
+// (each room's wall and floor shades, the clock's hands and every bubble's tail asked for a
+// new one at every redraw).
+const shapes = new Map();
 /** A filled shape: points in percent of the w × h box at (x, y). */
 export function shape(s, x, y, w, h, points, fill) {
-  const path = PathBuilder.fill().add_polygon(points.map(([px, py]) => [pct(px), pct(py)]), true).build();
+  const key = points.join(";");
+  let path = shapes.get(key);
+  if (!path) shapes.set(key, (path = PathBuilder.fill().add_polygon(points.map(([px, py]) => [pct(px), pct(py)]), true).build()));
   return window.paint_path(path, typeof fill === "string" ? Background.solid(fill) : fill)
     .absolute().left(x * s).top(y * s).w(w * s).h(h * s);
 }
