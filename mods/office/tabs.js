@@ -61,6 +61,8 @@ export function lamp(t, status, size = 7) {
 export default class Tabs {
   init(_p, cx) {
     this.pressed = null;
+    /** The tab a dragged one is over (an index into the room's tabs), while one is held. */
+    this.over = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
@@ -179,6 +181,13 @@ export default class Tabs {
       .when(Boolean(tip), (e) => e.tooltip(tip))
       .on_mouse_down("left", stop).on_click(action).child(label);
 
+    // A tab dragged over another: where it would land (`dropIndex`: in that tab's place, but
+    // within its own group, pinned or not) is a bar at that edge, and the dragged tab fades.
+    // Before, nothing showed until it was let go (the user's finding).
+    const held = this.pressed !== null && this.over != null && this.over !== this.pressed ? shown[this.pressed] ?? null : null;
+    const index = held && shown[this.over] ? dropIndex(space, roomPeople, held.id, shown[this.over].id) : null;
+    const land = index ? { id: shown[index - 1]?.id, after: index - 1 > this.pressed } : null;
+    const letGo = (cx) => { const was = this.over; this.pressed = null; this.over = null; if (was != null) cx.notify(); };
     const all = panes();
     const item = (c, i) => {
       const people = roomPeople.filter((p) => p.tab === c.id);
@@ -197,7 +206,15 @@ export default class Tabs {
       // As its desk says it; a tab with more than one agent says each, most urgent first.
       const tip = lead ? [lead, ...people.filter((p) => p !== lead)].map((p) => agentTip(p, now)).join("\n\n") : null;
       const needs = status === "blocked";
-      return h_flex().id(`tab-${c.id}`).h(29).pl(lead ? 6 : 10).pr(10).gap(7).rounded(7).items_center().flex_none().text_size(12.8)
+      return h_flex().id(`tab-${c.id}`).h(29).pl(lead ? 6 : 10).pr(10).gap(7).rounded(7).items_center().flex_none().relative().text_size(12.8)
+        .when(held === c, (el) => el.opacity(0.45))
+        .when(Boolean(land) && land.id === c.id, (el) => el.bg(alpha(t.accent, 0.16)))
+        .when(Boolean(land) && land.id === c.id, (el) => el.child(div().absolute().top(-1).bottom(-1).w(3).rounded(2).bg(t.accent)[land.after ? "right" : "left"](-4)))
+        .on_mouse_move((e, cx) => {
+          if (this.pressed === null) return;
+          if (e.pressed_button !== "left") return letGo(cx);
+          if (this.over !== i) { this.over = i; cx.notify(); }
+        })
         // A rename or a lamp on this or an earlier tab can push the active one out.
         .when(i <= active, (el) => el.on_size_change((_size, cx) => { this.scroll.scroll_to_item(active); cx.notify(); }))
         .border(1)
@@ -207,8 +224,8 @@ export default class Tabs {
         .hover((s) => s.bg(t.hover))
         .when(Boolean(tip), (el) => el.tooltip(tip))
         .on_mouse_down("left", (e, cx) => { cx.stop_propagation(); this.pressed = i; if (e.click_count === 2) act("tab.rename", { id: c.id }); })
-        .on_mouse_up("left", () => {
-          const from = this.pressed; this.pressed = null;
+        .on_mouse_up("left", (_e, cx) => {
+          const from = this.pressed; letGo(cx);
           if (from !== null && from !== i) {
             // Into this tab's place, but a pinned tab stays up front and others behind them.
             const index = shown[from] ? dropIndex(space, roomPeople, shown[from].id, c.id) : null;
@@ -251,7 +268,9 @@ export default class Tabs {
     };
     const win = w?.platform === "windows";
     return h_flex().id("office-tabs").size_full().min_w(0).px(10).pl(lightsPadding).gap(3).items_center().bg(t.chrome).border_b(1).border_color(t.border)
-      .on_mouse_up("left", () => { this.pressed = null; })
+      .on_mouse_up("left", (_e, cx) => letGo(cx))
+      // (Let go of outside the bar: known when the pointer is back with no button down.)
+      .on_mouse_move((e, cx) => { if (this.pressed !== null && e.pressed_button !== "left") letGo(cx); })
       .on_scroll_wheel((e) => this.wheel(e))
       .when(Boolean(space), (el) => el.child(this.plate(t, space, roomPeople)))
       .child(h_flex().id("tab-scroll").flex_1().min_w(0).h_full().items_center().gap(3).overflow_x_scrollbar().track_scroll(this.scroll)
