@@ -1,6 +1,6 @@
 // The office's popups, opened with props { role: "menu", menu, ... }:
-//   seat    an agent's desk: go to it, peek, pin, rename, hire a colleague (and send it back
-//           from the boss's office, seen there)
+//   seat    an agent's desk: peek, pin, rename, hire a colleague (and send it back from the
+//           boss's office, seen there). Going to it is the desk's own click
 //   intern  a helper (sub-agent): show, peek, give it a desk of its own
 //   room    a space: hire, new tab, past sessions (sessions.js), worktrees (git rooms), rename, close (going there and
 //           folding are the plate's and the door's clicks)
@@ -12,7 +12,7 @@ import { div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, theme, knownAgents, shared, setShared, openOverlay, spaces } from "herdr";
 import { CASTS } from "./buddies.js";
-import { foldAll, sendBack, goTo } from "./data.js";
+import { foldAll, sendBack } from "./data.js";
 import { places } from "./git.js";
 import { castOption } from "./options.js";
 
@@ -67,7 +67,6 @@ export default class Menu {
     switch (p.menu) {
       case "seat":
         return [
-          ["Go to agent", () => goTo(p)],
           ["Peek", () => run("terminal.peek", { terminal: p.terminal })],
           [p.pinned ? "Unpin" : "Pin", () => run("terminal.pin", { terminal: p.terminal, pinned: !p.pinned })],
           ["Rename desk…", () => run("pane.rename", { pane: p.pane })],
@@ -162,7 +161,7 @@ export default class Menu {
 }
 
 // Each popup's rows and whether it has a title row; its height follows.
-const ROWS = { seat: (p) => 5 + (p.line ? 1 : 0), intern: 2, room: (p) => 4 + (p.machine ? 0 : 1) + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 8, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
+const ROWS = { seat: (p) => 4 + (p.line ? 1 : 0), intern: 2, room: (p) => 4 + (p.machine ? 0 : 1) + (p.git ? 2 : 0) + (p.git === "linked" ? 1 : 0), hire: 8, theme: (p) => 4 + (p.sidebar ? 2 : 0) };
 const TITLED = new Set(["hire", "theme"]);
 
 /** Opens one of the office's popups at the pointer. */
