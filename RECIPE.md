@@ -343,10 +343,50 @@ status bar names who has waited longest for you and counts today's tokens.
   a `blocked` banner with "Answer in terminal" while it needs you, and an `Input` whose
   submit runs `hc send <terminal> <text>` (the sent text shows as a pending bubble until
   the log has it; hc's first error line shows above the box). What waits in Claude Code's
-  queue shows after everything else as bubbles marked "Queued until it finishes", read from
-  the log's `{"type":"queue-operation"}` lines (`enqueue` carries `content`, `dequeue` takes
-  the first out, anything else empties it), so every waiting message shows, typed here or
-  in the terminal.
+  queue shows after everything else as bubbles marked "Queued for its next step", read from
+  the log's `{"type":"queue-operation"}` lines (`enqueue` carries `content`; `dequeue` takes
+  the first out when the turn ends; `remove` takes the one with that `content` out when the
+  running turn takes it in; `popAll` empties it when Up in the terminal pulls it all back
+  into the terminal's box), so every waiting message shows, typed here or in the terminal.
+  The harness queues its own notices too (`<task-notification>`): they keep their place
+  but are not shown. Words taken into the running turn are logged not as a user line but
+  as `{"type":"attachment","attachment":{"type":"queued_command","prompt":…}}`: that makes
+  a bubble inside the turn (without it the words left the queue and were never seen
+  again), and does not mark the turn's running calls as stopped. Text another agent sent
+  with `hc send` arrives wrapped as `<hc from="t13">…</hc>`: unwrap it. "Take back" under a
+  queued bubble ("Take all back" when several wait) presses Up in the terminal
+  (`hc keys <t> up`), reloads the log up to 8 times 250 ms apart until a `popAll` shows,
+  then empties the terminal's box (Ctrl+U and Backspace, lines + 4 times) and puts the
+  texts into the chat's box, a blank line between them. No `popAll` means the turn had
+  already taken them and Up brought back an old message: press Down and say so. Not while
+  it is blocked, and not for more than 40 lines.
+- **Permission mode and retries** are read from the foot of the terminal's screen
+  (`hc read <t>`, the last 5 of its non-empty lines), since the log has neither: every 4 s
+  while it works, every 20 s while it rests, at once after a click, and only while the chat
+  shows. `(manual|accept edits|plan|auto|bypass permissions)( mode)? on` names the mode
+  ("? for shortcuts" alone means manual); a screen that names none keeps the last one. A
+  chip left of the model chip shows it as Ask, Edits, Plan (accent), Auto or Bypass
+  (`blocked` color), its tooltip says what the mode does, and a click sends
+  `hc keys <t> shift+tab` and reads the screen again. A line with "retrying in N" in the
+  last 16 lines replaces the working line's text: "Server busy" (overloaded, 529), "Rate
+  limited" (429), "Connection trouble" or "The request failed", then ", trying again
+  (3/10)" from "attempt 3/10".
+- **Helpers** (`Task` / `Agent` calls): the row says "Handed to Explore" when
+  `subagent_type` is not general-purpose, and its tooltip the first line of the answer.
+  Unfolded: the prompt ("Asked of Explore") and the result ("Answered") as Markdown, not
+  code. With `run_in_background` the result is only a launch notice, so the row says "In
+  background" until a `<task-notification>` naming its `<tool-use-id>` arrives (as a queue
+  line, a queued_command attachment or a user line), then "Finished" (or "Failed" /
+  "Ended" from its `<status>`), with the notice's `<summary>` under "Finished".
+- **Find**: Ctrl+F (`cmd-f` too: bound with `cx.bind_keys` to `office-chat-find` in a
+  key context the whole chat declares) or the glass at the list's top right corner opens
+  a field there: matches are your messages, its words and error lines containing the text
+  (case ignored), newest first shown as "2 of 7"; Enter or ↑ goes to the one before,
+  Shift+Enter or ↓ to the one after, Esc closes. Going to a match shows enough turns to
+  reach it, unfolds its turn when it sits in folded work, and scrolls its row into view
+  (`turn` returns which of its rows each message is). Every occurrence is marked with
+  `TextView.highlight_range` (stronger in the match in hand; your own bubble gets an
+  accent border). Left of the glass, "A−" and "A+" step the text size (see `chat_text`).
   Besides words and calls the parser keeps (as Orca and Synara show them): a
   `[Request interrupted by user…]` user line as the turn's `stopped` (its folded line reads
   "Stopped by you after 16s", an unfolded turn ends on a dim "Stopped by you" line); a
@@ -508,7 +548,7 @@ status bar names who has waited longest for you and counts today's tokens.
   8 MB or more goes through `readLines`, a shorter one is read whole (`readWhole`: a
   session can have hundreds of helpers' logs, and a program each is slow), and one whose
   size is as at the last read is not read at all. Each agent's entry is written as soon
-  as it is counted, those at work first: a first count of a session with gigabytes of
+  as it is counted, one never counted before first (a session just started is small, and has no chat until it is found), then those at work: a first count of a session with gigabytes of
   logs takes minutes.
   Chat mode is the shared boolean `office.chat`: "Chat" sets it, "Terminal" clears it.
   The tab bar's render keeps the stack right (`keepChat(people)`, a `layout.select` only
@@ -676,7 +716,10 @@ status bar names who has waited longest for you and counts today's tokens.
   (off: every room is finished alike, see a room's finish), `growth_sparkle`,
   `tab_faces` (off: the program's icon on tabs), `window_count` (off: Herdr's own title and
   no Dock badge), `chat_text` (small, default, large, larger: every text size of the chat
-  goes through `sz`, which scales it from the 13 px body to 12, 13, 14.5 or 16); switches
+  goes through `sz`, which scales it from the 13 px body to 12, 13, 14.5 or 16. The chat's
+  "A−" / "A+" step through 11, 12, 13, 14.5, 16, 18, 20 and write shared `office.chatText`
+  `{ size, over }`, which wins while `over` still equals this option: changing the option
+  afterwards takes over again); switches
   default on.
 - `mods/office/`: `main.js` picks a role from props (office, menu, tabs, status, pane, brand,
   toast; props with a `pane` and no role are a header, with a `level` or `title` a

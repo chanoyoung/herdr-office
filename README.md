@@ -104,6 +104,15 @@ glance who is busy, who is waiting for you and who is done.
   box, and Up in the empty box brings back what you said before. The box takes several
   lines: Enter sends, Shift+Enter starts a new one. Scrolling up to the top brings earlier
   turns in by itself.
+  What you say while it works waits in Claude Code's queue and is taken in at its next step:
+  it shows as "Queued for its next step" with "Take back", which pulls everything waiting
+  back into the box to change or drop. A chip beside the model names the permission mode
+  (Ask, Edits, Plan, Auto, Bypass) and a click moves to the next one, as Shift+Tab does in
+  the terminal. A helper it handed work to shows which kind it was, what it was asked and
+  what it answered, and one sent to the background says "In background" until it is done.
+  Ctrl+F (or the glass at the corner) finds words in the chat, unfolding the turn they are
+  in, and "A−" / "A+" beside it change the text size. While a request is being sent again
+  after an error, the line under the chat says so ("Server busy, trying again (3/10)").
 - **Past sessions.** A room's menu (and the hire list) opens the Claude Code sessions held
   in that room's folder, newest first, each by the first thing you asked. Enter takes one
   up again in a new tab (`claude --resume`), "Read" opens it as a chat without starting it.
@@ -159,7 +168,7 @@ With the Office layout showing, Settings → Look lists its options:
 - **Context gauge**: always, from 70%, or off.
 - **Rooms differ**: each room gets its own wall color and door; off, every room is finished alike.
 - **Growth sparkle**, **Faces on tabs**, **Count in window title** (and the Dock badge): on or off.
-- **Chat text**: the size of the text in an agent's chat: small, default, large or larger.
+- **Chat text**: the size of the text in an agent's chat: small, default, large or larger. The chat's own "A−" / "A+" change it in finer steps, until this setting is changed again.
 
 The Office window over another layout uses the defaults (and the "⋯" menu's cast).
 
