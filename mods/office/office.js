@@ -69,6 +69,10 @@ export function stateCounts(people, states = ORDER) {
   return states.filter((k) => counts[k]).map((k) => [k, counts[k]]);
 }
 
+/** The desk filter in force: Waiting only where there is no boss's office to stand in (its
+ *  tab is not shown beside one; a choice of it made before counts as All). */
+const filterNow = () => (officeFilter() === "waiting" && bossOffice() ? "all" : officeFilter());
+
 const NAMED = 5;
 /** A state's count in words and who is in it (a few names), and what a click does: for a chip,
  *  whose dot says it in color only. */
@@ -195,8 +199,10 @@ export default class Office {
   // sidebar, a window with its chips beside them) the states are a dot of their color and
   // the count, and narrower still Pinned gives up its count.
   filters(t, people, awake, fill) {
-    const on = officeFilter();
-    const counts = Object.fromEntries(FILTERS.map((f) => [f, f === "all" ? 0 : (f === "pinned" ? people : awake).filter((p) => shownBy(f, p)).length]));
+    const on = filterNow();
+    // Who waits on you stands in the boss's office: a tab for them only where there is none.
+    const list = FILTERS.filter((f) => f !== "waiting" || !bossOffice());
+    const counts = Object.fromEntries(list.map((f) => [f, f === "all" ? 0 : (f === "pinned" ? people : awake).filter((p) => shownBy(f, p)).length]));
     const names = { all: "All", pinned: "Pinned", waiting: "Waiting", working: "Working", idle: "Idle" };
     const tips = {
       all: "Every desk", pinned: "Only pinned agents' desks", waiting: "Only who waits on you: needs you or done",
@@ -204,15 +210,15 @@ export default class Office {
     };
     const dots = { waiting: t.blocked, working: t.working, idle: t.idle };
     const wide = (text) => String(text).length * 6.3;
-    const need = (pad, short, bare) => FILTERS.reduce((n, f) => n + pad * 2 + (short && dots[f] ? 7 : wide(names[f]))
-      + (counts[f] && !(bare && f === "pinned") ? 4 + wide(counts[f]) : 0), 0) + (FILTERS.length - 1) * 2 + 4;
+    const need = (pad, short, bare) => list.reduce((n, f) => n + pad * 2 + (short && dots[f] ? 7 : wide(names[f]))
+      + (counts[f] && !(bare && f === "pinned") ? 4 + wide(counts[f]) : 0), 0) + (list.length - 1) * 2 + 4;
     const room = fill ? this.width - 20 : this.width >= WORDS_AT ? Infinity : 0;
     const short = need(fill ? 4 : 8, false, false) > room;
     const bare = fill && short && need(3, true, false) > room;
     const pad = fill ? (short ? 3 : 4) : short ? 6 : 8;
     return h_flex().id("office-filter").h(24).p(2).gap(2).rounded(7).items_center().bg(alpha(t.foreground, 0.06))
       .when(fill, (e) => e.flex_1()).when(!fill, (e) => e.flex_none())
-      .children(FILTERS.map((f) => h_flex().id(`filter-${f}`).h_full().px(pad).gap(4).rounded(5).items_center().justify_center()
+      .children(list.map((f) => h_flex().id(`filter-${f}`).h_full().px(pad).gap(4).rounded(5).items_center().justify_center()
         .when(fill, (e) => e.flex_auto().min_w(0).overflow_hidden())
         .text_size(11).text_color(f === on ? t.foreground : t.dim)
         .when(f === on, (e) => e.bg(t.raised))
@@ -585,7 +591,7 @@ export default class Office {
     const move = this.move(people);
     // The filter keeps some desks; a room left with none shows only its wall. Who waits in an
     // offline room is old news, so that filter leaves it bare.
-    const filter = officeFilter();
+    const filter = filterNow();
     const shownIn = (r) => (filter === "all" ? r.people : byState(filter) && r.offline ? [] : r.people.filter((p) => shownBy(filter, p)));
     const shown = rooms.map(shownIn);
     const none = filter !== "all" && shown.every((list) => !list.length);
