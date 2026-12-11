@@ -689,7 +689,7 @@ status bar names who has waited longest for you and counts today's tokens.
   push, 1 to pull", "Click for the room's menu" (a room's: "Drag to move the room"); a plate
   leaves out a branch named as the room.
 - **Pane header:** click focuses the pane; hover shows split right, split down, zoom and
-  close; the session's tooltip gives the model id and effort, the exact context with its share of
+  close (their room is kept while hidden, so "Chat" left of them never moves); the session's tooltip gives the model id and effort, the exact context with its share of
   the limit, the exact tokens, the finished turns and the
   last ask; clicking the helpers peeks at the most urgent one with a terminal (`terminal.peek`).
   The address's tooltip adds the Claude Code session id (the `session` the token meter keeps);
