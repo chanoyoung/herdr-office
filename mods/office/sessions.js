@@ -14,6 +14,7 @@ import { snapshot, duration, goTo } from "./data.js";
 import { meter } from "./tokens.js";
 import { samePath } from "./git.js";
 import { openReader } from "./chat.js";
+import { newest } from "./logread.js";
 import { lamp } from "./tabs.js";
 
 const ROW_H = 34;
@@ -35,12 +36,19 @@ async function past(folder) {
   const root = `${home()}/.claude`;
   const text = await fs.readFile(`${root}/history.jsonl`, "utf8");
   const here = samePath(folder);
+  // The folder's logs first: a worktree's sessions go into Claude Code's history under the
+  // main checkout (the `project` it writes), so they are known by their log being here,
+  // not by the folder named there.
+  const dir = `${root}/projects/${String(folder).replace(/[^A-Za-z0-9]/g, "-")}`;
+  let names = [];
+  try { names = await fs.readdir(dir); } catch { names = []; }
+  const have = new Set(names);
   const by = new Map();
   for (const line of text.split("\n")) {
     if (!line) continue;
     let o;
     try { o = JSON.parse(line); } catch { continue; }
-    if (!o?.sessionId || samePath(o.project) !== here) continue;
+    if (!o?.sessionId || (samePath(o.project) !== here && !have.has(`${o.sessionId}.jsonl`))) continue;
     let s = by.get(o.sessionId);
     if (!s) by.set(o.sessionId, (s = { id: o.sessionId, first: null, last: null, asks: 0, at: 0 }));
     s.at = Math.max(s.at, Number(o.timestamp) || 0);
@@ -51,10 +59,6 @@ async function past(folder) {
     s.last = said;
     s.asks++;
   }
-  const dir = `${root}/projects/${String(folder).replace(/[^A-Za-z0-9]/g, "-")}`;
-  let names = [];
-  try { names = await fs.readdir(dir); } catch { names = []; }
-  const have = new Set(names);
   return [...by.values()].filter((s) => s.first && have.has(`${s.id}.jsonl`))
     .sort((a, b) => b.at - a.at).slice(0, MOST).map((s) => ({ ...s, log: `${dir}/${s.id}.jsonl` }));
 }
@@ -68,7 +72,12 @@ export async function takeUp(space, folder) {
   const there = panes().find((x) => x.terminal && tabs.has(x.tab) && samePath(x.cwd) === here);
   if (there) return run("pane.focus", { pane: there.pane });
   if (space.machine) return run("tab.new", { space: space.id, folder });
-  const last = (await past(folder).catch(() => []))[0] ?? null;
+  let last = (await past(folder).catch(() => []))[0] ?? null;
+  // None the history tells of: the log last written in the folder's place is its last session.
+  if (!last) {
+    const name = await newest(`${home()}/.claude/projects/${String(folder).replace(/[^A-Za-z0-9]/g, "-")}`);
+    if (name) last = { id: name.replace(/\.jsonl$/, "") };
+  }
   const desk = last ? snapshot(meter()).people.find((x) => x.session === last.id) : null;
   if (desk) return goTo(desk);
   return run("tab.new", { space: space.id, folder, argv: last ? ["claude", "--resume", last.id] : ["claude"] });

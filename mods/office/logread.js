@@ -155,3 +155,18 @@ export async function sizes(dir) {
   }
   return out;
 }
+
+/** The name of the .jsonl last written in a folder, or null (none, no such folder). */
+export async function newest(dir) {
+  let r;
+  try {
+    r = sizable()
+      ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", [
+        "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
+        `Get-ChildItem -LiteralPath ${quote(dir)} -Filter *.jsonl -File -ErrorAction Stop | Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { [Console]::Out.Write($_.Name) }`,
+      ].join("\n")], { timeout: 20000 })
+      : await exec("sh", ["-c", 'ls -t -- "$1"/*.jsonl 2>/dev/null | head -n 1', "sh", dir], { timeout: 10000 });
+  } catch { return null; }
+  if (r.code !== 0) return null;
+  return r.stdout.trim().split(/\r?\n/)[0]?.split(/[\\/]/).pop() || null;
+}
