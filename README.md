@@ -32,7 +32,9 @@ glance who is busy, who is waiting for you and who is done.
 - **Status chips** in the header count agents by state (hover for their names); click one
   to walk through the agents (or their helpers) in that state.
 - **Filter the desks** under the header (in the window, in the header itself): All, Pinned
-  (pinned agents only) or Waiting (only who needs you or is done). A room left with no desk
+  (pinned agents only), Waiting (only who needs you or is done), Working or Idle. Where
+  the five don't fit in words, the three states are a dot of their color and a count. A
+  room left with no desk
   shrinks to its faded wall; its door shows everyone again.
 - **The boss's office** sits above the rooms, with you at its desk, all grown up. Whoever
   waits on you leaves their desk (a "BRB" note on the empty chair) and stands in line before

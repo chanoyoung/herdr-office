@@ -349,16 +349,23 @@ export function tidyPins(people) {
 }
 
 // Which desks the office shows, shared by the window and the sidebar: everyone, pinned
-// agents only, or only who waits on you (needs you or done, helpers counted).
+// agents only, or only those in one state: who waits on you (needs you or done), who works,
+// who is idle (helpers counted: a person is as urgent as their most urgent helper).
 const FILTER = "office.filter";
-export const FILTERS = ["all", "pinned", "waiting"];
+export const FILTERS = ["all", "pinned", "waiting", "working", "idle"];
+/** The filters that go by state: an offline room's states are old news, so they leave it bare. */
+export const byState = (filter) => filter === "waiting" || filter === "working" || filter === "idle";
 export const officeFilter = () => (FILTERS.includes(shared(FILTER)) ? shared(FILTER) : "all");
 export function setOfficeFilter(f) {
   if (f !== officeFilter()) setShared(FILTER, f);
 }
 /** Whether a person keeps their desk under a filter. */
 export const shownBy = (filter, p) =>
-  filter === "pinned" ? Boolean(p.pinned) : filter === "waiting" ? p.urgent === "blocked" || p.urgent === "done" : true;
+  filter === "pinned" ? Boolean(p.pinned)
+    : filter === "waiting" ? p.urgent === "blocked" || p.urgent === "done"
+    : filter === "working" ? p.urgent === "working"
+    : filter === "idle" ? p.urgent === "idle"
+    : true;
 
 // Folded rooms (their door shut), shared by the window and the sidebar: { space id: true }.
 const FOLDED = "office.folded";

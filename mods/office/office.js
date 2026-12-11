@@ -9,7 +9,7 @@ import { run, theme, props, closeOverlay, settings, setAgentOrder, terminals, sp
 import { meter, keyOf } from "./tokens.js";
 import { checkouts, places, samePath } from "./git.js";
 import { growth } from "./buddies.js";
-import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, officeFilter, setOfficeFilter, shownBy, dropIndex, tidyPins } from "./data.js";
+import { snapshot, foldedRooms, bossShut, stamp, targets, nextTarget, visit, queue, lineup, FILTERS, byState, officeFilter, setOfficeFilter, shownBy, dropIndex, tidyPins } from "./data.js";
 import { alpha } from "./art.js";
 import { room, doorway, WORD, nameOf } from "./room.js";
 import { bossRoom } from "./boss.js";
@@ -23,6 +23,8 @@ const ROOM_UNITS = 360;
 const SNUG = 0.85;
 const GAP = 14;
 const RAIL = 160;
+// The window says the filter's states in words from this width (below it, its chips take the room).
+const WORDS_AT = 900;
 /** How close to the floor's top or bottom a held drag scrolls it, and how long it waits there first (ms). */
 const EDGE = 36;
 const EDGE_WAIT = 200;
@@ -187,25 +189,39 @@ export default class Office {
   }
 
 
-  // Which desks the rooms show: everyone, pinned agents, or who waits on you (one choice for
-  // the window and the sidebar). `fill`: stretched across the row (the sidebar).
+  // Which desks the rooms show: everyone, pinned agents, or those in one state: who waits on
+  // you, who works, who is idle (one choice for the window and the sidebar). `fill`:
+  // stretched across the row (the sidebar). Where the five don't fit in words (a narrow
+  // sidebar, a window with its chips beside them) the states are a dot of their color and
+  // the count, and narrower still Pinned gives up its count.
   filters(t, people, awake, fill) {
     const on = officeFilter();
-    const counts = { pinned: people.filter((p) => p.pinned).length, waiting: awake.filter((p) => shownBy("waiting", p)).length };
-    const names = { all: "All", pinned: "Pinned", waiting: "Waiting" };
-    const tips = { all: "Every desk", pinned: "Only pinned agents' desks", waiting: "Only who waits on you: needs you or done" };
+    const counts = Object.fromEntries(FILTERS.map((f) => [f, f === "all" ? 0 : (f === "pinned" ? people : awake).filter((p) => shownBy(f, p)).length]));
+    const names = { all: "All", pinned: "Pinned", waiting: "Waiting", working: "Working", idle: "Idle" };
+    const tips = {
+      all: "Every desk", pinned: "Only pinned agents' desks", waiting: "Only who waits on you: needs you or done",
+      working: "Only who is working", idle: "Only who is idle",
+    };
+    const dots = { waiting: t.blocked, working: t.working, idle: t.idle };
+    const wide = (text) => String(text).length * 6.3;
+    const need = (pad, short, bare) => FILTERS.reduce((n, f) => n + pad * 2 + (short && dots[f] ? 7 : wide(names[f]))
+      + (counts[f] && !(bare && f === "pinned") ? 4 + wide(counts[f]) : 0), 0) + (FILTERS.length - 1) * 2 + 4;
+    const room = fill ? this.width - 20 : this.width >= WORDS_AT ? Infinity : 0;
+    const short = need(fill ? 4 : 8, false, false) > room;
+    const bare = fill && short && need(3, true, false) > room;
+    const pad = fill ? (short ? 3 : 4) : short ? 6 : 8;
     return h_flex().id("office-filter").h(24).p(2).gap(2).rounded(7).items_center().bg(alpha(t.foreground, 0.06))
       .when(fill, (e) => e.flex_1()).when(!fill, (e) => e.flex_none())
-      .children(FILTERS.map((f) => h_flex().id(`filter-${f}`).h_full().px(8).gap(4).rounded(5).items_center().justify_center()
-        .when(fill, (e) => e.flex_1())
+      .children(FILTERS.map((f) => h_flex().id(`filter-${f}`).h_full().px(pad).gap(4).rounded(5).items_center().justify_center()
+        .when(fill, (e) => e.flex_auto().min_w(0).overflow_hidden())
         .text_size(11).text_color(f === on ? t.foreground : t.dim)
         .when(f === on, (e) => e.bg(t.raised))
         .cursor_pointer().hover((s) => s.text_color(t.foreground))
         .tooltip(tips[f])
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => setOfficeFilter(f))
-        .child(names[f])
-        .when(Boolean(counts[f]), (e) => e.child(div().text_color(f === "waiting" ? t.blocked : t.dim).child(String(counts[f]))))));
+        .child(short && dots[f] ? div().size(7).flex_none().rounded_full().bg(dots[f] ?? t.dim) : div().flex_none().child(names[f]))
+        .when(Boolean(counts[f]) && !(bare && f === "pinned"), (e) => e.child(div().flex_none().text_color(f === "waiting" ? t.blocked : t.dim).child(String(counts[f]))))));
   }
 
   button(t, id, label, tip, act) {
@@ -570,11 +586,11 @@ export default class Office {
     // The filter keeps some desks; a room left with none shows only its wall. Who waits in an
     // offline room is old news, so that filter leaves it bare.
     const filter = officeFilter();
-    const shownIn = (r) => (filter === "all" ? r.people : filter === "waiting" && r.offline ? [] : r.people.filter((p) => shownBy(filter, p)));
+    const shownIn = (r) => (filter === "all" ? r.people : byState(filter) && r.offline ? [] : r.people.filter((p) => shownBy(filter, p)));
     const shown = rooms.map(shownIn);
     const none = filter !== "all" && shown.every((list) => !list.length);
     const hint = none ? div().px(pad + 4).pt(8).flex_none().text_size(11.5).text_color(t.dim)
-      .child(filter === "pinned" ? "No pinned agents. Pin one from its desk's menu." : "Nobody is waiting on you.") : null;
+      .child(filter === "pinned" ? "No pinned agents. Pin one from its desk's menu." : filter === "working" ? "Nobody is working." : filter === "idle" ? "Nobody is idle." : "Nobody is waiting on you.") : null;
     // Who waits on you stands in the boss's office above the rooms (as wide as their grid),
     // their desks left empty, and stays once seen until given a new task (`lineup`). An
     // offline room's news is stale: its agents stay put.
@@ -584,9 +600,10 @@ export default class Office {
     const line = queue(awake, stood);
     // With the boss's door shut there is no line to stand in: everyone waits at their own desk.
     const shut = bossShut() || !bossOffice();
-    // Under the Waiting filter too: it keeps only who waits, and with their desks emptied the
+    // Under a filter by state too: Waiting keeps only who waits (and Idle those seen, who
+    // stand there as well), and with their desks emptied the
     // rooms showed nothing but "BRB" chairs. There they sit at their desks, and stand in line.
-    const gone = new Set(shut || filter === "waiting" ? [] : line.map((x) => (x.helper ?? x.person).address));
+    const gone = new Set(shut || byState(filter) ? [] : line.map((x) => (x.helper ?? x.person).address));
     const boss = !bossOffice() ? null : div().flex_none().px(pad).pt(pad).child(bossRoom(t, s, cast, line, cols * roomPx + (cols - 1) * GAP, {
       live: !DEMO, now, folded: shut, spaceOf: (id) => rooms.find((r) => r.space.id === id)?.space ?? null,
     }));

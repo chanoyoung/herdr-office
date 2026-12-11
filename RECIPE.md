@@ -51,14 +51,20 @@ status bar names who has waited longest for you and counts today's tokens.
   Empty: "Nothing here by that name." when typed, else "Nobody is waiting on you.",
   "Nobody is working.", "No pinned agents. Pin one from its desk's menu.", "No desks yet.".
 - Under the header, the desk filter: a 24 px segmented control (`foreground` at 6 %, the
-  chosen one on `raised`) with "All", "Pinned 1", "Waiting 3" (the count `blocked`). In the
+  chosen one on `raised`) with "All", "Pinned 1", "Waiting 3" (the count `blocked`),
+  "Working 3", "Idle 1". In the
   window it sits in the header before "+ Room"; in the sidebar it takes its own row,
   stretched across. Pinned keeps pinned agents' desks; Waiting keeps people whose most
-  urgent status (helpers counted) is needs you or done, and none in an offline room. A
+  urgent status (helpers counted) is needs you or done, Working and Idle those whose most
+  urgent status is that, and the three keep none in an offline room (old news) and leave
+  whoever stands in the boss's line at their desk too. Where the five don't fit in words
+  (estimated from the counts: the sidebar's width less 20, or a window under 900 px, whose
+  header has the chips) the three states are a 7 px dot of their color (`blocked`,
+  `working`, `idle`) and the count, and in a sidebar narrower still Pinned drops its count. A
   room with no desk left is only its wall, door shut, at 60 % opacity, with its plate's
   dots; its door sets the filter back to All. With no desk left anywhere a dim line says
-  "No pinned agents. Pin one from its desk's menu." or "Nobody is waiting on you." The
-  choice is shared by every copy in `shared("office.filter")` (`all`, `pinned`, `waiting`).
+  "No pinned agents. Pin one from its desk's menu." or "Nobody is waiting on you." ("Nobody is working.", "Nobody is idle.") The
+  choice is shared by every copy in `shared("office.filter")` (`all`, `pinned`, `waiting`, `working`, `idle`).
 - Under the machine lines (next), above the rooms and as wide as their grid (`pad` around
   it, not in the scroll area; not in the rail), **the boss's office**, at the rooms' scale.
   Who stands there is `queue`: who needs you, then who is done, each the longest waiting
